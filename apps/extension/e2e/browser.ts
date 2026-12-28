@@ -248,14 +248,25 @@ export class Page {
     return (await this.#find(role, name)) !== undefined;
   }
 
-  /** Clicks with the mouse, in the middle of the element. */
+  /** Clicks with the mouse, in the middle of the element. Like a person, it waits until the element stands still. */
   async click(role: Role, name: string): Promise<void> {
-    const backendNodeId = await this.#locate(role, name);
-    await this.send('DOM.scrollIntoViewIfNeeded', { backendNodeId });
-    const { model } = await this.send<{ model: { content: number[] } }>('DOM.getBoxModel', {
-      backendNodeId,
+    await this.#locate(role, name);
+    let before = '';
+    const corners = await waitFor(`${role} "${name}" to stand still`, async () => {
+      // Looked up again every time, because the page may have drawn it anew.
+      const backendNodeId = await this.#find(role, name).catch(() => undefined);
+      if (backendNodeId === undefined) return undefined;
+      const box = await this.send('DOM.scrollIntoViewIfNeeded', { backendNodeId })
+        .then(() =>
+          this.send<{ model: { content: number[] } }>('DOM.getBoxModel', { backendNodeId }),
+        )
+        .catch(() => undefined);
+      const now = box?.model.content ?? [];
+      const isStill = now.length > 0 && now.join() === before;
+      before = now.join();
+      return isStill ? now : undefined;
     });
-    const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = model.content;
+    const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = corners;
     const mouse = { x: (x1 + x3) / 2, y: (y1 + y3) / 2, button: 'left', clickCount: 1 };
     await this.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' });
     await this.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' });

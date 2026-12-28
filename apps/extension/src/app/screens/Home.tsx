@@ -3,7 +3,7 @@ import { ChevronDownIcon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 
-import type { Answer } from '../../protocol.ts';
+import type { Answer, PricesView } from '../../protocol.ts';
 import { shortAddress } from '../address.tsx';
 import { useAnswer, usePrices } from '../answers.ts';
 import { useHistory } from '../history.ts';
@@ -65,7 +65,7 @@ export function Home() {
             <span className="text-2xl text-moss">{symbol}</span>
           </p>
           {isTest && <p className="text-sm text-moss">Test money, worth nothing</p>}
-          {balances && <Total balances={balances} prices={prices} />}
+          <Total balances={balances} hasFailed={hasFailed} prices={prices} />
         </div>
       </div>
 
@@ -143,37 +143,23 @@ export function Home() {
 }
 
 interface TotalProps {
-  readonly balances: Answer<'getBalances'>;
+  readonly balances: Answer<'getBalances'> | undefined;
+  readonly hasFailed: boolean;
   readonly prices: ReturnType<typeof usePrices>;
 }
 
-/** What everything on this network is worth together. It never claims to be complete if something has no price. */
-function Total({ balances, prices }: TotalProps) {
+/**
+ * What everything on this network is worth together. The line is there from the start, so that the buttons below it
+ * stay where they are.
+ */
+function Total({ balances, hasFailed, prices }: TotalProps) {
   const { name } = useNetwork();
   const isConnected = useOpenWallet().services?.isConnected;
   if (prices === 'off') return null;
-  const owned = [
-    { amount: balances.native, price: prices === 'loading' ? undefined : prices[''] },
-    ...balances.tokens
-      .filter(({ balance }) => balance !== '0')
-      .map(({ token, balance }) => ({
-        amount: balance ?? '0',
-        price: prices === 'loading' || balance === null ? undefined : prices[token.address],
-      })),
-  ];
-  const known = owned.flatMap(({ amount, price }) =>
-    price === undefined ? [] : [worth(amount, price)],
-  );
-  const sum = dollars(known.reduce((total, value) => total + value, 0));
-  const text =
-    prices === 'loading'
-      ? '…'
-      : known.length === 0
-        ? 'Price unavailable'
-        : `${known.length < owned.length ? 'At least ' : ''}${sum} on ${name}`;
+  const sum = balances && prices !== 'loading' ? addUp(balances, prices) : undefined;
   return (
     <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 text-moss">
-      {text}
+      {sum === undefined ? (hasFailed ? 'Unknown' : '…') : describeSum(sum, name)}
       {isConnected && (
         <Link to="/portfolio" className="text-sm hover:text-chalk">
           All networks
@@ -181,6 +167,36 @@ function Total({ balances, prices }: TotalProps) {
       )}
     </p>
   );
+}
+
+/** `null` if nothing has a price. */
+type Sum = { readonly value: number; readonly isComplete: boolean } | null;
+
+/** It never claims to be complete if something has no price. */
+const describeSum = (sum: Sum, network: string) =>
+  sum === null
+    ? 'Price unavailable'
+    : `${sum.isComplete ? '' : 'At least '}${dollars(sum.value)} on ${network}`;
+
+function addUp(balances: Answer<'getBalances'>, prices: PricesView): Sum {
+  const owned = [
+    { amount: balances.native, price: prices[''] },
+    ...balances.tokens
+      .filter(({ balance }) => balance !== '0')
+      .map(({ token, balance }) => ({
+        amount: balance ?? '0',
+        price: balance === null ? undefined : prices[token.address],
+      })),
+  ];
+  const known = owned.flatMap(({ amount, price }) =>
+    price === undefined ? [] : [worth(amount, price)],
+  );
+  return known.length === 0
+    ? null
+    : {
+        value: known.reduce((total, value) => total + value, 0),
+        isComplete: known.length === owned.length,
+      };
 }
 
 interface SectionProps {

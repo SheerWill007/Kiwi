@@ -143,12 +143,42 @@ describe('messages of the browser', () => {
       .getAllByRole('checkbox')
       .map((box) => box.getAttribute('aria-checked'));
 
+  const arePrepared = (expected: string[]) =>
+    vi.waitFor(() => {
+      expect(choices()).toEqual(expected);
+    });
+
+  test('have their place before the server has answered, so that nothing moves under the mouse', async () => {
+    await connect();
+    browser.messages.isAllowed = true;
+    let answer = () => undefined;
+    browser.server.before.answer = (question) =>
+      question === 'GET account/notifications'
+        ? new Promise<void>((resolve) => {
+            answer = () => {
+              resolve();
+              return undefined;
+            };
+          })
+        : undefined;
+    await browser.open('/services');
+    await screen.findByRole('group', { name: 'Tell me when' });
+    const [first] = part('Messages').getAllByRole('checkbox');
+    expect(first?.getAttribute('aria-disabled')).toBe('true');
+    expect(choices()).toEqual(['false', 'false', 'false']);
+    await vi.waitFor(() => {
+      expect(browser.server.asked).toContain('GET account/notifications');
+    });
+    answer();
+    await arePrepared(['true', 'true', 'true']);
+    expect(first?.getAttribute('aria-disabled')).not.toBe('true');
+  });
+
   test('come only after Chrome and the user have agreed', async () => {
     await connect();
     const { user } = await browser.open('/services');
     await user.click(await screen.findByRole('button', { name: 'Allow messages' }));
-    await screen.findByRole('group', { name: 'Tell me when' });
-    expect(choices()).toEqual(['true', 'true', 'true']);
+    await arePrepared(['true', 'true', 'true']);
     await user.click(screen.getByRole('checkbox', { name: 'A payment arrives' }));
     expect(choices()).toEqual(['false', 'true', 'true']);
     await browser.finish();
@@ -171,8 +201,7 @@ describe('messages of the browser', () => {
     await connect();
     browser.messages.isAllowed = true;
     const { user } = await browser.open('/services');
-    await screen.findByRole('group', { name: 'Tell me when' });
-    expect(choices()).toEqual(['true', 'true', 'true']);
+    await arePrepared(['true', 'true', 'true']);
     browser.server.before.answer = () => {
       throw new TypeError('Failed to fetch');
     };

@@ -134,7 +134,11 @@ function Messages() {
   const [isAllowed, setAllowed] = useState<boolean>();
   const [changed, setChanged] = useState<NotificationChoice>();
   const [hasFailed, setFailed] = useState(false);
-  const { answer } = useAnswer('getNotifications', {}, { isOn: isAllowed === true });
+  const { answer, hasFailed: isSilent } = useAnswer(
+    'getNotifications',
+    {},
+    { isOn: isAllowed === true },
+  );
   const choice = changed ?? answer;
 
   useEffect(() => {
@@ -169,20 +173,23 @@ function Messages() {
           Allow messages
         </Action>
       )}
-      {isAllowed && choice && (
+      {/* There from the start, so that nothing below moves under the mouse when the server answers. */}
+      {isAllowed && (
         <div role="group" aria-label="Tell me when" className="text-chalk">
           {MESSAGES.map(([name, label]) => (
             <Checkbox
               key={name}
               label={label}
-              checked={choice[name]}
+              checked={choice?.[name] ?? false}
+              disabled={!choice}
               onCheckedChange={(isOn) => {
-                change({ ...choice, [name]: isOn });
+                if (choice) change({ ...choice, [name]: isOn });
               }}
             />
           ))}
         </div>
       )}
+      {isSilent && !choice && <Notice>The server does not answer, so this is unknown.</Notice>}
       {hasFailed && <Notice role="alert">The server did not take this. Please try again.</Notice>}
     </Part>
   );
