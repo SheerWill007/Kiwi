@@ -1,45 +1,53 @@
-import { BUILT_IN, Connections } from '@kiwi-wallet/blockchain-sdk';
+import { BUILT_IN, Connections, listTokens } from '@kiwi-wallet/blockchain-sdk';
 
-type Answers = Record<string, unknown>;
-
-/** A server that works, on the network with this chain ID. */
-const works = (chainId: number): Answers => ({
-  eth_chainId: `0x${chainId.toString(16)}`,
-  eth_blockNumber: '0x3e8',
-  eth_estimateGas: '0x5208',
-  eth_feeHistory: { baseFeePerGas: ['0x3b9aca00'], reward: [], gasUsedRatio: [] },
-  eth_call: '0x',
-});
+import { fakeChain } from './fake-chain.ts';
 
 /** An internet with only the servers that tests put there. The built-in ones are there from the start. */
 export function fakeInternet(now?: () => number) {
+  const chains = new Map<number, ReturnType<typeof fakeChain>>();
+  /** The blockchain with this chain ID. All servers of a network show the same one. */
+  const chain = (chainId: number) => {
+    const known = chains.get(chainId);
+    if (known) return known;
+    const created = fakeChain(chainId);
+    for (const token of listTokens({}, chainId)) created.addToken(token);
+    chains.set(chainId, created);
+    return created;
+  };
   const servers = new Map(
     BUILT_IN.flatMap(({ servers, chainId }) =>
-      servers.map((server): [string, Answers] => [server, works(chainId)]),
+      servers.map((server): [string, number] => [server, chainId]),
     ),
   );
   /** Everything that was asked, as "host method". */
   const asked: string[] = [];
-  /** While this is set, every server waits for it before it answers. */
-  const pause: { until?: Promise<void> } = {};
 
   const fetch: typeof globalThis.fetch = async (url, request) => {
     const address = url as string;
-    const { method } = JSON.parse(request?.body as string) as { method: string };
+    const { method, params } = JSON.parse(request?.body as string) as {
+      method: string;
+      params: unknown[];
+    };
     asked.push(`${new URL(address).host} ${method}`);
-    await pause.until;
-    const answers = servers.get(address);
-    if (!answers) throw new TypeError('Failed to fetch');
-    const answer = answers[method];
-    const result = answer === undefined ? { error: { code: -32601 } } : { result: answer };
-    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, ...result }));
+    const chainId = servers.get(address);
+    if (chainId === undefined) throw new TypeError('Failed to fetch');
+    const answer = chain(chainId).answers[method];
+    const result: unknown =
+      typeof answer === 'function'
+        ? await (answer as (params: unknown[]) => unknown)(params)
+        : answer;
+    const body =
+      result === undefined || result instanceof Error
+        ? { error: { code: -32000, message: result?.message ?? 'no such method' } }
+        : { result };
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, ...body }));
   };
 
   return {
     asked,
-    pause,
+    chain,
     connections: new Connections({ fetch, ...(now && { now }) }),
-    add: (address: string, chainId: number) => servers.set(address, works(chainId)),
+    add: (address: string, chainId: number) => servers.set(address, chainId),
     remove: (address: string) => servers.delete(address),
     disconnect: () => {
       servers.clear();

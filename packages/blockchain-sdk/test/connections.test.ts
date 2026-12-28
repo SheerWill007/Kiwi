@@ -16,8 +16,8 @@ async function start(...settings: Parameters<typeof fakeServer>) {
   open.push(server);
   return server;
 }
-afterEach(async () => {
-  await Promise.all(open.splice(0).map((server) => server.close()));
+afterEach(() => {
+  for (const server of open.splice(0)) server.close();
 });
 
 const clock = { now: 0 };

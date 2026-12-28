@@ -7,7 +7,9 @@ import { DEFAULT_SETTINGS, findNetwork } from '../src/settings.ts';
 import { type Answers, error, type FakeServer, fakeServer } from './fake-server.ts';
 
 let server: FakeServer;
-afterEach(() => server.close());
+afterEach(() => {
+  server.close();
+});
 
 const GWEI = 1_000_000_000n;
 const hex = (value: bigint | number) => `0x${value.toString(16)}`;
@@ -22,6 +24,7 @@ const HISTORY = {
 const BASICS: Answers = {
   eth_chainId: '0xa',
   eth_estimateGas: hex(21_000),
+  eth_getBlockByNumber: { baseFeePerGas: hex(9n * GWEI) },
   eth_feeHistory: HISTORY,
   eth_call: '0x',
 };
@@ -87,9 +90,15 @@ test('works where the example address has no money', async () => {
   expect(fee).toBe('0.000252');
 });
 
+test('is at least what the server suggests, because some networks have a lowest tip', async () => {
+  expect(await feeWith({ eth_maxPriorityFeePerGas: hex(GWEI) })).toBe('0.000252');
+  server.close();
+  expect(await feeWith({ eth_maxPriorityFeePerGas: hex(25n * GWEI) })).toBe('0.000735');
+});
+
 test('works on older networks that have a single price', async () => {
   const fee = await feeWith({
-    eth_feeHistory: error(-32601, 'the method does not exist'),
+    eth_getBlockByNumber: { number: '0x1' },
     eth_gasPrice: hex(5n * GWEI),
   });
   expect(fee).toBe('0.000105');
@@ -103,7 +112,8 @@ test('works on a network without any activity', async () => {
 test.each<[string, Answers]>([
   ['no gas', { eth_estimateGas: null }],
   ['a fee that is no number', { eth_call: '0xfee' + 'z' }],
-  ['no price at all', { eth_feeHistory: {}, eth_gasPrice: 'free' }],
+  ['no base fee', { eth_feeHistory: { baseFeePerGas: [], reward: [] } }],
+  ['no price at all', { eth_getBlockByNumber: {}, eth_gasPrice: 'free' }],
 ])('is not guessed when the server gives %s', async (_, answers) => {
   await expect(feeWith(answers)).rejects.toThrow(/No server for Optimism/);
 });

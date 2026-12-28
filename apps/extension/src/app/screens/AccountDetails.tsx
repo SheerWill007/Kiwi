@@ -26,10 +26,10 @@ function useAccount(): { account: AccountView | undefined; path: string } {
 
 export function AccountDetails() {
   const { account, path } = useAccount();
-  if (!account) return <Navigate to="/" replace />;
+  if (!account) return <Navigate to="/accounts" replace />;
   const { address, name, kind } = account;
   return (
-    <Screen title={name} windowTitle="Account" back="/">
+    <Screen title={name} windowTitle="Account" back="/accounts">
       <div className="flex flex-col items-start gap-3">
         <div className="flex items-center gap-4">
           <AccountRing address={address} className="size-14" />
@@ -78,7 +78,7 @@ export function ShowPrivateKey() {
     };
   }, [key]);
 
-  if (!account) return <Navigate to="/" replace />;
+  if (!account) return <Navigate to="/accounts" replace />;
   const { address, name } = account;
   return (
     <Screen title={`Private key of ${name}`} windowTitle="Private key" back={path}>

@@ -360,6 +360,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.15(typescript@6.0.3)(zod@4.6.7)
       vite:
         specifier: 'catalog:'
         version: 8.4.6(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1)
@@ -470,6 +473,9 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+      qr:
+        specifier: 0.7.2
+        version: 0.7.2
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1802,6 +1808,10 @@ packages:
   qified@0.13.4:
     resolution: {integrity: sha512-LaDq8WI96p84Ep/TLtUevOKqrf5SNG1F/tGWIqNvWXpJVUoxED4BFYEs0aPxqDGTkHhp8flRhVzIEiO7F9GOPA==}
     engines: {node: '>=22'}
+
+  qr@0.7.2:
+    resolution: {integrity: sha512-yovYRuacJBJkG9fWSwcB2bKZhr58c04DpOXguDU+rAAoJZdi6/J3DtlomkKqdd1MutIptIK+kigWmT7LKz8y7A==}
+    engines: {node: '>= 20.19.0'}
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
@@ -3323,6 +3333,8 @@ snapshots:
   qified@0.13.4:
     dependencies:
       hookified: 3.3.1
+
+  qr@0.7.2: {}
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:

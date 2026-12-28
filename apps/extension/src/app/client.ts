@@ -11,9 +11,32 @@ export class RequestError extends Error {
   }
 }
 
+/** Asking these twice does no harm. They change nothing, and `approve` notices that it is the second time. */
+const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
+  'approve',
+  'findKiwi3Money',
+  'followActivity',
+  'getActivity',
+  'getBackupFile',
+  'getBalances',
+  'getLatestBlock',
+  'getState',
+  'getTokens',
+  'getTransferFee',
+  'identifyServer',
+  'inspectServer',
+  'lookUpToken',
+  'prepareReplacement',
+  'prepareTransfer',
+  'previewKiwi3Accounts',
+]);
+
 /** Asks the service worker for something. Only it receives this, because no page listens for messages. */
 export async function send<N extends RequestName>(name: N, fields: Fields<N>): Promise<Answer<N>> {
-  const reply: Reply | undefined = await chrome.runtime.sendMessage({ name, fields });
+  const ask = (): Promise<Reply | undefined> =>
+    // An error here means that the browser stopped the service worker before it had answered.
+    chrome.runtime.sendMessage({ name, fields }).catch(() => undefined);
+  const reply = (await ask()) ?? (REPEATABLE.has(name) ? await ask() : undefined);
   if (!reply) throw new RequestError('unexpected', 'Kiwi did not answer. Please try again.');
   if (!reply.ok) throw new RequestError(reply.code, reply.message);
   return reply.answer as Answer<N>;

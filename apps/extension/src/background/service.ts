@@ -1,36 +1,13 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
-import type { Answer, ErrorCode, Fields, RequestName, WalletState } from '../protocol.ts';
+import type { WalletState } from '../protocol.ts';
+import { type Handlers, Later, ServiceError } from './requests.ts';
+import { changePart, readPart } from './settings.ts';
 import type { Session, WalletStorage } from './storage.ts';
+import { transferRequests } from './transfers.ts';
 
-/** A request that cannot be done now, although it is well formed. */
-export class ServiceError extends Error {
-  override readonly name = 'ServiceError';
-  readonly code: ErrorCode;
-
-  constructor(code: ErrorCode, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-/** The part of a request that waits for a server. It no longer needs the wallet, so others can go on. */
-export class Later<T> {
-  readonly run: () => Promise<T>;
-
-  constructor(run: () => Promise<T>) {
-    this.run = run;
-  }
-}
-
-type AsksServers = 'getLatestBlock' | 'identifyServer' | 'inspectServer' | 'getTransferFee';
-
-export type WalletService = {
-  [N in RequestName]: (
-    fields: Fields<N>,
-  ) => Promise<N extends AsksServers ? Later<Answer<N>> : Answer<N>>;
-} & {
+export type WalletService = Handlers & {
   /** Runs when the alarm goes off. */
   lockIfDue(): Promise<void>;
 };
@@ -106,14 +83,11 @@ export function createWalletService(
   }
 
   async function openNetworks(): Promise<sdk.NetworkSettings> {
-    return networksIn(await core.viewWallet(await requireOpen()));
+    return readPart(await core.viewWallet(await requireOpen()), 'networks');
   }
 
   const updateNetworks = (change: (networks: sdk.NetworkSettings) => sdk.NetworkSettings) =>
-    update(async (wallet) => {
-      const view = await core.viewWallet(wallet);
-      return core.saveSettings(wallet, { ...view.settings, networks: change(networksIn(view)) });
-    });
+    update((wallet) => changePart(wallet, 'networks', change));
 
   return {
     async getState(): Promise<WalletState> {
@@ -124,7 +98,7 @@ export function createWalletService(
       try {
         const view = await core.viewWallet({ vault, sessionKey: session.sessionKey });
         const { accounts, selected, hasPhrase, backedUp, autoLockMinutes } = view;
-        const networks = networksIn(view);
+        const networks = readPart(view, 'networks');
         return {
           status: 'unlocked',
           accounts,
@@ -193,6 +167,7 @@ export function createWalletService(
     addKiwi3Accounts: ({ numbers }) => update((wallet) => core.addKiwi3Accounts(wallet, numbers)),
     renameAccount: ({ address, name }) =>
       update((wallet) => core.renameAccount(wallet, address, name)),
+    selectAccount: ({ address }) => update((wallet) => core.selectAccount(wallet, address)),
 
     confirmBackup: ({ answers }) => update((wallet) => core.confirmBackup(wallet, answers)),
     getBackupFile: async () => (await requireOpen()).vault,
@@ -229,6 +204,8 @@ export function createWalletService(
       return new Later(() => sdk.transferFee(connections, network));
     },
 
+    ...transferRequests({ storage, connections, now, requireOpen, update }),
+
     // These need the password even while the wallet is open.
     revealPhrase: async ({ password }) => core.revealPhrase((await requireOpen()).vault, password),
     revealPrivateKey: async ({ address, password }) =>
@@ -236,18 +213,4 @@ export function createWalletService(
     changePassword: ({ currentPassword, newPassword }) =>
       update(({ vault }) => core.changeWalletPassword(vault, currentPassword, newPassword)),
   };
-}
-
-/**
- * The network settings in a wallet. If this version of Kiwi cannot read them, it starts with its own networks:
- * a problem with a network must never keep anybody from their accounts.
- */
-function networksIn({ settings }: core.WalletView): sdk.NetworkSettings {
-  const stored = settings['networks'];
-  if (stored === undefined) return sdk.DEFAULT_SETTINGS;
-  try {
-    return sdk.readSettings(stored);
-  } catch {
-    return sdk.DEFAULT_SETTINGS;
-  }
 }

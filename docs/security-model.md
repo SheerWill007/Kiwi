@@ -39,14 +39,14 @@ use. That shortens the exposure, but it does not end it.
 
 ## Who can do what
 
-| Party                 | Can                                                                        | Cannot                                            |
-| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
-| Web page              | Ask for anything                                                           | See accounts before approval, or fake its origin  |
-| RPC node              | Lie about balances and fees, refuse service, log IP addresses and accounts | Alter an approved transaction, or get a signature |
-| Kiwi backend          | Show wrong prices or history, log requests                                 | Receive a secret, sign, or stop the user sending  |
-| Web app host          | Show wrong information, and ask for signatures like any site               | Get a key, because the web app has none           |
-| Extension release     | Replace the extension's code                                               | Nothing limits this one. See the threat model     |
-| Malware on the device | Read anything while the wallet is unlocked                                 | Open a locked vault that has a strong password    |
+| Party                 | Can                                                                                    | Cannot                                            |
+| --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Web page              | Ask for anything                                                                       | See accounts before approval, or fake its origin  |
+| RPC node              | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients | Alter an approved transaction, or get a signature |
+| Kiwi backend          | Show wrong prices or history, log requests                                             | Receive a secret, sign, or stop the user sending  |
+| Web app host          | Show wrong information, and ask for signatures like any site                           | Get a key, because the web app has none           |
+| Extension release     | Replace the extension's code                                                           | Nothing limits this one. See the threat model     |
+| Malware on the device | Read anything while the wallet is unlocked                                             | Open a locked vault that has a strong password    |
 
 ## Rules
 
@@ -66,6 +66,19 @@ use. That shortens the exposure, but it does not end it.
   what it is.
 - A transaction or typed data with anything unknown, missing or inexact is refused.
 - The active network and the sender are checked again right before signing.
+
+**Sending**
+
+- Every transfer is tried out on the network first. One that would fail is not prepared, and neither is a token that
+  would not arrive.
+- The summary is read back from the finished transaction, and exactly that one gets signed. It can be approved once,
+  within five minutes, and not after a lock.
+- A signed transaction is stored before it is sent. A crash at any moment cannot make anybody pay twice. See
+  [decision 0012](decisions/0012-from-a-wish-to-a-confirmed-transfer.md).
+- Kiwi warns about new, look-alike and unused recipients, contracts, unknown and imitated tokens, and unusual fees.
+  The dangerous ones need a second confirmation.
+- Amounts are never rounded, neither when they are read nor when they are sent. A list shows fewer digits, and never
+  more than there is.
 
 **Code**
 
@@ -87,12 +100,15 @@ use. That shortens the exposure, but it does not end it.
 - An added network can never replace a built-in one.
 - The user's own server is used alone. Its address is encrypted, and screens show only the host.
 - Nothing is asked while the wallet is locked. See [decision 0010](decisions/0010-default-servers.md).
+- Only the account in use is asked about. The search for old Kiwi 3.0 accounts asks about up to 20 addresses together,
+  and the screen says so first.
 
 **Extension**
 
 - `storage.local` is readable by content scripts unless that is switched off. The extension limits it to its
   own pages before it stores a vault there.
 - It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock.
+- The list of transfers and of tokens is part of the encrypted vault.
 - The service worker answers only Kiwi's own pages, and Chrome says who is asking.
 - Addresses and account names stay out of the browser history. Chrome keeps the address and title of every
   page there, and may sync them.
@@ -119,6 +135,6 @@ They see passwords and phrases, and cannot connect to anything.
 - Memory that the operating system writes to disk by itself, when it runs low or hibernates. Disk encryption
   helps here.
 - A user who types their recovery phrase into a fake site.
-- A user who approves a harmful request after seeing the warnings.
+- A user who approves a harmful request after seeing the warnings. Nobody can take back what a network has processed.
 - A malicious release of Kiwi, or of one of its dependencies, that is not noticed in time.
 - Bugs in the contracts and dApps the user interacts with.

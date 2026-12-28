@@ -91,7 +91,10 @@ function parse(text: string): Record<string, unknown> | undefined {
 /** Servers do not agree on codes. Only a contract that says no is the same everywhere. */
 function toProblem(error: unknown): Error {
   const { code, message } = error as { code?: unknown; message?: unknown };
-  const text = typeof message === 'string' ? message.toLowerCase() : '';
+  const text = typeof message === 'string' ? message.slice(0, 300).toLowerCase() : '';
   if (code === 3 || text.startsWith('execution reverted')) return new Reverted();
-  return new ServerProblem(/rate limit|too many|limit exceeded/.test(text) ? 'limit' : 'refused');
+  return new ServerProblem(
+    /rate limit|too many|limit exceeded/.test(text) ? 'limit' : 'refused',
+    text,
+  );
 }

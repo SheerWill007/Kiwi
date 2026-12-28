@@ -1,9 +1,20 @@
+import type { PackedTransaction } from '@kiwi-wallet/blockchain-sdk';
+
 /** An unlocked wallet, and when it locks itself. Chrome keeps this in memory and never writes it to disk. */
 export interface Session {
   readonly sessionKey: string;
   readonly autoLockMinutes: number;
   /** Milliseconds since 1970. */
   readonly lockAt: number;
+}
+
+/** A transaction that waits for the user's approval. It is ready to sign, and in memory like the session. */
+export interface Draft {
+  readonly id: string;
+  readonly kind: 'send' | 'speed-up' | 'cancel';
+  readonly transaction: PackedTransaction;
+  /** Milliseconds since 1970. */
+  readonly createdAt: number;
 }
 
 /** The parts of the browser that the wallet service needs. Tests use one that lives in memory. */
@@ -14,7 +25,11 @@ export interface WalletStorage {
   loadSession(): Promise<Session | undefined>;
   /** Also wakes the service worker when it is time to lock. */
   saveSession(session: Session): Promise<void>;
+  /** Also forgets the draft. */
   clearSession(): Promise<void>;
+  loadDraft(): Promise<Draft | undefined>;
+  saveDraft(draft: Draft): Promise<void>;
+  clearDraft(): Promise<void>;
 }
 
 export const AUTO_LOCK = 'auto-lock';
@@ -55,9 +70,15 @@ export function browserStorage(): WalletStorage {
       if (isNew) await markChange();
     },
     async clearSession() {
-      await storage.session.remove('session');
+      await storage.session.remove(['session', 'draft']);
       await alarms.clear(AUTO_LOCK);
       await markChange();
     },
+    async loadDraft() {
+      const { draft } = await storage.session.get('draft');
+      return draft as Draft | undefined;
+    },
+    saveDraft: (draft) => storage.session.set({ draft }),
+    clearDraft: () => storage.session.remove('draft'),
   };
 }

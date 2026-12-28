@@ -15,6 +15,7 @@ import {
   openBrowser,
   PASSWORD,
   PHRASE,
+  shows,
 } from './open-app.tsx';
 
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
@@ -35,21 +36,23 @@ afterEach(async () => {
 });
 
 const importWallet = () => browser.service.importPhrase({ phrase: PHRASE, password: PASSWORD });
-const shows = (title: string) =>
-  waitFor(() => {
-    expect(heading()).toBe(title);
-  });
 
 async function fillNewPassword(user: UserEvent, password = PASSWORD, repeat = password) {
   await user.type(field('New password'), password);
   await user.type(field('Same password again'), repeat);
 }
 
+/** This happens a moment after the page has changed. */
+const forgetsWords = () =>
+  waitFor(() => {
+    expect(useWallet.getState().words).toBeUndefined();
+  });
+
 describe('without a wallet', () => {
   test('starts with a warning and two ways in', async () => {
     await browser.open();
     expect(heading()).toBe('A wallet only you can open');
-    expect(screen.getByRole('note').textContent).toContain('don’t keep money in it');
+    expect(screen.getByRole('note').textContent).toContain('nobody has audited');
     expect(link('Create a wallet')).toBeDefined();
     expect(link('I already have one')).toBeDefined();
   });
@@ -102,9 +105,12 @@ describe('creating a wallet', () => {
     // Three words, and the ring is full.
     expect(useWallet.getState().lit).toBe(12);
     await user.click(button('Check'));
-    await shows('Accounts');
+    await shows('Home');
     expect(screen.queryByText(/isn’t written down/)).toBeNull();
-    expect(useWallet.getState()).toMatchObject({ words: undefined, lit: 0 });
+    // A moment after the start page appears.
+    await waitFor(() => {
+      expect(useWallet.getState()).toMatchObject({ words: undefined, lit: 0 });
+    });
   });
 
   test('refuses a short password and one that was mistyped, next to the field', async () => {
@@ -140,9 +146,9 @@ describe('creating a wallet', () => {
     await user.click(button('Create wallet'));
     await shows('Write down these 12 words');
     await user.click(link('Do this later'));
-    await shows('Accounts');
+    await shows('Home');
     expect(screen.getByRole('note').textContent).toContain('If you lose this device');
-    expect(useWallet.getState().words).toBeUndefined();
+    await forgetsWords();
 
     // From here the password is needed to see the words again.
     await user.click(link('Write it down now'));
@@ -166,8 +172,28 @@ describe('importing', () => {
     await user.clear(field('Recovery phrase'));
     await user.type(field('Recovery phrase'), PHRASE);
     await user.click(button('Import wallet'));
-    await shows('Accounts');
+    await shows('Home');
     expect(link(/^Account 1/).textContent).toContain('0xf39Fd6…b92266');
+  });
+
+  test('a phrase from Kiwi 3.0, whose account Kiwi finds by its money', async () => {
+    await importWallet();
+    const [account] = await browser.service.previewKiwi3Accounts({ first: 12, count: 1 });
+    browser.internet.chain(1).give(account?.address ?? '', 5n * 10n ** 17n);
+    const { user } = await browser.open('/accounts/add/kiwi3');
+    await user.click(button('Find the one with money'));
+    const found = await screen.findByRole('checkbox', { name: /^Ethereum 12, 0.5 ETH/ });
+    expect(found.getAttribute('aria-checked')).toBe('true');
+    await user.click(button('Add to my wallet'));
+    await shows('Home');
+    expect(link(/^Kiwi 3\.0 account 12/)).toBeDefined();
+  });
+
+  test('a phrase from Kiwi 3.0 without any money', async () => {
+    await importWallet();
+    const { user } = await browser.open('/accounts/add/kiwi3');
+    await user.click(button('Find the one with money'));
+    await screen.findByText(/first 20 accounts hold no ETH/);
   });
 
   test('a phrase from Kiwi 3.0, whose account has a number', async () => {
@@ -185,8 +211,9 @@ describe('importing', () => {
     });
     await user.click(screen.getByRole('checkbox', { name: /^Ethereum 2/ }));
     await user.click(button('Add to my wallet'));
-    await shows('Accounts');
+    await shows('Home');
     await user.click(link(/^Kiwi 3\.0 account 2/));
+    await user.click(link('About Kiwi 3.0 account 2'));
     await shows('Kiwi 3.0 account 2');
     expect(document.querySelector('main')?.textContent).toContain(KIWI3_SECOND);
   });
@@ -196,9 +223,10 @@ describe('importing', () => {
     await user.type(field('Private key'), `0x${KEY}`);
     await fillNewPassword(user);
     await user.click(button('Import account'));
-    await shows('Accounts');
+    await shows('Home');
     expect(screen.queryByRole('note')).toBeNull();
 
+    await user.click(link(/^Imported account 1/));
     await user.click(link('Add an account'));
     await shows('Add an account');
     expect(screen.queryByRole('button', { name: 'Add the next account' })).toBeNull();
@@ -223,7 +251,7 @@ describe('importing', () => {
 
     await user.upload(field('Backup file'), new File([backup], 'kiwi-backup.json'));
     await user.click(button('Open backup'));
-    await shows('Accounts');
+    await shows('Home');
     expect(link(/^Account 1/)).toBeDefined();
   });
 });
@@ -265,11 +293,12 @@ describe('accounts', () => {
   beforeEach(importWallet);
 
   test('can be added and renamed', async () => {
-    const { user } = await browser.open();
+    const { user } = await browser.open('/accounts');
     await user.click(link('Add an account'));
     await user.click(button('Add the next account'));
-    await shows('Accounts');
+    await shows('Home');
     await user.click(link(/^Account 2/));
+    await user.click(link('About Account 2'));
     await shows('Account 2');
 
     await user.clear(field('Name'));
@@ -287,7 +316,7 @@ describe('accounts', () => {
     const { user } = await browser.open('/accounts/add/key');
     await user.type(field('Private key'), KEY);
     await user.click(button('Import account'));
-    await shows('Accounts');
+    await shows('Home');
     cleanup();
 
     const again = await browser.open('/accounts/add/key');
@@ -311,6 +340,20 @@ describe('accounts', () => {
       await shows('Accounts');
     },
   );
+});
+
+describe('when the browser stops the service worker before it answers', () => {
+  test('Kiwi asks again, unless that would do something twice', async () => {
+    await browser.service.importPhrase({ phrase: PHRASE, password: PASSWORD });
+    const { user } = await browser.open('/accounts/add');
+    browser.loseAnswer('addAccount');
+    browser.loseAnswer('getState');
+    await user.click(button('Add the next account'));
+    await screen.findByText('Kiwi did not answer. Please try again.');
+    await user.click(link('Back'));
+    // It was added after all, and only once.
+    expect(await screen.findAllByRole('button', { name: /^Account \d/ })).toHaveLength(2);
+  });
 });
 
 describe('secrets', () => {
@@ -340,7 +383,7 @@ describe('secrets', () => {
     expect(screen.getByText('junk')).toBeDefined();
     await user.click(link('Back'));
     await shows('Settings');
-    expect(useWallet.getState().words).toBeUndefined();
+    await forgetsWords();
   });
 
   test('locking takes them off the screen', async () => {
@@ -351,7 +394,7 @@ describe('secrets', () => {
     await act(() => browser.service.lock({}));
     await shows('Unlock Kiwi');
     expect(screen.queryByText('junk')).toBeNull();
-    expect(useWallet.getState().words).toBeUndefined();
+    await forgetsWords();
   });
 });
 
@@ -427,7 +470,7 @@ describe('networks', () => {
     expect(button(/^Ethereum/).getAttribute('aria-current')).toBe('true');
     expect(button(/^Sepolia/).textContent).toContain('SepoliaETH, chain ID 11155111');
     await user.click(button(/^Polygon/));
-    await shows('Accounts');
+    await shows('Home');
     await connected('Polygon');
     expect(browser.internet.asked.at(-1)).toBe('polygon-bor-rpc.publicnode.com eth_blockNumber');
   });
@@ -543,8 +586,8 @@ describe('networks', () => {
 
 test('nothing about the user is in the address or the title of a page, which history keeps', async () => {
   await importWallet();
-  const { user } = await browser.open();
-  await user.click(link(/^Account 1/));
+  const { user } = await browser.open('/accounts');
+  await user.click(link('About Account 1'));
   await user.clear(field('Name'));
   await user.type(field('Name'), 'Zebra holiday fund');
   await user.click(button('Save name'));
@@ -601,6 +644,11 @@ describe('every screen', () => {
   const OPEN = [
     '/',
     '/backup',
+    '/send',
+    '/receive',
+    '/tokens',
+    '/activity',
+    '/accounts',
     '/accounts/add',
     '/accounts/add/key',
     '/accounts/add/kiwi3',

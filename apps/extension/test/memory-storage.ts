@@ -1,9 +1,9 @@
-import type { Session, WalletStorage } from '../src/background/storage.ts';
+import type { Draft, Session, WalletStorage } from '../src/background/storage.ts';
 
 /** Storage in memory, with a clock that only moves when a test moves it. */
 export function memoryStorage() {
   const disk: { vault?: string | undefined } = {};
-  const memory: { session?: Session | undefined } = {};
+  const memory: { session?: Session | undefined; draft?: Draft } = {};
   const clock = { now: 1_800_000_000_000 };
   /** Runs when the browser would tell the pages about a change. */
   const watchers = new Set<() => void>();
@@ -28,8 +28,18 @@ export function memoryStorage() {
       memory.session = session;
       return isNew ? changed() : Promise.resolve();
     },
+    loadDraft: () => Promise.resolve(memory.draft),
+    saveDraft(draft) {
+      memory.draft = draft;
+      return Promise.resolve();
+    },
+    clearDraft() {
+      delete memory.draft;
+      return Promise.resolve();
+    },
     clearSession() {
       delete memory.session;
+      delete memory.draft;
       return changed();
     },
   };

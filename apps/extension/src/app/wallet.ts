@@ -1,7 +1,15 @@
 import { create } from 'zustand';
 
-import type { Answer, Fields, RequestName, WalletState } from '../protocol.ts';
+import type { Answer, Fields, RequestName, Review, WalletState } from '../protocol.ts';
 import { send } from './client.ts';
+
+/** What the user typed into the form for a transfer. */
+export interface Wish {
+  readonly chainId: number;
+  readonly to: string;
+  readonly token: string;
+  readonly amount: string;
+}
 
 interface WalletStore {
   /** Absent until the service worker has answered for the first time. */
@@ -16,6 +24,10 @@ interface WalletStore {
   readonly lit: number;
   /** Where to go once a new or imported wallet is open. */
   readonly next: string;
+  /** A transfer that waits for the user's approval. */
+  readonly review: Review | undefined;
+  /** What it was made from, in case the user goes back to change something. */
+  readonly wish: Wish | undefined;
   /** The recovery phrase, only while the user is writing it down. */
   readonly words: readonly string[] | undefined;
 }
@@ -27,6 +39,8 @@ export const useWallet = create<WalletStore>(() => ({
   isBusy: false,
   lit: 0,
   next: '/',
+  review: undefined,
+  wish: undefined,
   words: undefined,
 }));
 
@@ -40,8 +54,10 @@ export function useOpenWallet() {
 export async function refresh(): Promise<void> {
   try {
     const state = await send('getState', {});
-    const words = state.status === 'unlocked' ? useWallet.getState().words : undefined;
-    useWallet.setState({ state, words, hasFailed: false });
+    useWallet.setState({ state, hasFailed: false });
+    if (state.status !== 'unlocked') {
+      useWallet.setState({ words: undefined, review: undefined, wish: undefined });
+    }
   } catch {
     useWallet.setState({ hasFailed: true });
   }

@@ -1,12 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { App } from '../src/app/App.tsx';
 import { refresh, useWallet } from '../src/app/wallet.ts';
 import { createListener } from '../src/background/listener.ts';
 import { createWalletService } from '../src/background/service.ts';
-import type { Reply } from '../src/protocol.ts';
+import type { Reply, RequestName } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
 import { memoryStorage } from './memory-storage.ts';
 
@@ -28,6 +28,7 @@ export function openBrowser() {
   const listen = createListener(service, OWN);
   const requests: string[] = [];
   const unanswered = new Set<Promise<Reply>>();
+  const lost = new Set<string>();
   vi.stubGlobal('chrome', {
     runtime: {
       sendMessage: (message: { name: string }) => {
@@ -37,7 +38,9 @@ export function openBrowser() {
         );
         unanswered.add(reply);
         void reply.then(() => unanswered.delete(reply));
-        return reply;
+        if (!lost.delete(message.name)) return reply;
+        // What Chrome says when a service worker stops before it has answered.
+        return reply.then(() => Promise.reject(new Error('The message channel closed.')));
       },
     },
     storage: {
@@ -65,10 +68,17 @@ export function openBrowser() {
     while (unanswered.size > 0) await act(() => Promise.all(unanswered));
   }
 
-  return { ...world, internet, service, requests, open, finish };
+  /** The next request of this kind is carried out, but the page never hears about it. */
+  const loseAnswer = (name: RequestName) => lost.add(name);
+
+  return { ...world, internet, service, requests, open, finish, loseAnswer };
 }
 
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+export const shows = (title: string) =>
+  waitFor(() => {
+    expect(heading()).toBe(title);
+  });
 export const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 export const button = (name: string | RegExp) => screen.getByRole('button', { name });
 export const link = (name: string | RegExp) => screen.getByRole('link', { name });

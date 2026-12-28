@@ -1,0 +1,161 @@
+import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
+import { getAddress, isAddress } from 'viem';
+
+import type { Progress, RefusalReason } from './broadcast.ts';
+import { readToken, type Token } from './tokens.ts';
+
+export type SentStatus =
+  /** Not in a block yet. */
+  | 'pending'
+  | 'confirmed'
+  /** In a block, but it did not work. The fee is gone, the rest is not. */
+  | 'failed'
+  /** Another transaction with the same number took its place. */
+  | 'replaced'
+  /** The network did not take it, so nothing happened and nothing was paid. */
+  | 'refused';
+
+/** Something that Kiwi sent. Amounts are whole numbers in the smallest units, written as text. */
+export interface Sent {
+  readonly hash: Hex;
+  readonly chainId: number;
+  readonly from: Address;
+  readonly nonce: number;
+  readonly kind: 'send' | 'cancel';
+  /** Who gets it, not the contract of the token. */
+  readonly recipient: Address;
+  /** `null` for the currency of the network. */
+  readonly token: Token | null;
+  readonly amount: string;
+  /** Milliseconds since 1970. */
+  readonly sentAt: number;
+  /** The approval it came from. A page that asks a second time gets the same transaction. */
+  readonly approval: string;
+  readonly status: SentStatus;
+  readonly block?: number;
+  /** What it cost, once that is known. */
+  readonly fee?: string;
+  readonly reason?: RefusalReason;
+  /** Only while it is pending: to send it again, or to make another one that pays more. */
+  readonly open?: { readonly raw: Hex; readonly transaction: PackedTransaction };
+}
+
+/** The newest first. The functions here take the list and return a changed copy. */
+export type Activity = readonly Sent[];
+
+/** Enough for years, and small enough to encrypt again after every change. */
+const MAX_SENT = 200;
+
+export function addSent(activity: Activity, sent: Sent): Activity {
+  const all = [sent, ...activity];
+  if (all.length <= MAX_SENT) return all;
+  const oldest = all.findLastIndex(({ status }) => status !== 'pending');
+  return all.filter((_, at) => at !== oldest);
+}
+
+const isSameNumber = (one: Sent, other: Sent) =>
+  one.chainId === other.chainId && one.from === other.from && one.nonce === other.nonce;
+
+/** What is settled no longer needs what it would take to send it again. */
+const close = (sent: Sent, change: Partial<Sent>): Sent =>
+  Object.fromEntries(
+    Object.entries({ ...sent, ...change }).filter(([name]) => name !== 'open'),
+  ) as unknown as Sent;
+
+/** Notes what became of a transaction, and of the ones that wanted to take its place. */
+export function settle(activity: Activity, hash: Hex, progress: Progress): Activity {
+  const settled = activity.find((sent) => sent.hash === hash);
+  if (!settled || progress.status === 'waiting' || progress.status === 'missing') return activity;
+  if (progress.status === 'replaced') {
+    return activity.map((sent) => (sent === settled ? close(sent, { status: 'replaced' }) : sent));
+  }
+  const { status, block, fee } = progress;
+  return activity.map((sent) => {
+    if (sent === settled) return close(sent, { status, block, fee: fee.toString() });
+    const hasLost = sent.status === 'pending' && isSameNumber(sent, settled);
+    return hasLost ? close(sent, { status: 'replaced' }) : sent;
+  });
+}
+
+export const markRefused = (activity: Activity, hash: Hex, reason: RefusalReason): Activity =>
+  activity.map((sent) =>
+    sent.hash === hash && sent.status === 'pending'
+      ? close(sent, { status: 'refused', reason })
+      : sent,
+  );
+
+export const pendingOn = (activity: Activity, chainId: number): Sent[] =>
+  activity.filter((sent) => sent.chainId === chainId && sent.status === 'pending');
+
+/** The lowest number for a transaction that Kiwi has not used yet. */
+export const nextNonce = (activity: Activity, chainId: number, from: Address): number =>
+  Math.max(
+    -1,
+    ...pendingOn(activity, chainId)
+      .filter((sent) => sent.from === from)
+      .map(({ nonce }) => nonce),
+  ) + 1;
+
+/** Everybody the user has sent something to. */
+export const recipientsOf = (activity: Activity): Address[] => [
+  ...new Set(
+    activity
+      .filter(({ kind, status }) => kind === 'send' && status === 'confirmed')
+      .map(({ recipient }) => recipient),
+  ),
+];
+
+/** A transaction with its large numbers as text, because storage and messages only know small ones. */
+export type PackedTransaction = Readonly<Record<string, string | number | null>>;
+
+const AMOUNTS = ['gas', 'value', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas'];
+
+export const packTransaction = (transaction: Transaction): PackedTransaction =>
+  Object.fromEntries(
+    Object.entries(transaction).map(([name, value]: [string, string | number | bigint | null]) => [
+      name,
+      typeof value === 'bigint' ? value.toString() : value,
+    ]),
+  );
+
+/** wallet-core checks every field again before it signs. */
+export const unpackTransaction = (packed: PackedTransaction): Transaction =>
+  Object.fromEntries(
+    Object.entries(packed).map(([name, value]) => [
+      name,
+      AMOUNTS.includes(name) ? BigInt(value ?? 0) : value,
+    ]),
+  ) as unknown as Transaction;
+
+const KINDS: readonly string[] = ['send', 'cancel'];
+const STATUSES: readonly string[] = ['pending', 'confirmed', 'failed', 'replaced', 'refused'];
+
+/** Reads a list that was stored earlier, and leaves out what cannot be read. */
+export function readActivity(value: unknown): Activity {
+  if (!Array.isArray(value)) throw new TypeError('This activity cannot be read.');
+  return value.flatMap((item): Sent[] => {
+    try {
+      return [readSent(item as Sent)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function readSent(sent: Sent): Sent {
+  const isValid =
+    /^0x[0-9a-f]{64}$/.test(sent.hash) &&
+    [sent.chainId, sent.nonce, sent.sentAt].every(Number.isSafeInteger) &&
+    [sent.from, sent.recipient].every((address) => isAddress(address)) &&
+    /^\d+$/.test(sent.amount) &&
+    typeof sent.approval === 'string' &&
+    STATUSES.includes(sent.status) &&
+    KINDS.includes(sent.kind);
+  if (!isValid) throw new TypeError('This entry cannot be read.');
+  return {
+    ...sent,
+    from: getAddress(sent.from),
+    recipient: getAddress(sent.recipient),
+    token: sent.token === null ? null : readToken(sent.token),
+  };
+}

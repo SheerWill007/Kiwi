@@ -16,3 +16,5 @@ mark the old one as replaced.
 | [0009](0009-interface-parts-and-browser-tests.md)     | Interface parts, and tests in real Chrome    | Accepted |
 | [0010](0010-default-servers.md)                       | Which servers Kiwi asks, and what they see   | Accepted |
 | [0011](0011-settings-in-the-encrypted-wallet.md)      | Settings live in the encrypted wallet        | Accepted |
+| [0012](0012-from-a-wish-to-a-confirmed-transfer.md)   | From a wish to a confirmed transfer          | Accepted |
+| [0013](0013-tokens-and-what-waits-for-the-indexer.md) | Tokens, and what waits for the indexer       | Accepted |

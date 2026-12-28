@@ -15,9 +15,9 @@ function fakeChrome(calls: string[]) {
         for (const [key, value] of Object.entries(values)) items.set(key, value);
         return Promise.resolve();
       },
-      remove: (key: string) => {
-        calls.push(`${name}.remove ${key}`);
-        items.delete(key);
+      remove: (keys: string | string[]) => {
+        calls.push(`${name}.remove ${[keys].flat().join()}`);
+        for (const key of [keys].flat()) items.delete(key);
         return Promise.resolve();
       },
       clear: () => {
@@ -66,6 +66,16 @@ test('keeps the key in session memory only', async () => {
   expect([...fake.storage.local.items.values()]).not.toContain('the key');
 });
 
+test('keeps a transaction that waits for approval in memory only, and not longer than the session', async () => {
+  const storage = browserStorage();
+  const draft = { id: '1', kind: 'send', transaction: {}, createdAt: 0 } as const;
+  await storage.saveDraft(draft);
+  expect(await storage.loadDraft()).toEqual(draft);
+  expect(fake.storage.local.items.size).toBe(0);
+  await storage.clearSession();
+  expect(await storage.loadDraft()).toBeUndefined();
+});
+
 test('sets the alarm with every session, and tells the pages about new ones', async () => {
   const storage = browserStorage();
   await storage.saveSession(SESSION);
@@ -77,7 +87,7 @@ test('sets the alarm with every session, and tells the pages about new ones', as
     'local.set changedAt',
     'session.set session',
     `alarm ${AUTO_LOCK} at 5678`,
-    'session.remove session',
+    'session.remove session,draft',
     `alarm ${AUTO_LOCK} off`,
     'local.set changedAt',
   ]);

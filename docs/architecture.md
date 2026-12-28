@@ -5,7 +5,7 @@ is put together. [security-model.md](security-model.md) covers what is protected
 [threat-model.md](threat-model.md) covers what can go wrong, and [plan.md](plan.md) says what exists
 today.
 
-Most of what follows is design, not finished code. The plan shows how far the build has got.
+Parts of what follows are design, not finished code. The plan shows how far the build has got.
 
 ## Three separate parts
 
@@ -46,7 +46,7 @@ described in [decision 0002](decisions/0002-wallet-core-boundary.md). Keeping be
 `shared-types` and wallet logic out of the apps is left to review.
 
 Only the extension's service worker calls `wallet-core` and `blockchain-sdk`. The pages that draw the interface
-send it requests and get back names and addresses. That keeps keys out of them, except for a phrase or key that
+send it requests and get back names, addresses and amounts. That keeps keys out of them, except for a phrase or key that
 the user asked to see. The pages cannot connect to anything themselves.
 
 ## Where code runs
@@ -61,7 +61,7 @@ the user asked to see. The pages cannot connect to anything themselves.
 | Popup, full tab, approvals | Trusted   | Draws screens, collects the password and the user's decisions                |
 
 The browser can stop the service worker at any moment. Everything needed to continue is kept outside
-its memory: the encrypted vault in `storage.local`, and the unlocked data key and pending requests in
+its memory: the encrypted vault in `storage.local`, and the unlocked data key and what waits for approval in
 `storage.session`, which is held in memory and not written to disk.
 [Decision 0008](decisions/0008-how-the-extension-keeps-a-wallet-open.md) has the details.
 
@@ -101,24 +101,29 @@ Unlocking runs the same steps in reverse. The password is dropped as soon as Arg
 ```mermaid
 sequenceDiagram
   actor User
-  participant UI
-  participant SDK as blockchain-sdk
-  participant Core as wallet-core
+  participant Page
+  participant SW as Service worker
   participant RPC as RPC node
-  User->>UI: Recipient, token, amount
-  UI->>SDK: Prepare
-  SDK->>RPC: Chain ID, nonce, fees, gas, simulation
-  SDK-->>UI: Prepared transaction (frozen)
-  UI->>User: Summary drawn from that object
-  User->>UI: Approve
-  UI->>Core: Sign the same object
-  Core-->>SDK: Signed bytes
-  SDK->>RPC: Broadcast
-  SDK->>SDK: Compare the returned hash with our own, then track
+  User->>Page: Recipient, token, amount
+  Page->>SW: Prepare
+  SW->>RPC: Balance, nonce, fees, gas, simulation
+  SW->>SW: Finish the transaction, keep it in memory
+  SW-->>Page: Summary and warnings, read from that transaction
+  Page->>User: Shows both
+  User->>Page: Approve
+  Page->>SW: Approve the one with this ID
+  SW->>SW: Sign it with wallet-core, store it encrypted
+  SW->>RPC: Broadcast, compare the returned hash with our own
+  SW-->>Page: Transaction ID
+  loop Until it is in a block
+    Page->>SW: Follow it
+    SW->>RPC: What became of it? If it was lost, send it again
+  end
 ```
 
-What the user sees and what gets signed come from one frozen object. Nothing can be edited between
-approval and signing, and `wallet-core` checks the chain ID and sender again before it signs.
+What the user sees and what gets signed come from one finished transaction. The page never gets it and cannot
+change it, and `wallet-core` checks the chain ID and sender again before it signs.
+[Decision 0012](decisions/0012-from-a-wish-to-a-confirmed-transfer.md) has the details.
 
 ### dApp request
 
