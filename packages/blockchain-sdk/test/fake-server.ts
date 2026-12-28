@@ -21,8 +21,9 @@ interface Options {
 
 /** A server on this computer that speaks JSON-RPC, like a blockchain node. */
 export async function fakeServer(given: Answers = {}, { instead }: Options = {}) {
-  // A copy, so that a test can change what one server says without changing the others.
-  const answers = { ...given };
+  // A copy, so that a test can change what one server says without changing the others. A map, so that a request
+  // can only reach what a test has put here.
+  const answers = new Map(Object.entries(given));
   const requests: string[] = [];
   const bodies: unknown[] = [];
   const headers: Record<string, unknown>[] = [];
@@ -44,9 +45,7 @@ export async function fakeServer(given: Answers = {}, { instead }: Options = {})
         return;
       }
 
-      const methodName = body.method ?? '';
-      const hasMethod = Object.prototype.hasOwnProperty.call(answers, methodName);
-      const answer = hasMethod ? answers[methodName] : undefined;
+      const answer = answers.get(body.method ?? '');
       const value =
         typeof answer === 'function'
           ? (answer as Answer)(body.params ?? [])

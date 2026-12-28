@@ -272,13 +272,13 @@ describe('an imported wallet', () => {
   });
 
   test('refuses a server that is suddenly on another network', async () => {
-    server.answers['eth_chainId'] = '0x1';
+    server.answers.set('eth_chainId', '0x1');
     await tab.go('/networks');
     await tab.click('link', 'About Test chain');
     await waitFor('the warning', async () =>
       (await tab.text()).includes('Is on chain ID 1, so Kiwi won’t use it') ? true : undefined,
     );
-    server.answers['eth_chainId'] = '0x7a69';
+    server.answers.set('eth_chainId', '0x7a69');
   });
 
   test('asks no server anything while it is locked, and its pages never can', async () => {

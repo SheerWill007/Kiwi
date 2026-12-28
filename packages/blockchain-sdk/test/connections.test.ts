@@ -64,7 +64,7 @@ describe('asking', () => {
     await askBlock(connections, server);
     expect(server.requests).toEqual(['eth_chainId', 'eth_blockNumber', 'eth_blockNumber']);
     clock.now += 60_000;
-    server.answers['eth_chainId'] = '0x1';
+    server.answers.set('eth_chainId', '0x1');
     expect(await codeOf(askBlock(connections, server))).toBe('server-chain');
   });
 });
@@ -133,9 +133,9 @@ describe('a server with a problem', () => {
   test('rests for half a minute, and is then asked first again', async () => {
     const [first, second] = [await start({ ...GOOD }), await start(GOOD)];
     const connections = connect();
-    first.answers['eth_blockNumber'] = 'nonsense';
+    first.answers.set('eth_blockNumber', 'nonsense');
     await askBlock(connections, first, second);
-    first.answers['eth_blockNumber'] = '0x11';
+    first.answers.set('eth_blockNumber', '0x11');
     clock.now += 29_999;
     expect(await askBlock(connections, first, second)).toBe(16);
     clock.now += 1;
@@ -146,7 +146,7 @@ describe('a server with a problem', () => {
     const server = await start({ ...GOOD, eth_blockNumber: 'nonsense' });
     const connections = connect();
     expect(await codeOf(askBlock(connections, server))).toBe('no-server');
-    server.answers['eth_blockNumber'] = '0x11';
+    server.answers.set('eth_blockNumber', '0x11');
     expect(await askBlock(connections, server)).toBe(17);
   });
 
