@@ -1,0 +1,6 @@
+{
+  // The base settings give this package no DOM, browser or Node types, so code that reaches for the
+  // network does not compile. Do not add "DOM" to "lib" or anything to "types" here.
+  "extends": "../../tsconfig.base.json",
+  "include": ["src"]
+}

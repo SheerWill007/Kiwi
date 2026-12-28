@@ -1,0 +1,34 @@
+packages:
+  - apps/*
+  - packages/*
+  - contracts
+
+# One version of each shared dependency across the workspace.
+catalog:
+  '@tailwindcss/vite': 4.3.5
+  '@testing-library/dom': 10.4.2
+  '@testing-library/react': 16.3.3
+  '@types/node': 24.19.5
+  '@types/react': 19.3.4
+  '@types/react-dom': 19.3.0
+  '@vitejs/plugin-react': 6.4.0
+  axe-core: 4.14.1
+  jsdom: 31.3.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  tailwindcss: 4.3.5
+  typescript: 6.0.3
+  vite: 8.4.6
+  vitest: 5.1.2
+
+# Supply-chain rules. See docs/decisions/0003-dependency-policy.md.
+minimumReleaseAge: 4320 # 3 days, in minutes
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictDepBuilds: true
+
+strictPeerDependencies: true
+engineStrict: true
+savePrefix: ''

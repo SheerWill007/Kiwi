@@ -1,0 +1,16 @@
+{
+  "name": "@kiwi-wallet/blockchain-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Networks, balances, fees and broadcasting. No keys",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,95 @@
+# Security model
+
+What Kiwi protects, where secrets live, and what it cannot protect. This describes the target design.
+[plan.md](plan.md) says which parts exist today. Kiwi has not been audited, and passing tests do not
+make it secure.
+
+## What we protect
+
+1. Recovery phrases and private keys.
+2. The user's decision: only what they approved gets signed.
+3. The user's privacy: which addresses belong together, and to whom.
+
+## Where each secret lives
+
+| Secret                       | On disk                    | In memory                                            | Removed                             |
+| ---------------------------- | -------------------------- | ---------------------------------------------------- | ----------------------------------- |
+| Recovery phrase, private key | Only inside the vault      | Inside `wallet-core`, while signing or exporting     | Right after use, as far as possible |
+| Password                     | Never                      | While Argon2id runs                                  | Right after                         |
+| Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                        | Right after                         |
+| Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked | Lock, auto-lock, browser close      |
+
+JavaScript cannot guarantee that memory is erased. Strings cannot be overwritten, and the engine may
+have made copies. `wallet-core` keeps secrets in byte arrays where it can and overwrites them after
+use. That shortens the exposure, but it does not end it.
+
+## Vault
+
+- Password to wrapping key: Argon2id, 64 MiB, 3 passes, parallelism 1, with a random salt.
+- The wrapping key unlocks a random 256-bit data key. The data key encrypts the vault.
+- Both steps use AES-256-GCM through WebCrypto, with a fresh random IV each time.
+- The version and Argon2id settings are stored with the vault, so they can be raised later. They are
+  authenticated, and settings outside safe limits are refused before any work is done.
+- Changing the password also makes a new data key. An old copy of the vault and the old password
+  cannot open the new one.
+
+## Who can do what
+
+| Party                 | Can                                                        | Cannot                                            |
+| --------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| Web page              | Ask for anything                                           | See accounts before approval, or fake its origin  |
+| RPC node              | Lie about balances and fees, refuse service, log addresses | Alter an approved transaction, or get a signature |
+| Kiwi backend          | Show wrong prices or history, log requests                 | Receive a secret, sign, or stop the user sending  |
+| Web app host          | Replace the web app's code and steal keys entered there    | Affect the extension                              |
+| Extension release     | Replace the extension's code                               | Nothing limits this one. See the threat model     |
+| Malware on the device | Read anything while the wallet is unlocked                 | Open a locked vault that has a strong password    |
+
+## Rules
+
+**Secrets**
+
+- Secrets never reach the backend, web pages, logs, analytics or error reports. Kiwi ships no analytics.
+- Encrypted backups are files the user keeps. Kiwi never uploads them.
+- Showing or exporting a secret always asks for the password again.
+
+**Code**
+
+- `wallet-core` has no network access, and `blockchain-sdk` has no keys. Lint, TypeScript and tests
+  enforce both.
+- Raw HTML is never rendered. Lint blocks the APIs that do it.
+- No remote code, no `eval` and no WebAssembly. The content security policy blocks all three. See
+  [decision 0004](decisions/0004-argon2id-without-webassembly.md).
+
+**dApps**
+
+- Permission is granted per exact origin and per account, and the user can revoke it.
+- Nothing is approved automatically.
+- `eth_sign` and EIP-7702 delegation requests are refused.
+
+**Extension storage**
+
+- `storage.local` is readable by content scripts unless that is switched off. The extension must limit
+  it to trusted contexts before it stores a vault there.
+
+## Content security policy
+
+Each phase opens only what it needs.
+
+| Directive     | Now      | Later                                                          |
+| ------------- | -------- | -------------------------------------------------------------- |
+| `default-src` | `'none'` | No change                                                      |
+| `script-src`  | `'self'` | No change                                                      |
+| `style-src`   | `'self'` | No change                                                      |
+| `connect-src` | `'none'` | Phase 4: HTTPS, plus localhost, so users can add their own RPC |
+| `img-src`     | `'self'` | Phase 8: a decision on how NFT images are loaded               |
+
+Once users can add any RPC, `connect-src` has to allow any HTTPS address, so it stops being a defence
+against leaking data. From then on the `wallet-core` boundary carries that weight.
+
+## What Kiwi cannot protect against
+
+- Malware, a hostile browser, or someone using the device while the wallet is unlocked.
+- A user who types their recovery phrase into a fake site.
+- A user who approves a harmful request after seeing the warnings.
+- A malicious release of Kiwi, or of one of its dependencies, that is not noticed in time.
+- Bugs in the contracts and dApps the user interacts with.

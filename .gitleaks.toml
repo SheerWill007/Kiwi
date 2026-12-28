@@ -1,0 +1,12 @@
+title = "Kiwi secret scanning"
+
+[extend]
+useDefault = true
+
+# The default rules miss provider keys that sit inside an RPC address.
+[[rules]]
+id = "rpc-provider-key"
+description = "API key inside an RPC provider address"
+regex = '''(?i)(?:https|wss)://(?:[a-z0-9-]+\.)+(?:alchemy\.com/v2|infura\.io/(?:ws/)?v3|quiknode\.pro|ankr\.com/[a-z0-9_]+)/([a-z0-9_-]{20,})'''
+secretGroup = 1
+keywords = ["alchemy.com", "infura.io", "quiknode.pro", "ankr.com"]

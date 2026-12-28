@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/space-grotesk';
+
+/* Find the classes used in this package. Tailwind already scans the app that imports it. */
+@source './';
+
+@theme {
+  /* Only Kiwi's own colours exist. test/contrast.test.ts checks that the text ones are readable. */
+  --color-*: initial;
+  --color-ink: #0b0d0a;
+  --color-panel: #151910;
+  --color-line: #2d3424;
+  --color-chalk: #f1f4ea;
+  --color-moss: #a7b097;
+  --color-kiwi: #c8f03c;
+  --color-amber: #ffcb66;
+
+  --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Chrome gives the body of every extension page its own font and a smaller size. That rule beats
+   anything inside a layer, so this one stays outside. */
+body {
+  font: inherit;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-ink);
+    color: var(--color-chalk);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-kiwi);
+    outline-offset: 3px;
+  }
+}

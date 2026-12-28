@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+pnpm-lock.yaml linguist-generated=true
+backend/Cargo.lock linguist-generated=true
+backend/rust-api/openapi.json linguist-generated=true
+*.generated.ts linguist-generated=true

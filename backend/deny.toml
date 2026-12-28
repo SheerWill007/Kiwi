@@ -1,0 +1,22 @@
+# Rust dependency policy, checked in CI with cargo-deny.
+
+[graph]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu"]
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0"]
+# Our own crates are not published, so they need no licence field.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [{ crate = "ethers", reason = "deprecated, use alloy" }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
