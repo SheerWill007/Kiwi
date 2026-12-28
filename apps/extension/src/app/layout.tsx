@@ -73,6 +73,8 @@ interface ScreenProps {
    * browser history, so neither may contain an account name or an address.
    */
   readonly windowTitle?: string;
+  /** For screens that show their title in another way. It is still read out. */
+  readonly isTitleHidden?: boolean;
   /** Where "Back" leads. */
   readonly back?: string;
   readonly intro?: ReactNode;
@@ -83,7 +85,14 @@ interface ScreenProps {
  * One screen: a title, a sentence or two, and what to do. The title takes the focus, so that it is read out,
  * unless a field already has it.
  */
-export function Screen({ title, windowTitle = title, back, intro, children }: ScreenProps) {
+export function Screen({
+  title,
+  windowTitle = title,
+  isTitleHidden = false,
+  back,
+  intro,
+  children,
+}: ScreenProps) {
   const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const popup = isPopup();
@@ -117,6 +126,7 @@ export function Screen({ title, windowTitle = title, back, intro, children }: Sc
         className={cn(
           'font-medium tracking-tight text-pretty outline-none',
           popup ? 'text-2xl leading-tight' : 'text-4xl leading-[1.1]',
+          isTitleHidden && 'sr-only',
         )}
       >
         {title}
@@ -126,7 +136,11 @@ export function Screen({ title, windowTitle = title, back, intro, children }: Sc
           {intro}
         </p>
       )}
-      <div className={cn('flex flex-1 flex-col gap-6', popup ? 'mt-5' : 'mt-8')}>{children}</div>
+      <div
+        className={cn('flex flex-1 flex-col gap-6', !isTitleHidden && (popup ? 'mt-5' : 'mt-8'))}
+      >
+        {children}
+      </div>
     </main>
   );
 }

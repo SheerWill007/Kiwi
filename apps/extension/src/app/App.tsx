@@ -6,15 +6,20 @@ import { Frame, Screen } from './layout.tsx';
 import { useConnectionCheck } from './network.tsx';
 import { AccountDetails, ShowPrivateKey } from './screens/AccountDetails.tsx';
 import { Accounts } from './screens/Accounts.tsx';
+import { Activity, ActivityDetails } from './screens/Activity.tsx';
 import { AddAccount, AddImportedAccount } from './screens/AddAccount.tsx';
 import { BackUpPhrase, CheckPhrase, ShowPhrase } from './screens/BackUpPhrase.tsx';
 import { AddNetwork, OwnServer } from './screens/AddNetwork.tsx';
 import { CreateWallet } from './screens/CreateWallet.tsx';
 import { EraseWallet, ForgotPassword } from './screens/EraseWallet.tsx';
+import { Home } from './screens/Home.tsx';
 import { ChooseImport, ImportKey, ImportPhrase, RestoreBackup } from './screens/ImportWallet.tsx';
 import { Kiwi3Accounts } from './screens/Kiwi3Accounts.tsx';
 import { NetworkDetails, Networks } from './screens/Networks.tsx';
+import { Receive } from './screens/Receive.tsx';
+import { ReviewTransfer, Send } from './screens/Send.tsx';
 import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
+import { Tokens } from './screens/Tokens.tsx';
 import { Unlock } from './screens/Unlock.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 import { refresh, useWallet, watchWallet } from './wallet.ts';
@@ -77,7 +82,7 @@ function WithWallet() {
   const next = useWallet((store) => store.next);
   return (
     <Routes>
-      <Route path="/" element={<Accounts />} />
+      <Route path="/" element={<Home />} />
       {/* A wallet was just made or imported here. */}
       <Route path="/create" element={<Navigate to={next} replace />} />
       <Route path="/import/*" element={<Navigate to={next} replace />} />
@@ -85,6 +90,14 @@ function WithWallet() {
       <Route path="/backup" element={<BackUpPhrase />} />
       <Route path="/backup/check" element={<CheckPhrase />} />
 
+      <Route path="/send" element={<Send />} />
+      <Route path="/send/review" element={<ReviewTransfer />} />
+      <Route path="/receive" element={<Receive />} />
+      <Route path="/tokens" element={<Tokens />} />
+      <Route path="/activity" element={<Activity />} />
+      <Route path="/activity/:position" element={<ActivityDetails />} />
+
+      <Route path="/accounts" element={<Accounts />} />
       <Route path="/accounts/add" element={<AddAccount />} />
       <Route path="/accounts/add/key" element={<AddImportedAccount />} />
       <Route path="/accounts/add/kiwi3" element={<Kiwi3Accounts />} />

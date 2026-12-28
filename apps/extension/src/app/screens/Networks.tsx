@@ -1,13 +1,13 @@
 import { buttonVariants, cn, SeedMark } from '@kiwi-wallet/ui';
 import { ChevronRightIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 
-import type { Answer, Fields, Network, RequestName, ServerReport } from '../../protocol.ts';
-import { send } from '../client.ts';
+import type { Network, ServerReport } from '../../protocol.ts';
+import { useAnswer } from '../answers.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { hostOf } from '../network.tsx';
+import { about } from '../numbers.ts';
 import { ask, request, useOpenWallet } from '../wallet.ts';
 
 const GROUPS: { title?: string; has: (network: Network) => boolean }[] = [
@@ -182,38 +182,14 @@ const QuietButton = (props: React.ComponentProps<'button'>) => (
   />
 );
 
-/**
- * Asks something that needs a server, once. Until the answer is there, this is `undefined`, and `null` means
- * that there will be none.
- */
-function useAnswer<N extends RequestName>(name: N, fields: Fields<N>) {
-  const [answer, setAnswer] = useState<Answer<N> | null>();
-  const question = JSON.stringify(fields);
-  useEffect(() => {
-    let isCurrent = true;
-    const show = (value: Answer<N> | null) => {
-      if (isCurrent) setAnswer(value);
-    };
-    send(name, JSON.parse(question) as Fields<N>).then(show, () => {
-      show(null);
-    });
-    return () => {
-      isCurrent = false;
-    };
-  }, [name, question]);
-  return answer;
-}
-
 function Fee({ chainId, symbol }: { readonly chainId: number; readonly symbol: string }) {
-  const fee = useAnswer('getTransferFee', { chainId });
-  if (fee === undefined) return 'Asking…';
-  if (fee === null) return 'No server can say';
-  const about = Number(fee).toLocaleString('en', { maximumSignificantDigits: 2 });
-  return `About ${about} ${symbol} now`;
+  const { answer: fee, hasFailed } = useAnswer('getTransferFee', { chainId });
+  if (hasFailed) return 'No server can say';
+  return fee === undefined ? 'Asking…' : `About ${about(fee)} ${symbol} now`;
 }
 
 function Server({ chainId, server }: { readonly chainId: number; readonly server: string }) {
-  const report = useAnswer('inspectServer', { chainId, server });
+  const { answer: report } = useAnswer('inspectServer', { chainId, server });
   const color = !report
     ? 'animate-pulse text-edge'
     : report.status === 'works'

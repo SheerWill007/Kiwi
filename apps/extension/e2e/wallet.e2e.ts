@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { type Anvil, startAnvil } from '../../../packages/blockchain-sdk/test/anvil.ts';
+import tokens from '../../../packages/blockchain-sdk/test/contracts/test-tokens.json' with { type: 'json' };
 import { type FakeServer, fakeServer } from '../../../packages/blockchain-sdk/test/fake-server.ts';
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
 import { Browser, type Page, waitFor } from './browser.ts';
@@ -20,12 +22,15 @@ const FIRST = foundry.accounts[0]?.address ?? '';
 
 const ACCOUNT_NAME = 'Zebra holiday fund';
 const SERVER_KEY = 'walrus-server-key-4711';
+/** Nobody has the key to this one, and it is only used on the node of this test. */
+const RECIPIENT = '0x7777777777777777777777777777777777001234';
 /** Only this computer exists. Tests must not depend on other people's servers, nor bother them. */
 const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1';
 
 let browser: Browser;
 let tab: Page;
 let server: FakeServer;
+let node: Anvil;
 
 /** What must never reach the disk. Filled in as the tests go along. */
 const secrets = new Map<string, string>([
@@ -35,6 +40,7 @@ const secrets = new Map<string, string>([
   ['an address', FIRST],
   ['an account name', ACCOUNT_NAME],
   ['the key in the address of a server', SERVER_KEY],
+  ['the address of a recipient', RECIPIENT],
 ]);
 
 beforeAll(async () => {
@@ -42,14 +48,18 @@ beforeAll(async () => {
     eth_chainId: '0x7a69',
     eth_blockNumber: '0x3e8',
     eth_estimateGas: '0x5208',
+    eth_getBalance: '0x0',
+    eth_getBlockByNumber: { baseFeePerGas: '0x3b9aca00' },
     eth_feeHistory: { baseFeePerGas: ['0x3b9aca00'], reward: [], gasUsedRatio: [] },
     eth_call: '0x',
   });
+  node = await startAnvil('--chain-id', '4711');
   browser = await Browser.launch(EXTENSION, [OFFLINE]);
   tab = await browser.open('wallet.html');
 });
 afterAll(async () => {
-  await server.close();
+  server.close();
+  node.stop();
   await browser.close();
   browser.removeFolder();
 });
@@ -134,14 +144,14 @@ describe('a new wallet', () => {
     );
     for (const label of labels) await tab.type(label, words[Number(label.slice(5)) - 1] ?? '');
     await tab.click('button', 'Check');
-    await heading('Accounts');
+    await heading('Home');
     expect(await tab.text()).not.toContain('isn’t written down');
   });
 
   test('opens in the popup, stays open without the service worker, and locks everywhere', async () => {
     await browser.stopServiceWorker();
     const popup = await browser.open('popup.html', POPUP);
-    await popup.see('heading', 'Accounts');
+    await popup.see('heading', 'Home');
     await popup.click('button', 'Lock');
     await popup.see('heading', 'Unlock Kiwi');
     await heading('Unlock Kiwi');
@@ -155,8 +165,8 @@ describe('a new wallet', () => {
     );
     await popup.type('Password', PASSWORD);
     await popup.press('Enter', 13);
-    await popup.see('heading', 'Accounts');
-    await heading('Accounts');
+    await popup.see('heading', 'Home');
+    await heading('Home');
     expect(popup.complaints).toEqual([]);
     await popup.close();
   });
@@ -211,7 +221,7 @@ describe('an imported wallet', () => {
     );
     await tab.evaluate(`document.querySelectorAll('[role=checkbox]')[1].click()`);
     await tab.click('button', 'Add to my wallet');
-    await heading('Accounts');
+    await heading('Home');
     const { answer } = await tab.evaluate<{ answer: { accounts: { address: string }[] } }>(
       `chrome.runtime.sendMessage({ name: 'getState', fields: {} })`,
     );
@@ -229,6 +239,11 @@ describe('an imported wallet', () => {
   test('is accessible on every screen', async () => {
     await expectAccessible([
       '/backup',
+      '/send',
+      '/receive',
+      '/tokens',
+      '/activity',
+      '/accounts',
       '/accounts/add',
       '/accounts/add/key',
       '/accounts/add/kiwi3',
@@ -306,7 +321,7 @@ describe('an imported wallet', () => {
     await tab.go('/accounts/add/key');
     await typeVisibly(tab, 'Private key', foundry.privateKey);
     await tab.click('button', 'Import account');
-    await heading('Accounts');
+    await heading('Home');
 
     await tab.go('/accounts/3/key');
     await heading('Private key of Imported account 1');
@@ -317,6 +332,136 @@ describe('an imported wallet', () => {
       `(() => { getSelection().selectAllChildren(document.querySelector('p.font-mono')); return getSelection().toString(); })()`,
     );
     expect(shown).toBe(foundry.privateKey);
+  });
+
+  describe('on a real node', () => {
+    const says = (text: string) =>
+      waitFor(`"${text}"`, async () => ((await tab.text()).includes(text) ? true : undefined));
+    const received = async () =>
+      BigInt(await node.rpc<string>('eth_getBalance', RECIPIENT, 'latest'));
+    const prepare = async (amount: string) => {
+      await tab.go('/');
+      await tab.go('/send');
+      await tab.type('To', RECIPIENT);
+      await tab.type('Amount', amount);
+      await tab.click('button', 'Continue');
+      await heading('Check this before you send');
+    };
+
+    test('shows real balances', async () => {
+      await tab.go('/networks/add');
+      await tab.type('Server address', node.url);
+      await tab.click('button', 'Continue');
+      await tab.type('Name', 'Real node');
+      await tab.type('Currency', 'REAL');
+      await tab.click('button', 'Add network');
+      await tab.see('link', 'Network: Real node, connected');
+      // The account of a private key was imported last. The first one owns something here.
+      await tab.go('/accounts');
+      await tab.evaluate(`document.querySelector('ul[aria-label=Accounts] button').click()`);
+      await says('10,000');
+    });
+
+    test('sends, even if the service worker stops before the user approves', async () => {
+      await prepare('1.5');
+      expect(await tab.text()).toContain('1.5 REAL');
+      expect(await tab.text()).toContain('Nobody has used this address on Real node yet');
+      await browser.stopServiceWorker();
+      await tab.click('button', 'Send now');
+      await says('Confirmed');
+      await heading('Sent 1.5 REAL');
+      expect(await received()).toBe(15n * 10n ** 17n);
+    });
+
+    test('makes a waiting transfer faster, and only one of the two happens', async () => {
+      await node.rpc('evm_setAutomine', false);
+      await prepare('2');
+      await tab.click('button', 'Send now');
+      await heading('Sending 2 REAL');
+      await tab.click('button', 'Make it faster');
+      await heading('Send it again, faster');
+      await tab.click('button', 'Send with the higher fee');
+      await heading('Sending 2 REAL');
+      await node.mine();
+      await heading('Sent 2 REAL');
+      expect(await received()).toBe(35n * 10n ** 17n);
+    });
+
+    test('cancels a waiting transfer', async () => {
+      await prepare('4');
+      await tab.click('button', 'Send now');
+      await heading('Sending 4 REAL');
+      await tab.click('button', 'Cancel it');
+      await heading('Cancel this transfer');
+      await tab.click('button', 'Cancel the transfer');
+      await heading('Cancellation');
+      await node.mine();
+      await says('Confirmed');
+      expect(await received()).toBe(35n * 10n ** 17n);
+      await node.rpc('evm_setAutomine', true);
+    });
+
+    test('adds a token by its address, and sends it', async () => {
+      const hash = await node.rpc<string>('eth_sendTransaction', {
+        from: FIRST,
+        data: tokens.Good,
+      });
+      const receipt = await waitFor('the token', async () => {
+        const found = await node.rpc<{ contractAddress: string } | null>(
+          'eth_getTransactionReceipt',
+          hash,
+        );
+        return found ?? undefined;
+      });
+      await tab.go('/tokens');
+      await tab.evaluate(`document.querySelector('input[type=search]').focus()`);
+      await tab.send('Input.insertText', { text: receipt.contractAddress });
+      await tab.click('button', 'Look up this token');
+      await tab.click('button', 'Add GOOD');
+      await tab.go('/');
+      await says('1,000,000');
+
+      await tab.go('/send');
+      await says('GOOD, you have');
+      await tab.evaluate(`(() => {
+        const select = document.querySelector('select');
+        select.value = select.options[1].value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await tab.type('To', RECIPIENT);
+      await tab.type('Amount', '12.5');
+      await tab.click('button', 'Continue');
+      await heading('Check this before you send');
+      expect(await tab.text()).toContain('Kiwi does not know this token');
+      await tab.click('button', 'Send now');
+      await heading('Sent 12.5 GOOD');
+      const data = `0x70a08231${RECIPIENT.slice(2).padStart(64, '0')}`;
+      const owned = await node.rpc<string>(
+        'eth_call',
+        { to: receipt.contractAddress, data },
+        'latest',
+      );
+      expect(BigInt(owned)).toBe(12_500_000n);
+    });
+
+    test('sends once or not at all, whenever the browser stops the service worker', async () => {
+      let expected = await received();
+      for (const delay of [10, 40, 60, 80, 150]) {
+        await prepare('0.1');
+        await tab.click('button', 'Send now');
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        await browser.stopServiceWorker();
+        const outcome = await waitFor('an outcome', async () =>
+          /Sent 0\.1 REAL|out of date/.exec(await tab.text())?.at(0),
+        );
+        if (outcome !== 'out of date') expected += 10n ** 17n;
+        expect(await received()).toBe(expected);
+      }
+    });
+
+    test('is accessible on the screens about a transfer', async () => {
+      await expectAccessible(['/activity', '/activity/1', '/']);
+    });
   });
 
   test('gets a new password, and the old one stops working', async () => {
@@ -358,9 +503,11 @@ describe('an imported wallet', () => {
     await tab.chooseFile('input[type=file]', file);
     await tab.type('Password of this backup', NEW_PASSWORD);
     await tab.click('button', 'Open backup');
+    await heading('Home');
+    await tab.see('link', 'Network: Real node, connected');
+    await tab.go('/accounts');
     await heading('Accounts');
     expect(await tab.text()).toContain('Imported account 1');
-    await tab.see('link', 'Network: Test chain, connected');
   });
 });
 
@@ -393,6 +540,6 @@ test('nothing secret or private was ever written to disk, not even when Chrome c
 
   // This has to be there. Otherwise the search would be looking in the wrong place.
   expect(filesWith('changedAt')).not.toEqual([]);
-  expect(secrets.size).toBe(10);
+  expect(secrets.size).toBe(11);
   for (const [name, secret] of secrets) expect(filesWith(secret), name).toEqual([]);
 });

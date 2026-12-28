@@ -8,8 +8,8 @@ one starts. A feature stays out of the interface until it works.
 | 1     | Architecture, threat model, monorepo           | Both apps build, boundaries are enforced and tested, API type drift fails CI          | Done        |
 | 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | Done        |
 | 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | Done        |
-| 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | In review   |
-| 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Not started |
+| 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Done        |
+| 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | In review   |
 | 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Not started |
 | 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Not started |
 | 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | Not started |
@@ -18,8 +18,13 @@ one starts. A feature stays out of the interface until it works.
 | 11    | Swaps, bridges, buying                         | Hidden without a provider, exact-amount approvals by default                          | Not started |
 | 12    | Security review, end-to-end tests, deployment  | Every threat has a test or a written, accepted risk                                   | Not started |
 
-Phase 4 can tell what a transfer costs. Following transactions until they are confirmed, replaced or dropped
-comes with sending, in Phase 5.
+**Still open in Phase 5:** the transfer on Sepolia itself, because it needs test money from a faucet. Until then, the
+proof is a real node on our own computer, copies of all seven networks, and transfers that were prepared but not
+sent on the live ones.
+
+**Moved from Phase 5 to Phase 6:** incoming payments in the history, prices and portfolio value, viewing and revoking
+approvals, and token lists of other people. [Decision 0013](decisions/0013-tokens-and-what-waits-for-the-indexer.md)
+explains why.
 
 The extension has wallet screens since Phase 3. Phase 7 adds what dApps need: the provider, the content
 script and the approval windows. From then on the web app can connect to the extension as well.
@@ -48,5 +53,6 @@ Kiwi 3.0 derived Ethereum accounts at `m/44'/60'/n'/0/0` instead of the standard
 made a new phrase for every wallet but kept counting `n`, starting at 1. So the phrase of the second wallet
 has just one account, and that account is number 2. Other wallets do not find it.
 
-The extension lists the addresses for each number, and the user picks the one they recognise. Phase 5 can do
-this for them, by looking for numbers that hold money.
+The extension lists the addresses for each number, and the user picks the one they recognise. If they ask for it,
+Kiwi looks for the numbers that hold money. The server then sees that these addresses belong together, so the
+screen says that first.

@@ -4,6 +4,15 @@ import { readChainId, readNumber } from './read.ts';
 import { requestFrom, type RequestOptions } from './request.ts';
 import { checkServerAddress } from './server-address.ts';
 
+/** Asks a network something. `read` checks the answer, and refuses what cannot be right. */
+export type Ask = <T>(
+  method: string,
+  params: readonly unknown[],
+  read: (answer: unknown) => T,
+) => Promise<T>;
+
+type Reachable = Pick<Network, 'name' | 'chainId' | 'servers'>;
+
 /** How one server of a network is doing. */
 export type ServerReport =
   | { readonly status: 'works'; readonly block: number }
@@ -51,7 +60,7 @@ export class Connections {
    * to be on the right network first.
    */
   async ask<T>(
-    { name, chainId, servers }: Pick<Network, 'name' | 'chainId' | 'servers'>,
+    { name, chainId, servers }: Reachable,
     method: string,
     params: readonly unknown[],
     read: (answer: unknown) => T,
@@ -74,7 +83,12 @@ export class Connections {
     if (problems.length > 0 && problems.every(({ kind }) => kind === 'chain')) {
       throw new NetworkError('server-chain', `The server is not on ${name}, so Kiwi won’t use it.`);
     }
-    throw new NetworkError('no-server', `No server for ${name} gave a useful answer.`);
+    throw new NetworkError('no-server', `No server for ${name} gave a useful answer.`, problems);
+  }
+
+  /** A way to ask one network. */
+  to(network: Reachable): Ask {
+    return (method, params, read) => this.ask(network, method, params, read);
   }
 
   /** The number of the latest block. Getting one shows that the network can be reached. */
@@ -123,7 +137,7 @@ export class Connections {
     }
     try {
       const real = await check.chainId;
-      if (real !== chainId) throw new ServerProblem('chain', real);
+      if (real !== chainId) throw new ServerProblem('chain');
     } catch (error) {
       this.#checks.delete(server);
       throw error;

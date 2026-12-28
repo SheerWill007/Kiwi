@@ -4,7 +4,8 @@ import { WalletError } from '@kiwi-wallet/wallet-core';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createListener } from '../src/background/listener.ts';
-import { Later, type WalletService } from '../src/background/service.ts';
+import { Later } from '../src/background/requests.ts';
+import type { WalletService } from '../src/background/service.ts';
 import { readRequest, type Reply } from '../src/protocol.ts';
 
 const OWN = { id: 'kiwi', origin: 'chrome-extension://kiwi' };

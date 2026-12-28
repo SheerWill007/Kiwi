@@ -26,4 +26,5 @@ because its new version had lost its publisher verification. A small driver of o
 ## Cost
 
 - We maintain the driver, about 300 lines.
-- Contributors need Chrome for this one test. It is not part of `pnpm check`.
+- Contributors need Chrome for this one test, and since Phase 5 also Foundry
+  ([decision 0012](0012-from-a-wish-to-a-confirmed-transfer.md)). It is not part of `pnpm check`.

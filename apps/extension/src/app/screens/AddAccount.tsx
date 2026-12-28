@@ -9,7 +9,7 @@ export function AddAccount() {
   const navigate = useNavigate();
   const { hasPhrase } = useOpenWallet();
   return (
-    <Screen title="Add an account" back="/">
+    <Screen title="Add an account" back="/accounts">
       {hasPhrase && (
         <Form
           className="flex flex-col items-start gap-3"

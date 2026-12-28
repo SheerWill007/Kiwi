@@ -1,5 +1,6 @@
-import { createServer, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer, type RequestListener, type ServerResponse } from 'node:http';
+
+import { listen } from './ports.ts';
 
 type Answer = (params: readonly unknown[]) => unknown;
 
@@ -19,6 +20,25 @@ interface Options {
   readonly instead?: (response: ServerResponse) => void;
 }
 
+/**
+ * All fake servers of a test file are one real server, where each has its own path. When `fetch` talked to many
+ * servers one after the other, Node 24.15 on Windows sometimes crashed. With a single one it never did.
+ */
+const paths = new Map<string, RequestListener>();
+let address: Promise<string> | undefined;
+
+async function openServer(): Promise<string> {
+  const server = createServer((request, response) => {
+    const answer = paths.get(request.url?.split('/')[1] ?? '');
+    if (typeof answer === 'function') answer(request, response);
+    // As if there was no server.
+    else request.destroy();
+  });
+  // Tests do not have to wait for it at the end.
+  server.unref();
+  return `http://127.0.0.1:${String(await listen(server))}/`;
+}
+
 /** A server on this computer that speaks JSON-RPC, like a blockchain node. */
 export async function fakeServer(given: Answers = {}, { instead }: Options = {}) {
   // A copy, so that a test can change what one server says without changing the others. A map, so that a request
@@ -28,7 +48,12 @@ export async function fakeServer(given: Answers = {}, { instead }: Options = {})
   const bodies: unknown[] = [];
   const headers: Record<string, unknown>[] = [];
 
-  const server = createServer((request, response) => {
+  const open = new Set<ServerResponse>();
+
+  const path = String(paths.size + 1);
+  paths.set(path, (request, response) => {
+    open.add(response);
+    response.on('close', () => open.delete(response));
     let text = '';
     request.on('data', (data: Buffer) => (text += data.toString()));
     request.on('end', () => {
@@ -55,22 +80,19 @@ export async function fakeServer(given: Answers = {}, { instead }: Options = {})
       response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, ...result }));
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
+  address ??= openServer();
   return {
-    url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`,
+    url: `${await address}${path}/`,
     /** The methods it was asked for, in order. */
     requests,
     bodies,
     headers,
     answers,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => {
-          resolve();
-        });
-      }),
+    close: () => {
+      paths.set(path, (request) => request.destroy());
+      for (const response of open) response.destroy();
+    },
   };
 }
 

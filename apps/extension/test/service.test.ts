@@ -9,6 +9,7 @@ import {
 import { MAX_NETWORK_NAME, MAX_SYMBOL } from '@kiwi-wallet/blockchain-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { InTurn } from '../src/background/requests.ts';
 import { createWalletService, type WalletService } from '../src/background/service.ts';
 import { LIMITS } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
@@ -30,6 +31,9 @@ const GNOSIS = {
   server: 'https://gnosis.example/',
 };
 const OWN = 'https://node.example/my-secret-key';
+
+/** Tests of the service ask one thing at a time, so nobody has to wait for a turn. */
+const directly: InTurn = (action) => action();
 
 let world: ReturnType<typeof memoryStorage>;
 let internet: ReturnType<typeof fakeInternet>;
@@ -157,6 +161,18 @@ describe('locking', () => {
       service.identifyServer({ server: OWN }),
       service.inspectServer({ chainId: 1, server: 'https://eth.drpc.org/' }),
       service.getTransferFee({ chainId: 1 }),
+      service.selectAccount({ address }),
+      service.getTokens({}),
+      service.hideToken({ address, isHidden: true }),
+      service.getActivity({}),
+      service.getBalances({}),
+      service.findKiwi3Money({ first: 1, count: 1 }),
+      service.lookUpToken({ address }),
+      service.addToken({ address }),
+      service.prepareTransfer({ to: address, token: '', amount: '1' }),
+      service.prepareReplacement({ hash: '0x', kind: 'cancel' }),
+      service.approve({ id: '1' }),
+      service.followActivity({}),
     ];
     for (const attempt of attempts) expect(await codeOf(attempt)).toBe('locked');
     expect(internet.asked).toEqual([]);
@@ -335,7 +351,7 @@ describe('networks', () => {
 
   test('are asked for the latest block', async () => {
     await service.selectNetwork({ chainId: 10 });
-    expect(await (await service.getLatestBlock({})).run()).toBe(1000);
+    expect(await (await service.getLatestBlock({})).run(directly)).toBe(1000);
     expect(internet.asked).toEqual([
       'optimism-rpc.publicnode.com eth_chainId',
       'optimism-rpc.publicnode.com eth_blockNumber',
@@ -346,7 +362,7 @@ describe('networks', () => {
     const [down, works] = ['https://ethereum-rpc.publicnode.com/', 'https://eth.drpc.org/'];
     internet.remove(down);
     const inspect = async (server: string) =>
-      (await service.inspectServer({ chainId: 1, server })).run();
+      (await service.inspectServer({ chainId: 1, server })).run(directly);
     expect(await inspect(down)).toEqual({ status: 'silent' });
     expect(await inspect(works)).toEqual({ status: 'works', block: 1000 });
     internet.asked.length = 0;
@@ -356,9 +372,9 @@ describe('networks', () => {
 
   test('say what a transfer costs, as long as one server works', async () => {
     internet.remove('https://ethereum-rpc.publicnode.com/');
-    expect(await (await service.getTransferFee({ chainId: 1 })).run()).toBe('0.000021');
+    expect(await (await service.getTransferFee({ chainId: 1 })).run(directly)).toBe('0.000021');
     internet.disconnect();
-    const last = (await service.getTransferFee({ chainId: 1 })).run();
+    const last = (await service.getTransferFee({ chainId: 1 })).run(directly);
     expect(await codeOf(last)).toBe('no-server');
   });
 });

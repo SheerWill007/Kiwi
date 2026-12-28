@@ -12,8 +12,31 @@ export type NetworkErrorCode =
 export class NetworkError extends Error {
   override readonly name = 'NetworkError';
   readonly code: NetworkErrorCode;
+  /** What went wrong with each server that was asked. */
+  readonly problems: readonly ServerProblem[];
 
-  constructor(code: NetworkErrorCode, message: string) {
+  constructor(code: NetworkErrorCode, message: string, problems: readonly ServerProblem[] = []) {
+    super(message);
+    this.code = code;
+    this.problems = problems;
+  }
+}
+
+export type TransferErrorCode =
+  | 'already-done'
+  | 'amount'
+  | 'not-enough'
+  | 'not-enough-for-fee'
+  | 'recipient'
+  | 'token'
+  | 'would-fail';
+
+/** Why something cannot be sent. The message can be shown as it is. */
+export class TransferError extends Error {
+  override readonly name = 'TransferError';
+  readonly code: TransferErrorCode;
+
+  constructor(code: TransferErrorCode, message: string) {
     super(message);
     this.code = code;
   }
@@ -32,13 +55,13 @@ export type Problem = 'silent' | 'limit' | 'nonsense' | 'chain' | 'refused';
 export class ServerProblem extends Error {
   override readonly name = 'ServerProblem';
   readonly kind: Problem;
-  /** The network this server really is on, if that is the problem. */
-  readonly chainId: number | undefined;
+  /** What the server said, in lowercase. Only to recognise the reason: it can say anything, so it is never shown. */
+  readonly said: string;
 
-  constructor(kind: Problem, chainId?: number) {
+  constructor(kind: Problem, said = '') {
     super(kind);
     this.kind = kind;
-    this.chainId = chainId;
+    this.said = said;
   }
 }
 

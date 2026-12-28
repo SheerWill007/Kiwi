@@ -38,7 +38,18 @@ export const WALLET_CORE_GLOBALS = ['crypto', 'TextDecoder', 'TextEncoder'];
 export const BLOCKCHAIN_SDK_IMPORTS = {
   '@kiwi-wallet/shared-types': ANY_NAME,
   // Encoding of public data. Its network code stays out: request.ts is the only way to a server.
-  viem: ['encodeFunctionData', 'formatUnits', 'serializeTransaction'],
+  viem: [
+    'decodeFunctionData',
+    'decodeFunctionResult',
+    'encodeFunctionData',
+    'erc20Abi',
+    'formatUnits',
+    'getAddress',
+    'hexToString',
+    'isAddress',
+    'multicall3Abi',
+    'serializeTransaction',
+  ],
 };
 
 /** Every way out of the service worker. In blockchain-sdk, only request.ts may use one: `fetch`. */

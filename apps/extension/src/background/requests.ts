@@ -1,0 +1,48 @@
+import type { Answer, ErrorCode, Fields, RequestName } from '../protocol.ts';
+
+/** A request that cannot be done now, although it is well formed. */
+export class ServiceError extends Error {
+  override readonly name = 'ServiceError';
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Waits until no other request is using the wallet, and keeps others waiting until the action is done. */
+export type InTurn = <T>(action: () => Promise<T>) => Promise<T>;
+
+/**
+ * The part of a request that waits for a server. It no longer has the wallet to itself, so other requests can
+ * go on. To store something afterwards, it has to wait for its turn again.
+ */
+export class Later<T> {
+  readonly run: (inTurn: InTurn) => Promise<T>;
+
+  constructor(run: (inTurn: InTurn) => Promise<T>) {
+    this.run = run;
+  }
+}
+
+type AsksServers =
+  | 'addToken'
+  | 'approve'
+  | 'findKiwi3Money'
+  | 'followActivity'
+  | 'getBalances'
+  | 'getLatestBlock'
+  | 'getTransferFee'
+  | 'identifyServer'
+  | 'inspectServer'
+  | 'lookUpToken'
+  | 'prepareReplacement'
+  | 'prepareTransfer';
+
+/** How to answer each request. */
+export type Handlers = {
+  [N in RequestName]: (
+    fields: Fields<N>,
+  ) => Promise<N extends AsksServers ? Later<Answer<N>> : Answer<N>>;
+};

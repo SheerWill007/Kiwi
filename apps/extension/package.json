@@ -32,6 +32,7 @@
     "axe-core": "catalog:",
     "jsdom": "catalog:",
     "typescript": "catalog:",
+    "viem": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

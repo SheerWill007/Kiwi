@@ -61,12 +61,37 @@ The contents are JSON as well, in UTF-8:
       "selected": 1,
       "servers": { "1": "https://…" },
       "added": [{ "chainId": 100, "name": "Gnosis", "symbol": "XDAI", "server": "https://…" }]
-    }
+    },
+    "tokens": {
+      "1": {
+        "added": [{ "address": "0x…", "symbol": "MINE", "name": "My token", "decimals": 18 }],
+        "hidden": ["0x…"]
+      }
+    },
+    "activity": [
+      {
+        "hash": "0x…",
+        "chainId": 1,
+        "from": "0x…",
+        "nonce": 0,
+        "kind": "send",
+        "recipient": "0x…",
+        "token": null,
+        "amount": "1500000000000000000",
+        "sentAt": 1798459200000,
+        "approval": "…",
+        "status": "confirmed",
+        "block": 26728345,
+        "fee": "21000000000000"
+      }
+    ]
   }
 }
 ```
 
-Version 1 had no `settings`. Nobody needs them to get back to their accounts.
+Version 1 had no `settings`. Nobody needs them to get back to their accounts. Each part of them can be missing, and a
+part that cannot be read is replaced by the usual one. While a transaction is waiting, its entry in `activity` also
+holds the signed transaction, so that it can be sent again.
 
 BIP-39 turns `entropy` into the words of the recovery phrase, and any other wallet accepts those. The private
 key of an account is at `m/44'/60'/0'/0/index` for `phrase` and at `m/44'/60'/number'/0/0` for `kiwi3`.

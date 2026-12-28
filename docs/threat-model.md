@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P4**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P5**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -64,8 +64,11 @@ A node lies, censors or watches.
   already there, and their page shows the chain ID (**P4**).
 - **Nonsense, endless answers, redirects:** count as no answer, and the next node is asked (**P4**).
 - **Tampering in transit:** HTTPS only, except on this computer (**P4**).
-- **Swapped transaction:** signing is local, and the returned hash is compared with our own (P5).
-- **Absurd fees:** fee estimates are capped and unusual ones flagged (P5).
+- **Swapped transaction:** signing is local, and the returned hash is compared with our own (**P5**).
+- **Absurd fees:** the most a transfer can cost is shown, and is part of what gets signed. A fee far above the usual
+  one on a built-in network needs a second confirmation (**P5**).
+- **A node that denies knowing a transfer:** Kiwi only ever sends the same signed transaction again, so nobody pays
+  twice (**P5**).
 - **Outage:** every built-in network has a second node from another operator (**P4**).
 - **Left over:** false balances, false fees, false simulation results, and a node that links an IP address to
   accounts. Kiwi does not compare the answers of two nodes.
@@ -74,8 +77,10 @@ A node lies, censors or watches.
 
 A token copies the name, symbol or logo of a real one, or hides text tricks in its name.
 
-- Metadata is treated as untrusted text: length limits, control and direction characters removed (P5).
-- Tokens are identified by address, and unverified ones are marked (P5).
+- Metadata is treated as untrusted text: length limits, control and direction characters removed (**P5**).
+- Tokens are identified by address, and unverified ones are marked (**P5**).
+- A name that looks like a known one is called out, also with letters of other alphabets (**P5**).
+- A token that would not arrive is not sent, and one that keeps a part for itself is called out (**P5**).
 - No remote images or SVG run as code (**P1** policy, P8 for NFTs).
 - **Left over:** a convincing name on a token the user imports anyway.
 
@@ -106,21 +111,23 @@ The user thinks they are signing one thing and signs another.
 
 Something changes the transaction between approval and signing.
 
-- The summary and the signature come from the same frozen object (P5).
+- The summary is read from the finished transaction. Exactly that one gets signed, and only once (**P5**).
 - `wallet-core` checks sender and chain ID again before signing (**P2**).
 - An unknown or missing field stops the signature. It could turn a transaction into something else (**P2**).
-- Copied addresses are checked for a valid checksum (P5).
+- Copied addresses are checked for a valid checksum (**P5**).
 - **Left over:** a compromised build of the extension, and clipboard malware the user does not notice.
 
 ## T9. Address poisoning
 
 An attacker sends dust from an address that looks like one the user knows, hoping it gets copied.
 
-- Warns when a recipient closely matches a known address but is not the same (P5).
-- Warns on first-time recipients (P5).
+- Warns when a recipient closely matches a known address but is not the same, and shows both (**P5**).
+- Warns on first-time recipients (**P5**).
+- Offers the addresses of earlier transfers, so that nobody has to copy them from somewhere (**P5**).
 - Every account has a ring drawn from its address. An address with the same ends has a different ring (**P3**).
-- Shows full addresses at the approval step (P5).
-- Zero-value and unverified token transfers are marked in history (P5).
+- Shows full addresses at the approval step (**P5**).
+- The history shows only what the user sent, so nobody else can put an address there (**P5**). Once it shows incoming
+  payments, zero-value and unverified ones are marked (P6).
 - **Left over:** the user ignores the warning.
 
 ## T10. Supply-chain attacks
@@ -154,6 +161,8 @@ The browser stops the service worker mid-request.
 
 - The unlocked data key lives in `storage.session`, never on disk (**P3**). Pending requests will too (P7).
 - A stop between two writes leaves the wallet saved, and at worst locked (**P3**).
+- A transfer is stored before it is sent, and a page that asks twice gets the same transaction. A stop at any moment
+  cannot make anybody pay twice (**P5**).
 - A request that was not approved before a restart is asked again, never assumed (P7).
 - **Left over:** closing the browser drops pending requests, which is the safe outcome.
 
@@ -166,6 +175,10 @@ Someone links addresses to each other or to a person.
 - Users can choose their own RPC node, and Kiwi then asks no other (**P4**).
 - Usually one company sees which accounts belong together, not one per network (**P4**).
 - Nothing is asked while the wallet is locked (**P4**).
+- Only the account in use is asked about, not all of them (**P5**).
+- The lists of transfers and tokens are encrypted. A test in real Chrome searches the disk for a recipient (**P5**).
 - The addresses of a user's own nodes are encrypted, because they often contain a key (**P4**).
 - Remote images are not loaded directly from token or NFT metadata (P8).
-- **Left over:** RPC nodes and the optional backend see the addresses they are asked about.
+- **Left over:** RPC nodes and the optional backend see the addresses they are asked about, and a recipient before
+  the user approves. Accounts that are used one after the other come from the same IP address. Everything on a
+  blockchain is public.

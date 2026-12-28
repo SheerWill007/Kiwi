@@ -9,8 +9,8 @@ export function Welcome() {
       intro="Kiwi keeps your keys on this device, locked with your password. You don’t sign up for anything, and nobody can open it for you."
     >
       <Notice>
-        This is an early build that nobody has audited. It can’t show balances or send yet, so don’t
-        keep money in it.
+        This is an early build that nobody has audited. Don’t keep money in it that you can’t afford
+        to lose.
       </Notice>
       {isPopup() && (
         <div className="relative flex-1">

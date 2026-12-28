@@ -1,16 +1,26 @@
 # blockchain-sdk
 
-Everything that talks to a blockchain. So far that is networks, servers and fees. Phase 5 adds balances, sending
-and history. It never handles a key.
+Everything that talks to a blockchain: networks, balances, tokens, fees, and transfers from the first check to the
+last block. It never handles a key.
 
-| File             | What it does                                                              |
-| ---------------- | ------------------------------------------------------------------------- |
-| `networks.ts`    | The built-in networks and their servers. A new network is one entry here  |
-| `settings.ts`    | What the user can change: the network in use, own servers, added networks |
-| `connections.ts` | Checks the chain ID of a server, and goes to the next one if it fails     |
-| `request.ts`     | The only place that calls `fetch`                                         |
-| `read.ts`        | Turns answers into values, and refuses everything else                    |
-| `fees.ts`        | What a transfer costs, including the data that Optimism and Base pay for  |
+| File                | What it does                                                                |
+| ------------------- | --------------------------------------------------------------------------- |
+| `networks.ts`       | The built-in networks and their servers. A new network is one entry here    |
+| `settings.ts`       | What the user can change: the network in use, own servers, added networks   |
+| `server-address.ts` | Checks the address of a server that the user typed                          |
+| `connections.ts`    | Checks the chain ID of a server, and goes to the next one if it fails       |
+| `request.ts`        | The only place that calls `fetch`                                           |
+| `read.ts`           | Turns answers into values, and refuses everything else                      |
+| `contracts.ts`      | Asks many contracts something in one request                                |
+| `token-list.ts`     | The tokens that count as verified                                           |
+| `tokens.ts`         | Balances, adding and hiding tokens, and names that imitate others           |
+| `amounts.ts`        | Turns text into exact amounts and back, without rounding                    |
+| `fees.ts`           | What a transaction costs, including the data that Optimism and Base pay for |
+| `recipient.ts`      | Checks an address, and what to warn about                                   |
+| `simulation.ts`     | Tries a transaction out without sending it                                  |
+| `transfer.ts`       | Turns a wish into a finished transaction, or into one that replaces another |
+| `broadcast.ts`      | Sends a signed transaction, and finds out what became of it                 |
+| `activity.ts`       | The list of what was sent                                                   |
 
 ## Rules
 
@@ -19,8 +29,10 @@ and history. It never handles a key.
   used alone. [Decision 0010](../../docs/decisions/0010-default-servers.md) explains why.
 - **No key libraries, and none of viem's network code.** Lint limits the imports to the list in
   `scripts/eslint/boundaries.js`.
+- **A summary comes from the finished transaction**, never from what the user typed. `describeTransfer` reads it.
 
 ## Tests
 
 `pnpm exec vitest run --project blockchain-sdk` starts servers on this computer that misbehave on purpose.
-`pnpm test:servers` asks the real ones.
+`pnpm test:e2e` sends real transactions on a real node, which needs [Foundry](https://getfoundry.sh).
+`pnpm test:servers` asks the real servers, and compares the token list with the contracts.

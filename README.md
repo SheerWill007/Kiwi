@@ -14,9 +14,9 @@ A non-custodial wallet for Ethereum-compatible networks, built so that your keys
 </div>
 
 > [!WARNING]
-> **This is an early build. Don't keep money in it.** The extension can create and import accounts, but it
-> cannot show balances or send yet, and it has not been audited. Only the extension's import screen asks for a
-> recovery phrase. If a website that looks like Kiwi does, close it.
+> **This is an early build. Don't keep money in it.** The extension can show balances and send, but it has not
+> been audited. Try it with test money on Sepolia. Only the extension's import screen asks for a recovery
+> phrase. If a website that looks like Kiwi does, close it.
 
 Kiwi is a browser extension first and a web app second. Whoever runs a website can change its code at any
 time, and that is a poor place to keep keys. The extension ships as a package instead.
@@ -28,9 +28,11 @@ The project is built in twelve phases. A feature stays out of the interface unti
 **Here today**
 
 - The extension creates, imports, backs up, locks and restores accounts.
+- It shows balances, receives and sends. Every transfer is tried out first and shown in full before you approve
+  it. You can speed up or cancel one that is still waiting.
 - It connects to seven networks, to networks you add, and to your own server if you have one.
 - The web app is one page. It never holds keys, and will connect to the extension in Phase 7.
-- `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs. No screen signs yet.
+- `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
 - A strict content security policy covers both apps.
 - The optional Rust API answers a health check and generates the TypeScript types for the apps.
@@ -40,8 +42,7 @@ The project is built in twelve phases. A feature stays out of the interface unti
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 5     | Balances, send, receive and history              |
-| 6     | Database, indexer and more optional services     |
+| 6     | Prices, incoming history and token approvals     |
 | 7     | dApp connections in the extension                |
 | 8     | NFTs                                             |
 | 9     | WalletConnect                                    |
@@ -58,7 +59,7 @@ import the phrase into a standard wallet. Your funds are not lost, and the new e
 
 ## Design
 
-This is the target design. Most of it is not built yet.
+This is the target design. Parts of it are not built yet.
 
 ```mermaid
 flowchart LR
@@ -74,7 +75,7 @@ flowchart LR
 - **You sign what you saw.** The summary on screen and the signature come from the same frozen
   transaction.
 - **The backend is optional.** It will add prices, history and notifications. Creating accounts, signing
-  and sending will work without it.
+  and sending work without it.
 - **Backups stay with you.** Encrypted backups are files you keep. Kiwi never uploads them.
 
 No software wallet can protect you from malware on your device. The
@@ -84,10 +85,10 @@ No software wallet can protect you from malware on your device. The
 
 | Folder                       | What it holds                                   | Today                      |
 | ---------------------------- | ----------------------------------------------- | -------------------------- |
-| `apps/extension`             | Browser extension, the main product             | Accounts and networks      |
+| `apps/extension`             | Browser extension, the main product             | Accounts, send and receive |
 | `apps/web`                   | Web app, without keys                           | One information page       |
 | `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                    |
-| `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Networks, servers and fees |
+| `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Working                    |
 | `packages/ui`                | Design tokens and components                    | Working                    |
 | `packages/shared-types`      | Types generated from the Rust API               | Working                    |
 | `backend/rust-api`           | Optional services                               | Health check only          |
@@ -186,12 +187,12 @@ Run these before opening a pull request. CI runs them too.
 | Part              | Folder      | Commands                                                                       |
 | ----------------- | ----------- | ------------------------------------------------------------------------------ |
 | Apps and packages | Root        | `pnpm check` and `pnpm build`                                                  |
-| Extension         | Root        | `pnpm test:e2e`, which uses the installed Chrome                               |
+| Extension         | Root        | `pnpm test:e2e`, which needs Chrome and [Foundry](https://getfoundry.sh)       |
 | Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
 
-CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting, and `pnpm test:servers`
-asks the public servers that Kiwi uses whether they still work.
+CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting. `pnpm test:servers` asks the
+public servers that Kiwi uses whether they still work, and compares its list of tokens with their contracts.
 
 If you change the API, [regenerate its types](docs/decisions/0005-api-types.md). If you add a dependency,
 read the [dependency policy](docs/decisions/0003-dependency-policy.md) first: versions must be at least three
