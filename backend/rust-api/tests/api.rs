@@ -104,8 +104,8 @@ fn no_endpoint_has_a_field_for_wallet_secrets() {
     field_names(&api, &mut names);
 
     assert!(names.contains(&"version".to_owned()), "found no fields");
-    let secrets: Vec<_> = names.iter().filter(|n| looks_like_a_secret(n)).collect();
-    assert!(secrets.is_empty(), "secret-looking fields: {secrets:?}");
+    let forbidden: Vec<_> = names.iter().filter(|n| looks_like_a_secret(n)).collect();
+    assert!(forbidden.is_empty(), "fields to remove: {forbidden:?}");
 }
 
 #[test]
