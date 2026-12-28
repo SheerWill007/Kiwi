@@ -19,6 +19,9 @@ Allow a short list and refuse everything else, in three layers.
    too.
 3. **Types.** The package compiles without DOM, browser or Node types, so `fetch` does not compile.
 
+The layers do not depend on each other. The lint rule has its own list of built-ins, so adding browser
+types to the package's `tsconfig.json` does not make it accept them.
+
 Comments inside the package cannot switch the lint rules off. `blockchain-sdk` has an import list of its
 own, which keeps `wallet-core` and key libraries out of it.
 

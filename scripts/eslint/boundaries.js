@@ -52,7 +52,12 @@ export const boundaries = [
     linterOptions: { noInlineConfig: true },
     // Only JavaScript's own built-ins exist here. `no-undef` reports every other global, which
     // covers fetch, WebSocket, document, chrome and anything browsers add later.
-    languageOptions: { globals: { globalThis: 'off' } },
+    languageOptions: {
+      globals: { globalThis: 'off' },
+      // `no-undef` accepts every name in this list of type libraries. Left out, the list comes from
+      // tsconfig.json, and adding "DOM" there would allow WebSocket, Worker and most of the browser.
+      parserOptions: { lib: ['es2023'] },
+    },
     rules: {
       'kiwi/wallet-core-imports': 'error',
       'no-undef': 'error',

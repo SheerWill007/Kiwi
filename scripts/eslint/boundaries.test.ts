@@ -15,8 +15,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 // that exists only in this test, and no boundary rule uses types.
 const eslint = new ESLint({ cwd: root, overrideConfig: [tseslint.configs.disableTypeChecked] });
 
-async function brokenRules(file: string, code: string): Promise<(string | null)[]> {
-  const [result] = await eslint.lintText(code, { filePath: join(root, file) });
+async function brokenRules(
+  file: string,
+  code: string,
+  linter = eslint,
+): Promise<(string | null)[]> {
+  const [result] = await linter.lintText(code, { filePath: join(root, file) });
   if (!result) throw new Error(`${file} was not linted`);
   return result.messages.filter(({ severity }) => severity === 2).map(({ ruleId }) => ruleId);
 }
@@ -77,6 +81,23 @@ describe('wallet-core', () => {
   ])('refuses the global %s', async (name) => {
     expect(await brokenRules(WALLET_CORE, `export const x = ${name};`)).toContain('no-undef');
   });
+
+  test.each(['fetch', 'WebSocket', 'Worker', 'WebAssembly'])(
+    'refuses the global %s even when TypeScript knows it',
+    async (name) => {
+      const code = `export const x = ${name};`;
+      const options = { lib: ['lib.es2023.d.ts', 'lib.dom.d.ts'], types: [] };
+      const programs = [programWith(join(root, WALLET_CORE), code, options)];
+      const eslintWithDom = new ESLint({
+        cwd: root,
+        overrideConfig: [
+          tseslint.configs.disableTypeChecked,
+          { languageOptions: { parserOptions: { programs } } },
+        ],
+      });
+      expect(await brokenRules(WALLET_CORE, code, eslintWithDom)).toContain('no-undef');
+    },
+  );
 
   test.each([
     ['eval', `export const x = eval('1');`, 'no-eval'],
@@ -224,14 +245,18 @@ function compile(code: string): string[] {
   const config = ts.readConfigFile(configFile, (path) => ts.sys.readFile(path));
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, dirname(configFile));
 
-  const probe = 'probe.ts';
+  return ts
+    .getPreEmitDiagnostics(programWith('probe.ts', code, options))
+    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))
+    .map((message) => /Cannot find name '(\w+)'/.exec(message)?.[1] ?? message);
+}
+
+/** A TypeScript program for one file that exists only in this test. */
+function programWith(file: string, code: string, options: ts.CompilerOptions): ts.Program {
+  const probe = file.replaceAll('\\', '/');
   const host = ts.createCompilerHost(options);
   const readSource = host.getSourceFile.bind(host);
   host.getSourceFile = (name, language) =>
     name === probe ? ts.createSourceFile(name, code, language) : readSource(name, language);
-
-  return ts
-    .getPreEmitDiagnostics(ts.createProgram([probe], options, host))
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '))
-    .map((message) => /Cannot find name '(\w+)'/.exec(message)?.[1] ?? message);
+  return ts.createProgram([probe], options, host);
 }
