@@ -79,7 +79,8 @@ describe('what leaves the package', () => {
   });
 
   test('printing or saving an object shows no secret', () => {
-    const phrase = RecoveryPhrase.create();
+    // Not a random phrase: words such as "very" are also part of the name RecoveryPhrase.
+    const phrase = RecoveryPhrase.parse(`${'test '.repeat(11)}junk`);
     const account = phrase.signer(accountPath(0));
     const secrets = [phrase.words().join(' '), ...phrase.words(), bytesToHex(phrase.entropy())];
     for (const object of [phrase, account, new Signer(parsePrivateKey(KEY))]) {
