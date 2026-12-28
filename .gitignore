@@ -27,6 +27,11 @@ private-keys/
 secrets/
 wallet-backup-*
 
+# Folders that local tools create in the project root. Only .github is part of the project
+/.*/
+!/.github/
+!/.vscode/
+
 # Editors, operating systems, logs
 .idea/
 .vscode/*
