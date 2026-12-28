@@ -46,10 +46,13 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: backend
+    env:
+      DATABASE_URL: postgres://kiwi@127.0.0.1:5432/kiwi
+      REDIS_URL: redis://127.0.0.1:6379/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,13 +62,56 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
+      - name: Start PostgreSQL and Redis
+        run: docker compose --file ../infrastructure/docker/compose.yaml up --detach --wait postgres redis
+      # A blockchain on the runner, for the indexer.
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
       - run: cargo fmt --all --check
-      - run: cargo clippy --locked --all-targets -- --deny warnings
-      - run: cargo test --locked
+      # These use the queries that were saved in backend/.sqlx, like everybody who builds this without a database.
+      - run: cargo clippy --locked --workspace --all-targets -- --deny warnings
+      - run: cargo test --locked --workspace
+      - name: Compare every query with a real database
+        run: |
+          for file in ../database/migrations/*.sql; do
+            psql "$DATABASE_URL" --quiet --set ON_ERROR_STOP=1 --file "$file"
+          done
+          SQLX_OFFLINE=false cargo check --locked --workspace --all-targets
       - name: Audit advisories, licences and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: backend/Cargo.toml
+
+  services:
+    name: Extension with the real server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: postgres://kiwi@127.0.0.1:5432/kiwi
+      REDIS_URL: redis://127.0.0.1:6379/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - name: Install the Rust version in rust-toolchain.toml
+        run: rustup toolchain install
+        working-directory: backend
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.11.0
+      - name: Start PostgreSQL and Redis
+        run: docker compose --file infrastructure/docker/compose.yaml up --detach --wait postgres redis
+      - name: Use the extension in real Chrome with the API, the indexer and a blockchain
+        run: pnpm test:services
 
   contracts:
     name: Contracts

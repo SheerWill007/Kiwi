@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT incoming, finished, approvals FROM notification_preferences WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "incoming",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification_preferences",
+            "name": "incoming"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "finished",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification_preferences",
+            "name": "finished"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "approvals",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "notification_preferences",
+            "name": "approvals"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ef3f7dba01f278d36ea79df8da698c2997ad3f463028d3b87c9d5f1fe6d8f13c"
+}

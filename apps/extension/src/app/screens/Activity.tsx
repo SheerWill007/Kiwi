@@ -1,16 +1,18 @@
-import { AccountRing, buttonVariants, cn, Notice, SeedMark } from '@kiwi-wallet/ui';
-import type { ReactNode } from 'react';
+import { buttonVariants, cn, Notice, SeedMark } from '@kiwi-wallet/ui';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 
 import type { ActivityEntry, RefusalReason, SentStatus } from '../../protocol.ts';
-import { CopyButton, Exact, shortAddress } from '../address.tsx';
+import { CopyButton, shortAddress } from '../address.tsx';
 import { useActivity } from '../answers.ts';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
+import { type HistoryItem, useHistory } from '../history.ts';
 import { useNetwork } from '../network.tsx';
 import { short } from '../numbers.ts';
 import { useOpenWallet, useWallet } from '../wallet.ts';
+import { Fact, Person } from './parts.tsx';
+import { PaymentRow } from './Payments.tsx';
 
 const STATUS: Record<SentStatus, { text: string; className: string }> = {
   pending: { text: 'Waiting', className: 'animate-pulse text-chalk' },
@@ -21,7 +23,18 @@ const STATUS: Record<SentStatus, { text: string; className: string }> = {
 };
 
 const titleOf = ({ kind, amount, symbol }: ActivityEntry) =>
-  kind === 'cancel' ? 'Cancellation' : `${short(amount)} ${symbol}`;
+  ({
+    send: `${short(amount)} ${symbol}`,
+    cancel: 'Cancellation',
+    revoke: `Permission for ${symbol}`,
+  })[kind];
+
+/** What comes before the name or the address in a list. */
+const WHOM: Record<ActivityEntry['kind'], string> = {
+  send: 'To ',
+  cancel: 'Of a waiting transfer',
+  revoke: 'Taken back from ',
+};
 
 const HAPPENED: Record<SentStatus, string> = {
   pending: 'Sending',
@@ -57,7 +70,7 @@ export function ActivityRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium group-hover:text-kiwi">{titleOf(entry)}</span>
           <span className="block truncate text-sm text-moss">
-            {kind === 'cancel' ? 'Of a waiting transfer' : 'To '}
+            {WHOM[kind]}
             {kind !== 'cancel' && (nameOf(recipient) ?? shortAddress(recipient))}
           </span>
         </span>
@@ -70,23 +83,60 @@ export function ActivityRow({
   );
 }
 
+/** What Kiwi sent, and what the optional server has found. */
+export const History = ({ items }: { readonly items: readonly HistoryItem[] }) => (
+  <ul>
+    {items.map((item) =>
+      'entry' in item ? (
+        <ActivityRow key={item.entry.hash} entry={item.entry} position={item.position} />
+      ) : (
+        <PaymentRow key={item.key} payment={item.payment} />
+      ),
+    )}
+  </ul>
+);
+
+/** Says what is in the list, and above all what is not. */
+function introduce(network: string, isConnected: boolean, since: number | null | undefined) {
+  const own = `What you sent with Kiwi on ${network}.`;
+  if (!isConnected) {
+    return `${own} Payments that arrive change your balance, but only the optional server can list them.`;
+  }
+  if (since === undefined) return own;
+  if (since === null) return `${own} The server does not look after this network.`;
+  const day = new Date(since).toLocaleDateString('en-GB');
+  return `Everything on ${network} since ${day}. Before that, only what you sent with Kiwi.`;
+}
+
 export function Activity() {
-  const { entries } = useActivity();
+  const { items, since, hasFailed, loadOlder } = useHistory();
+  const { services } = useOpenWallet();
   const { name } = useNetwork();
   return (
     <Screen
       title="Activity"
       back="/"
-      intro={`What you sent with Kiwi on ${name}. Incoming payments change your balance, but this build can’t list them yet.`}
+      intro={introduce(name, services?.isConnected ?? false, since)}
     >
-      {entries && entries.length > 0 ? (
-        <ul>
-          {entries.map((entry, at) => (
-            <ActivityRow key={entry.hash} entry={entry} position={at + 1} />
-          ))}
-        </ul>
+      {hasFailed && (
+        <Notice>The server does not answer. Payments that arrived may be missing here.</Notice>
+      )}
+      {items && items.length > 0 ? (
+        <History items={items} />
       ) : (
-        <p className="text-moss">{entries ? 'Nothing yet.' : '…'}</p>
+        <p className="text-moss">{items ? 'Nothing yet.' : '…'}</p>
+      )}
+      {loadOlder && (
+        <Form className="flex flex-col items-start gap-3" onSubmit={loadOlder}>
+          <Submit variant="secondary" size="small" busy="Loading…">
+            Show older ones
+          </Submit>
+        </Form>
+      )}
+      {services === null && (
+        <Link to="/services" className="self-start text-sm text-moss hover:text-chalk">
+          About the optional server
+        </Link>
       )}
     </Screen>
   );
@@ -121,7 +171,7 @@ function Details({
   return (
     <Screen
       title={
-        kind === 'cancel' ? 'Cancellation' : `${HAPPENED[status]} ${entry.amount} ${entry.symbol}`
+        kind === 'send' ? `${HAPPENED[status]} ${entry.amount} ${entry.symbol}` : titleOf(entry)
       }
       windowTitle="Transaction"
       back="/activity"
@@ -142,7 +192,13 @@ function Details({
         </Notice>
       )}
 
-      {kind === 'send' && <Person title="To" address={recipient} name={nameOf(recipient)} />}
+      {kind !== 'cancel' && (
+        <Person
+          title={kind === 'send' ? 'To' : 'Taken back from'}
+          address={recipient}
+          name={nameOf(recipient)}
+        />
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Network">{network.name}</Fact>
@@ -154,7 +210,7 @@ function Details({
         {block !== null && <Fact title="Block">{block.toLocaleString('en')}</Fact>}
         <Fact title="Sent">{new Date(sentAt).toLocaleString('en-GB')}</Fact>
       </dl>
-      {status === 'pending' && <Replace hash={hash} canCancel={kind === 'send'} />}
+      {status === 'pending' && <Replace hash={hash} canCancel={kind !== 'cancel'} />}
       <CopyButton text={hash} className="self-start">
         Copy transaction ID
       </CopyButton>
@@ -173,41 +229,6 @@ function describeStatus({ status, block }: ActivityEntry, latestBlock: number | 
     ? 'Confirmed in the latest block'
     : `Confirmed, ${depth.toLocaleString('en')} blocks deep`;
 }
-
-export const Fact = ({
-  title,
-  children,
-}: {
-  readonly title: string;
-  readonly children: ReactNode;
-}) => (
-  <>
-    <dt className="text-moss">{title}</dt>
-    <dd className="min-w-0 break-words">{children}</dd>
-  </>
-);
-
-/** Somebody's address, complete, with its ring and the name of the account if it is the user's own. */
-export const Person = ({
-  title,
-  address,
-  name,
-}: {
-  readonly title: string;
-  readonly address: string;
-  readonly name: string | undefined;
-}) => (
-  <section aria-label={title} className="flex flex-col gap-2">
-    <h2 className="text-moss">{title}</h2>
-    <div className="flex items-start gap-4">
-      <AccountRing address={address} className="size-12" />
-      <div className="min-w-0">
-        {name !== undefined && <p className="font-medium">{name}</p>}
-        <Exact text={address} perLine={5} />
-      </div>
-    </div>
-  </section>
-);
 
 /** A waiting transaction can be outbid by one with a higher fee: the same again, or one that does nothing. */
 function Replace({ hash, canCancel }: { readonly hash: string; readonly canCancel: boolean }) {

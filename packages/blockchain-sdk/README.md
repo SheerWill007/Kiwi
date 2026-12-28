@@ -1,7 +1,7 @@
 # blockchain-sdk
 
-Everything that talks to a blockchain: networks, balances, tokens, fees, and transfers from the first check to the
-last block. It never handles a key.
+Everything that talks to a server: networks, balances, tokens, fees, transfers from the first check to the last block,
+and the optional server of Kiwi. It never handles a key.
 
 | File                | What it does                                                                |
 | ------------------- | --------------------------------------------------------------------------- |
@@ -9,7 +9,7 @@ last block. It never handles a key.
 | `settings.ts`       | What the user can change: the network in use, own servers, added networks   |
 | `server-address.ts` | Checks the address of a server that the user typed                          |
 | `connections.ts`    | Checks the chain ID of a server, and goes to the next one if it fails       |
-| `request.ts`        | The only place that calls `fetch`                                           |
+| `request.ts`        | The only place that calls `fetch` or opens a `WebSocket`                    |
 | `read.ts`           | Turns answers into values, and refuses everything else                      |
 | `contracts.ts`      | Asks many contracts something in one request                                |
 | `token-list.ts`     | The tokens that count as verified                                           |
@@ -21,6 +21,8 @@ last block. It never handles a key.
 | `transfer.ts`       | Turns a wish into a finished transaction, or into one that replaces another |
 | `broadcast.ts`      | Sends a signed transaction, and finds out what became of it                 |
 | `activity.ts`       | The list of what was sent                                                   |
+| `services.ts`       | The optional server: prices, payments, permissions, news, encrypted names   |
+| `sign-in.ts`        | The text that an account signs to connect there                             |
 
 ## Rules
 
@@ -29,7 +31,7 @@ last block. It never handles a key.
   used alone. [Decision 0010](../../docs/decisions/0010-default-servers.md) explains why.
 - **No key libraries, and none of viem's network code.** Lint limits the imports to the list in
   `scripts/eslint/boundaries.js`.
-- **A summary comes from the finished transaction**, never from what the user typed. `describeTransfer` reads it.
+- **A summary comes from the finished transaction**, never from what the user typed. `describeTransaction` reads it.
 
 ## Tests
 

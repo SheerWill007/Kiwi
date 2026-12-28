@@ -1,9 +1,13 @@
 import { Notice, QrCode } from '@kiwi-wallet/ui';
 
 import { CopyButton, Exact } from '../address.tsx';
+import { useHistory } from '../history.ts';
 import { Screen } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
 import { useOpenWallet } from '../wallet.ts';
+import { PaymentRow } from './Payments.tsx';
+
+const RECENT = 3;
 
 export function Receive() {
   const { accounts, selected } = useOpenWallet();
@@ -34,6 +38,31 @@ export function Receive() {
           </p>
         )}
       </Notice>
+      <Arrived />
     </Screen>
+  );
+}
+
+/** The latest payments, for somebody who is waiting for one. Only the optional server can list them. */
+function Arrived() {
+  const { items = [] } = useHistory();
+  const isConnected = useOpenWallet().services?.isConnected;
+  const arrived = items
+    .flatMap((item) => ('payment' in item && item.payment.isIncoming ? [item] : []))
+    .slice(0, RECENT);
+  if (!isConnected) return null;
+  return (
+    <section aria-label="Arrived lately" className="flex flex-col gap-2" aria-live="polite">
+      <h2 className="font-medium">Arrived lately</h2>
+      {arrived.length === 0 ? (
+        <p className="text-sm text-moss">Nothing yet. This page notices when something does.</p>
+      ) : (
+        <ul>
+          {arrived.map(({ payment, key }) => (
+            <PaymentRow key={key} payment={payment} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -23,6 +23,7 @@ const privateKey = await revealPrivateKey(next.vault, password, address); // alw
 | `renameAccount`, `selectAccount`, `setAutoLock`, `saveSettings`, `confirmBackup`           | Change a wallet                 |
 | `revealPhrase`, `revealPrivateKey`                                                         | Show a secret, for the password |
 | `signTransaction`, `signMessage`, `signTypedData`                                          | Sign as one account             |
+| `syncAddress`, `signForSync`, `sealForSync`, `openFromSync`, `takeOverNames`               | Share names with other devices  |
 
 ## Rules
 

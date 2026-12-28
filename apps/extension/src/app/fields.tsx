@@ -78,16 +78,10 @@ export function KeyField() {
 }
 
 /** The address of a server. It often holds a personal key, but people have to see what they type. */
-export function ServerField() {
-  return (
-    <TextField
-      name="server"
-      label="Server address"
-      hint="It starts with https://. A node on this computer can use http://localhost."
-      inputMode="url"
-      {...SECRET}
-    />
-  );
+export function ServerField({
+  hint = 'It starts with https://. A node on this computer can use http://localhost.',
+}: Pick<TextProps, 'hint'>) {
+  return <TextField name="server" label="Server address" hint={hint} inputMode="url" {...SECRET} />;
 }
 
 /** A new password, typed twice. */

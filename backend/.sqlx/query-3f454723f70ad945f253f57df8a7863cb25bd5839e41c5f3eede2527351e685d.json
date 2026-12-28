@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO token_transfers (account, chain_id, block_number, block_time, position, sender, recipient, amount)\n                 SELECT address, 1, 5, now(), 0, decode(nullif(repeat($1, 20), ''), 'hex'), decode(repeat($2, 20), 'hex'), 1\n                 FROM accounts ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f454723f70ad945f253f57df8a7863cb25bd5839e41c5f3eede2527351e685d"
+}

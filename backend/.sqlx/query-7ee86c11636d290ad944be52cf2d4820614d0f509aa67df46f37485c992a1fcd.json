@@ -1,0 +1,178 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.chain_id, t.block_number, t.block_time, t.position, t.transaction_hash, t.sender, t.recipient,\n                  t.amount, t.token, k.symbol AS \"symbol?\", k.name AS \"name?\", k.decimals AS \"decimals?\",\n                  k.is_verified AS \"is_verified?\"\n           FROM token_transfers t LEFT JOIN tokens k ON k.chain_id = t.chain_id AND k.address = t.token\n           WHERE t.account = $1 AND ($2::bigint IS NULL OR t.chain_id = $2)\n             AND ($3::timestamptz IS NULL\n                  OR (t.block_time, t.chain_id, t.block_number, t.position) < ($3, $4::bigint, $5::bigint, $6::integer))\n           ORDER BY t.block_time DESC, t.chain_id DESC, t.block_number DESC, t.position DESC\n           LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chain_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "chain_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "block_number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "block_number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "block_time",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "block_time"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "transaction_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "transaction_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sender",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "sender"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "recipient",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "recipient"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "token",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_transfers",
+            "name": "token"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "symbol?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "symbol"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "decimals?",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "is_verified?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "is_verified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7ee86c11636d290ad944be52cf2d4820614d0f509aa67df46f37485c992a1fcd"
+}

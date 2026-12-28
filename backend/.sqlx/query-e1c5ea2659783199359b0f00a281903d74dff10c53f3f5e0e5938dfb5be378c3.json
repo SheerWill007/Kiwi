@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT version, contents FROM wallet_metadata WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wallet_metadata",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "contents",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "wallet_metadata",
+            "name": "contents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e1c5ea2659783199359b0f00a281903d74dff10c53f3f5e0e5938dfb5be378c3"
+}

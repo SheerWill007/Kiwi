@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE networks SET indexed_block = $2, indexed_at = now(),\n             complete_since = CASE WHEN $3 THEN now() ELSE coalesce(complete_since, now()) END\n         WHERE chain_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "324cc9e3acca164c8ecca51e74f86ea9478061dd03358e24f141eab1d18c04e5"
+}

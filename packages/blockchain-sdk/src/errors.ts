@@ -42,6 +42,24 @@ export class TransferError extends Error {
   }
 }
 
+export type ServicesErrorCode =
+  | 'services-busy'
+  | 'services-conflict'
+  | 'services-offline'
+  | 'services-refused'
+  | 'services-signed-out';
+
+/** Something about the optional server. The message can be shown as it is, and the wallet works without it. */
+export class ServicesError extends Error {
+  override readonly name = 'ServicesError';
+  readonly code: ServicesErrorCode;
+
+  constructor(code: ServicesErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /**
  * - `silent`: no answer, or not in time
  * - `limit`: too many requests

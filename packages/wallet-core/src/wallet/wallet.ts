@@ -1,6 +1,6 @@
 import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
 
-import { toHex, wipe } from '../bytes.ts';
+import { type Bytes, toHex, wipe } from '../bytes.ts';
 import { accountPath, kiwi3Path } from '../derivation.ts';
 import { WalletError } from '../errors.ts';
 import { RecoveryPhrase } from '../recovery-phrase.ts';
@@ -19,7 +19,8 @@ import {
   type StoredAccount,
   toText,
 } from './contents.ts';
-import { checkName, freeName } from './names.ts';
+import { checkName, freeName, nameLike } from './names.ts';
+import { openSync, sealSync, syncSigner } from './sync.ts';
 
 /** An unlocked wallet. The functions here take one and return a new one. They keep nothing themselves. */
 export interface OpenWallet {
@@ -33,6 +34,8 @@ export interface AccountView {
   readonly address: Address;
   readonly name: string;
   readonly kind: AccountOrigin['kind'];
+  /** Which one of its kind it is. With the same phrase, it is the same account on every device. */
+  readonly number: number | null;
 }
 
 /** What screens may show. There are no secrets in it. */
@@ -127,7 +130,10 @@ export async function viewWallet(wallet: OpenWallet): Promise<WalletView> {
   return {
     ...rest,
     hasPhrase: entropy !== null,
-    accounts: accounts.map(({ address, name, kind }) => ({ address, name, kind })),
+    accounts: accounts.map((account) => {
+      const { address, name, kind } = account;
+      return { address, name, kind, number: numberOf(account) };
+    }),
   };
 }
 
@@ -187,6 +193,29 @@ export function renameAccount(
       ...contents,
       accounts: contents.accounts.map((a) => (a === account ? { ...a, name: checked } : a)),
     };
+  });
+}
+
+/**
+ * Takes over names that the user gave on another device. If a name is taken here, the account gets one that is close
+ * to it. Accounts that are not mentioned give way.
+ */
+export function takeOverNames(
+  wallet: OpenWallet,
+  names: Readonly<Record<string, string>>,
+): Promise<OpenWallet> {
+  return change(wallet, (contents) => {
+    const isMentioned = ({ address }: StoredAccount) => names[address] !== undefined;
+    const others = contents.accounts.filter((account) => !isMentioned(account));
+    const renamed: StoredAccount[] = [];
+    for (const account of [...contents.accounts.filter(isMentioned), ...others]) {
+      const wanted = names[account.address] ?? account.name;
+      renamed.push({ ...account, name: nameLike(wanted, account.name, renamed) });
+    }
+    const inOrder = contents.accounts.map((account) =>
+      find({ accounts: renamed }, account.address),
+    );
+    return { ...contents, accounts: inOrder };
   });
 }
 
@@ -289,6 +318,49 @@ async function signAs<T>(
   }
 }
 
+// ---- Exchanging names and settings with the other devices of the user
+
+/** The address that stands for the whole wallet. It is no account, and nobody can tell which ones belong to it. */
+export function syncAddress(wallet: OpenWallet): Promise<Address> {
+  return withEntropy(wallet, async (entropy) => {
+    const signer = await syncSigner(entropy);
+    signer.wipe();
+    return signer.address;
+  });
+}
+
+/** Signs a message as this address. */
+export function signForSync(wallet: OpenWallet, message: Uint8Array): Promise<Hex> {
+  return withEntropy(wallet, async (entropy) => {
+    const signer = await syncSigner(entropy);
+    try {
+      return signer.signMessage(message);
+    } finally {
+      signer.wipe();
+    }
+  });
+}
+
+/** Encrypts a text that only a wallet with the same recovery phrase can read. */
+export function sealForSync(wallet: OpenWallet, text: string, version: number): Promise<string> {
+  return withEntropy(wallet, (entropy) => sealSync(entropy, text, version));
+}
+
+export function openFromSync(wallet: OpenWallet, sealed: string, version: number): Promise<string> {
+  return withEntropy(wallet, (entropy) => openSync(entropy, sealed, version));
+}
+
+async function withEntropy<T>(wallet: OpenWallet, use: (entropy: Bytes) => Promise<T>): Promise<T> {
+  const { entropy } = await open(wallet);
+  if (entropy === null) throw noPhrase();
+  const bytes = fromText(entropy);
+  try {
+    return await use(bytes);
+  } finally {
+    wipe(bytes);
+  }
+}
+
 // ---- Helpers
 
 async function seal(password: string, contents: Contents): Promise<OpenWallet> {
@@ -388,16 +460,21 @@ function withAccounts(contents: Contents, added: readonly StoredAccount[]): Cont
   return { ...contents, accounts, selected: first.address };
 }
 
-function find({ accounts }: Contents, address: string): StoredAccount {
+function numberOf(account: StoredAccount): number | null {
+  if (account.kind === 'imported') return null;
+  return account.kind === 'phrase' ? account.index : account.number;
+}
+
+function find({ accounts }: Pick<Contents, 'accounts'>, address: string): StoredAccount {
   const account = accounts.find((a) => a.address.toLowerCase() === address.toLowerCase());
   if (!account) throw new WalletError('account-missing', 'This account is not in your wallet.');
   return account;
 }
 
+const noPhrase = () => new WalletError('phrase-missing', 'This wallet has no recovery phrase.');
+
 function withPhrase<T>({ entropy }: Contents, use: (phrase: RecoveryPhrase) => T): T {
-  if (entropy === null) {
-    throw new WalletError('phrase-missing', 'This wallet has no recovery phrase.');
-  }
+  if (entropy === null) throw noPhrase();
   const bytes = fromText(entropy);
   const phrase = RecoveryPhrase.fromEntropy(bytes);
   try {

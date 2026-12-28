@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT table_name || '.' || column_name AS \"name!\" FROM information_schema.columns\n               WHERE table_schema = 'public' AND table_name NOT LIKE '\\_sqlx%'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cbedcb56353ef4872c377bc910781592a9f022f0eaa614853acf7b1c3f893122"
+}

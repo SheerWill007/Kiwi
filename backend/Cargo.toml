@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["rust-api"]
+members = ["blockchain-indexer", "common", "rust-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,17 +9,32 @@ rust-version = "1.101"
 publish = false
 
 [workspace.dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+common = { path = "common" }
+
+alloy-primitives = { version = "1.8.1", default-features = false, features = ["serde", "std"] }
+alloy-sol-types = { version = "1.8.1", default-features = false, features = ["std"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "macros", "matched-path", "query", "tokio", "ws"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+getrandom = "0.4.4"
 http-body-util = "0.1.5"
+k256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+redis = { version = "1.8.5", default-features = false, features = ["connection-manager", "tokio-comp"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["bigdecimal", "macros", "migrate", "postgres", "runtime-tokio", "time", "tls-native-tls", "uuid"] }
 thiserror = "2.0.24"
-tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal"] }
+time = { version = "0.3.55", features = ["formatting", "parsing", "serde"] }
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = "0.30.0"
 tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "limit", "set-header", "timeout"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
-utoipa = "6.0.0"
+utoipa = { version = "6.0.0", features = ["time", "uuid"] }
 utoipa-axum = "0.3.0"
+uuid = { version = "1.30.0", features = ["serde", "v7"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -33,6 +48,13 @@ expect_used = "deny"
 panic = "deny"
 print_stdout = "deny"
 unwrap_used = "deny"
+
+# Enough to find a mistake, and much faster to build than everything.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 lto = "thin"

@@ -1,6 +1,7 @@
-use std::{env, error::Error, process::ExitCode};
+use std::{env, error::Error, net::SocketAddr, process::ExitCode};
 
-use rust_api::{config, router};
+use common::{cache::Cache, database, settings::Settings};
+use rust_api::{App, config::Config, router, start};
 use tokio::{net::TcpListener, signal};
 use tracing_subscriber::EnvFilter;
 
@@ -22,17 +23,31 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .with_env_filter(filter)
         .init();
 
-    let address = config::bind_address(env::var("KIWI_API_ADDR").ok().as_deref())?;
-    let listener = TcpListener::bind(address).await?;
+    let read = |name: &str| env::var(name).ok();
+    let (config, settings) = (Config::read(read)?, Settings::read(read)?);
+    // What these libraries say can contain the address, and so the password.
+    let pool = database::open(&settings.database_url, &settings.networks)
+        .await
+        .map_err(|_| "cannot open the database in DATABASE_URL")?;
+    let cache = Cache::open(&settings.redis_url, "kiwi")
+        .await
+        .map_err(|_| "cannot reach Redis at REDIS_URL")?;
+
+    let listener = TcpListener::bind(config.address).await?;
+    let app = App::new(pool, cache, config, settings.networks)?;
+    start(&app);
     tracing::info!(address = %listener.local_addr()?, "listening");
 
-    axum::serve(listener, router())
-        .with_graceful_shutdown(async {
-            if let Err(error) = signal::ctrl_c().await {
-                tracing::error!(%error, "cannot listen for the shutdown signal, stopping");
-            }
-        })
-        .await?;
+    axum::serve(
+        listener,
+        router(app).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        if let Err(error) = signal::ctrl_c().await {
+            tracing::error!(%error, "cannot listen for the shutdown signal, stopping");
+        }
+    })
+    .await?;
 
     Ok(())
 }

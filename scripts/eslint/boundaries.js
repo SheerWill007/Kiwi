@@ -52,7 +52,7 @@ export const BLOCKCHAIN_SDK_IMPORTS = {
   ],
 };
 
-/** Every way out of the service worker. In blockchain-sdk, only request.ts may use one: `fetch`. */
+/** Every way out of the service worker. In blockchain-sdk, only request.ts may use two: `fetch` and `WebSocket`. */
 const WAYS_OUT = [
   'fetch',
   'XMLHttpRequest',

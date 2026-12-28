@@ -4,15 +4,16 @@ import { Navigate, useNavigate } from 'react-router';
 
 import type { Caution, Review } from '../../protocol.ts';
 import { Exact, shortAddress } from '../address.tsx';
-import { useActivity, useAnswer } from '../answers.ts';
+import { useActivity, useAnswer, usePrices } from '../answers.ts';
 import { send } from '../client.ts';
 import { TextField } from '../fields.tsx';
 import { Form, Submit, useFieldError } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
 import { about, short } from '../numbers.ts';
+import { Value } from '../value.tsx';
 import { request, useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, Person } from './Activity.tsx';
+import { Fact, Person } from './parts.tsx';
 
 const ALL = 'all';
 
@@ -171,49 +172,72 @@ const TITLE: Record<Review['kind'], string> = {
   send: 'Check this before you send',
   'speed-up': 'Send it again, faster',
   cancel: 'Cancel this transfer',
+  revoke: 'Take back this permission',
 };
 const EXPLANATION: Partial<Record<Review['kind'], string>> = {
   'speed-up': 'This is the same transfer with a higher fee. The network takes only one of the two.',
   cancel:
     'This takes the place of the transfer and does nothing. If the network is faster, the transfer still happens.',
+  revoke:
+    'This address can then no longer spend the token. What it has already taken does not come back.',
+};
+/** Where the way back leads. */
+const BACK: Record<Review['kind'], string> = {
+  send: '/send',
+  'speed-up': '/activity',
+  cancel: '/activity',
+  revoke: '/permissions',
 };
 const ACTION: Record<Review['kind'], string> = {
   send: 'Send now',
   'speed-up': 'Send with the higher fee',
   cancel: 'Cancel the transfer',
+  revoke: 'Take it back',
 };
 
 /** Shows what will be signed, as the service worker read it from the finished transaction. */
 export function ReviewTransfer() {
   const navigate = useNavigate();
+  const prices = usePrices();
   const review = useWallet((store) => store.review);
   const { accounts } = useOpenWallet();
   const network = useNetwork();
   if (review?.chainId !== network.chainId) return <Navigate to="/send" replace />;
 
-  const { id, kind, from, recipient, amount, symbol, fee, highestFee, cautions } = review;
+  const { id, kind, from, recipient, token, amount, symbol, fee, highestFee, cautions } = review;
   const nameOf = (address: string) => accounts.find((account) => account.address === address)?.name;
   const isDangerous = cautions.some((caution) => caution.isDangerous);
   return (
     <Screen
       title={TITLE[kind]}
       windowTitle="Check a transfer"
-      back={kind === 'send' ? '/send' : '/activity'}
+      back={BACK[kind]}
       intro={EXPLANATION[kind]}
     >
+      {(kind === 'send' || kind === 'speed-up') && (
+        <p className="text-3xl font-medium tracking-tight break-words">
+          {amount} <span className="text-moss">{symbol}</span>
+          <Value
+            prices={prices}
+            amount={amount}
+            token={token?.address ?? null}
+            className="mt-1 tracking-normal"
+          />
+        </p>
+      )}
       {kind !== 'cancel' && (
-        <>
-          <p className="text-3xl font-medium tracking-tight break-words">
-            {amount} <span className="text-moss">{symbol}</span>
-          </p>
-          <Person title="To" address={recipient} name={nameOf(recipient)} />
-        </>
+        <Person
+          title={kind === 'revoke' ? `May no longer spend your ${symbol}` : 'To'}
+          address={recipient}
+          name={nameOf(recipient)}
+        />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         <Fact title="Network">{network.name}</Fact>
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Fee">
           About {about(fee)} {network.symbol}, at most {about(highestFee)}
+          <Value prices={prices} amount={fee} token={null} isFee />
         </Fact>
       </dl>
       <Cautions cautions={cautions} symbol={symbol} network={network.name} nameOf={nameOf} />

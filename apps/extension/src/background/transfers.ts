@@ -2,7 +2,7 @@ import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
 import type { Review } from '../protocol.ts';
-import { type Handlers, Later, ServiceError } from './requests.ts';
+import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 import type { Draft, WalletStorage } from './storage.ts';
 
@@ -18,6 +18,7 @@ type TransferRequests = Pick<
   | 'hideToken'
   | 'lookUpToken'
   | 'prepareReplacement'
+  | 'prepareRevoke'
   | 'prepareTransfer'
 >;
 
@@ -29,6 +30,8 @@ interface Needs {
   readonly requireOpen: () => Promise<core.OpenWallet>;
   /** Changes the wallet and stores it. */
   readonly update: (change: (wallet: core.OpenWallet) => Promise<core.OpenWallet>) => Promise<null>;
+  /** Tells the optional server about a transaction, if there is one. */
+  readonly follow: (inTurn: InTurn, sent: sdk.Sent) => Promise<void>;
 }
 
 /** Fees change. After this time, a transaction has to be prepared again. */
@@ -39,7 +42,7 @@ const KIWI3_NETWORK = 1;
 
 /** Balances, tokens, and everything on the way from a wish to a confirmed transaction. */
 export function transferRequests(needs: Needs): TransferRequests {
-  const { storage, connections, now, requireOpen, update } = needs;
+  const { storage, connections, now, requireOpen, update, follow: tellServer } = needs;
 
   /** The account and the network in use, and what Kiwi knows about them. */
   async function here() {
@@ -60,17 +63,23 @@ export function transferRequests(needs: Needs): TransferRequests {
   async function review(
     kind: Draft['kind'],
     // From before the servers were asked. The user may have switched to another network since.
-    { network, tokens }: Pick<Awaited<ReturnType<typeof here>>, 'network' | 'tokens'>,
+    network: sdk.Network,
+    tokens: readonly sdk.TokenView[],
     { transaction, fee, highestFee }: sdk.Prepared,
     cautions: readonly sdk.Caution[],
   ): Promise<Review> {
     // The wallet may have been locked since.
     await requireOpen();
-    const { recipient, token: address, amount } = sdk.describeTransfer(transaction);
-    const token = address === null ? null : sdk.findToken(tokens, transaction.chainId, address);
+    const { recipient, token: address, amount } = sdk.describeTransaction(transaction);
+    const token = tokens.find((one) => one.address === address) ?? null;
+    // Without its decimals, nobody could say how much it is.
+    if (address !== null && !token) {
+      throw new sdk.TransferError('token', 'This token is not in your list.');
+    }
     const id = crypto.randomUUID();
     const packed = sdk.packTransaction(transaction);
-    await storage.saveDraft({ id, kind, transaction: packed, createdAt: now() });
+    const shown = token && plainToken(token);
+    await storage.saveDraft({ id, kind, transaction: packed, token: shown, createdAt: now() });
     return {
       id,
       kind,
@@ -105,7 +114,7 @@ export function transferRequests(needs: Needs): TransferRequests {
         const listed = sdk
           .listTokens(tokens, network.chainId)
           .find((token) => token.address === found.address);
-        const token = listed ?? { ...found, isVerified: false, isHidden: false };
+        const token = listed ?? unverified(found);
         const imitates = sdk.imitated(token, network.chainId, network.symbol) ?? null;
         return { ...token, imitates };
       });
@@ -155,10 +164,10 @@ export function transferRequests(needs: Needs): TransferRequests {
     },
 
     async prepareTransfer({ to, token: address, amount }) {
-      const place = await here();
-      const { ask, account, network, ownAccounts, tokens, activity } = place;
+      const { ask, account, network, ownAccounts, tokens, activity } = await here();
       const { chainId } = network;
       const token = address === '' ? null : sdk.findToken(tokens, chainId, address);
+      const listed = sdk.listTokens(tokens, chainId);
       return new Later(async (inTurn) => {
         const recipient = sdk.checkRecipient(to);
         const wish = { from: account, to, token, amount };
@@ -169,37 +178,58 @@ export function transferRequests(needs: Needs): TransferRequests {
         ]);
         const known = {
           people: [...ownAccounts, ...sdk.recipientsOf(activity)],
-          tokens: sdk.listTokens(tokens, chainId).map((one) => one.address),
+          tokens: listed.map((one) => one.address),
         };
         const cautions = [
           ...sdk.compareRecipient(recipient, known),
           ...found,
           ...cautionsAbout(prepared, token, network),
         ];
-        return inTurn(() => review('send', place, prepared, cautions));
+        return inTurn(() => review('send', network, listed, prepared, cautions));
       });
     },
     async prepareReplacement({ hash, kind }) {
       if (kind !== 'speed-up' && kind !== 'cancel') {
         throw new ServiceError('bad-request', 'Kiwi did not understand this request.');
       }
-      const place = await here();
-      const { ask, network, activity } = place;
+      const { ask, network, tokens, activity } = await here();
       const sent = sdk.pendingOn(activity, network.chainId).find((one) => one.hash === hash);
       if (!sent?.open) {
         throw new sdk.TransferError('already-done', 'This is no longer waiting.');
       }
       const old = sdk.unpackTransaction(sent.open.transaction);
+      // A permission may be about a token that is not in the list. Kiwi remembers what it was called.
+      const shown = [
+        ...sdk.listTokens(tokens, network.chainId),
+        ...(sent.token ? [unverified(sent.token)] : []),
+      ];
       return new Later(async (inTurn) => {
         const prepared = await sdk.prepareReplacement(ask, network, old, kind);
         const cautions = isUnusual(prepared, network) ? [UNUSUAL_FEE] : [];
-        return inTurn(() => review(kind, place, prepared, cautions));
+        return inTurn(() => review(kind, network, shown, prepared, cautions));
+      });
+    },
+
+    async prepareRevoke({ token: address, spender: input }) {
+      const { ask, account, network, tokens, activity } = await here();
+      const spender = sdk.checkRecipient(input);
+      const listed = sdk
+        .listTokens(tokens, network.chainId)
+        .find((token) => token.address.toLowerCase() === address.toLowerCase());
+      return new Later(async (inTurn) => {
+        // It may be a token that the user has never added. Then its contract says what it is.
+        const token = listed ?? unverified(await sdk.lookUpToken(ask, address));
+        const nonce = sdk.nextNonce(activity, network.chainId, account);
+        const permission = { from: account, token: token.address, spender };
+        const prepared = await sdk.prepareRevoke(ask, network, permission, nonce);
+        const cautions = isUnusual(prepared, network) ? [UNUSUAL_FEE] : [];
+        return inTurn(() => review('revoke', network, [token], prepared, cautions));
       });
     },
 
     async approve({ id }) {
       const wallet = await requireOpen();
-      const { ask, network, tokens, activity } = await here();
+      const { ask, network, activity } = await here();
       // The answer got lost, because the browser can stop the service worker at any moment. Nothing happens twice.
       const known = activity.find(({ approval }) => approval === id);
       if (known) return new Later(() => Promise.resolve(known.hash));
@@ -214,16 +244,16 @@ export function transferRequests(needs: Needs): TransferRequests {
       const transaction = sdk.unpackTransaction(draft.transaction);
       // wallet-core refuses one that is for another network, or from an account that is not in the wallet.
       const { raw, hash } = await core.signTransaction(wallet, transaction, network.chainId);
-      const { recipient, token, amount } = sdk.describeTransfer(transaction);
+      const { kind, recipient, token, amount } = sdk.describeTransaction(transaction);
       const isNothing = recipient === transaction.from && amount === 0n && token === null;
       const sent: sdk.Sent = {
         hash,
         chainId: transaction.chainId,
         from: transaction.from,
         nonce: transaction.nonce,
-        kind: isNothing ? 'cancel' : 'send',
+        kind: kind === 'revoke' ? 'revoke' : isNothing ? 'cancel' : 'send',
         recipient,
-        token: token === null ? null : plainToken(sdk.findToken(tokens, network.chainId, token)),
+        token: draft.token,
         amount: amount.toString(),
         sentAt: now(),
         approval: id,
@@ -247,6 +277,7 @@ export function transferRequests(needs: Needs): TransferRequests {
         } catch {
           // An error here would look as if nothing had been sent. Following it finds out what became of it.
         }
+        void tellServer(inTurn, sent).catch(() => undefined);
         return hash;
       });
     },
@@ -328,7 +359,7 @@ function cautionsAbout(
 ): sdk.Caution[] {
   const { transaction, fee, received } = prepared;
   const { chainId, symbol } = network;
-  const { amount } = sdk.describeTransfer(transaction);
+  const { amount } = sdk.describeTransaction(transaction);
   const cautions: sdk.Caution[] = [];
   if (token && !token.isVerified) {
     const of = sdk.imitated(token, chainId, symbol);
@@ -350,6 +381,12 @@ function cautionsAbout(
   else if (!token && fee > amount) cautions.push({ kind: 'high-fee', isDangerous: false });
   return cautions;
 }
+
+const unverified = (token: sdk.Token): sdk.TokenView => ({
+  ...token,
+  isVerified: false,
+  isHidden: false,
+});
 
 const plainToken = ({ address, symbol, name, decimals }: sdk.Token): sdk.Token => ({
   address,

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wallet_metadata (user_id, version, contents) VALUES ($1, 1, $2)\n             ON CONFLICT DO NOTHING RETURNING version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wallet_metadata",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1fff18b2dfef811a52cdbafb8bd46176e784127747321d91ad1b0e0b9b5f9bc7"
+}

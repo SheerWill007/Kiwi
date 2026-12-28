@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO transactions (account, chain_id, hash, status)\n         SELECT $1, $2, $3, 'pending'\n         WHERE (SELECT count(*) FROM transactions WHERE account = $1 AND status = 'pending') < $4\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d054dd6867e3bfc174a80db1dcffc012b625838caa4f5f0f50aaf9ff1eab53f"
+}

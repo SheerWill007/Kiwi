@@ -11,7 +11,8 @@ import { readRequest, type Reply } from '../src/protocol.ts';
 const OWN = { id: 'kiwi', origin: 'chrome-extension://kiwi' };
 
 /** A service in which only the given functions exist. */
-const serviceWith = (functions: object) => functions as WalletService;
+const serviceWith = (functions: object) =>
+  ({ afterwards: () => Promise.resolve(), ...functions }) as unknown as WalletService;
 
 const ask = (listen: ReturnType<typeof createListener>, message: unknown, sender: object = OWN) =>
   new Promise<Reply | 'ignored'>((resolve) => {

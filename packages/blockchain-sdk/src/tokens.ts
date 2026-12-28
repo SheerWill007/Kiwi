@@ -40,10 +40,10 @@ export type TokenSettings = Readonly<Record<string, NetworkTokens>>;
 
 const NONE: NetworkTokens = { added: [], hidden: [] };
 const MAX_ADDED = 100;
-const MAX_SYMBOL = 11;
-const MAX_NAME = 40;
+export const MAX_SYMBOL = 11;
+export const MAX_NAME = 40;
 /** No real token has more, and larger numbers would make the display useless. */
-const MAX_DECIMALS = 36;
+export const MAX_DECIMALS = 36;
 
 export function listTokens(settings: TokenSettings, chainId: number): TokenView[] {
   const { added, hidden } = settings[String(chainId)] ?? NONE;
@@ -233,8 +233,14 @@ const decode = (functionName: Question, data: Hex) =>
 
 /** Some old tokens answer with 32 bytes instead of a text. */
 function readText(answer: Hex, most: number): string {
-  const text = answer.length === 66 ? hexToString(answer) : String(decode('name', answer));
-  // Characters that are invisible or reverse the text around them have no place in a name.
+  return cleanText(
+    answer.length === 66 ? hexToString(answer) : String(decode('name', answer)),
+    most,
+  );
+}
+
+/** Characters that are invisible or reverse the text around them have no place in a name. */
+export function cleanText(text: string, most: number): string {
   const clean = text.replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim();
   return Array.from(clean).slice(0, most).join('');
 }

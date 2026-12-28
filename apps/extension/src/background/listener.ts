@@ -1,4 +1,4 @@
-import { NetworkError, TransferError } from '@kiwi-wallet/blockchain-sdk';
+import { NetworkError, ServicesError, TransferError } from '@kiwi-wallet/blockchain-sdk';
 import { WalletError } from '@kiwi-wallet/wallet-core';
 
 import { readRequest, type Reply, type Request } from '../protocol.ts';
@@ -36,14 +36,17 @@ export function createListener(
     void attempt(async () => {
       const first = await inTurn(() => handler(request.fields));
       return first instanceof Later ? (first as Later<unknown>).run(inTurn) : first;
-    }).then(answer);
+    }).then((reply) => {
+      answer(reply);
+      if (reply.ok) service.afterwards(request.name, inTurn).catch(() => undefined);
+    });
     // Keeps the channel open until the answer is ready.
     return true;
   };
 }
 
 /** Their messages are written for the user. */
-const KNOWN = [WalletError, NetworkError, TransferError, ServiceError] as const;
+const KNOWN = [WalletError, NetworkError, ServicesError, TransferError, ServiceError] as const;
 
 async function attempt(action: () => Promise<unknown>): Promise<Reply> {
   try {

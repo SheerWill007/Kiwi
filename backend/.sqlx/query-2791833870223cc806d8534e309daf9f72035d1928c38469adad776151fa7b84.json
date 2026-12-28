@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM token_approvals\n                 WHERE account = $1 AND chain_id = $2 AND token = $3 AND spender = $4 AND block_number < $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2791833870223cc806d8534e309daf9f72035d1928c38469adad776151fa7b84"
+}

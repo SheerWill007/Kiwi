@@ -35,14 +35,14 @@ The project is built in twelve phases. A feature stays out of the interface unti
 - `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
 - A strict content security policy covers both apps.
-- The optional Rust API answers a health check and generates the TypeScript types for the apps.
+- An optional server adds prices, payments that arrive, permissions to spend tokens, and encrypted names for your
+  other devices. It is off until you enter the address of one, and there is no public one yet.
 - The security model and threat model are written.
 
 **Planned**
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 6     | Prices, incoming history and token approvals     |
 | 7     | dApp connections in the extension                |
 | 8     | NFTs                                             |
 | 9     | WalletConnect                                    |
@@ -74,7 +74,7 @@ flowchart LR
   `blockchain-sdk` connects but never sees a key.
 - **You sign what you saw.** The summary on screen and the signature come from the same frozen
   transaction.
-- **The backend is optional.** It will add prices, history and notifications. Creating accounts, signing
+- **The backend is optional.** It adds prices, incoming payments and notifications. Creating accounts, signing
   and sending work without it.
 - **Backups stay with you.** Encrypted backups are files you keep. Kiwi never uploads them.
 
@@ -91,11 +91,11 @@ No software wallet can protect you from malware on your device. The
 | `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Working                    |
 | `packages/ui`                | Design tokens and components                    | Working                    |
 | `packages/shared-types`      | Types generated from the Rust API               | Working                    |
-| `backend/rust-api`           | Optional services                               | Health check only          |
-| `backend/blockchain-indexer` | Optional indexer                                | Not started                |
+| `backend/rust-api`           | Optional services                               | Working                    |
+| `backend/blockchain-indexer` | Optional indexer                                | Working                    |
 | `contracts`                  | Optional smart contracts                        | Toolchain only             |
-| `database/migrations`        | Database schema                                 | Not started                |
-| `infrastructure`             | nginx and Docker Compose                        | Serves the web app         |
+| `database/migrations`        | Database schema                                 | Working                    |
+| `infrastructure`             | nginx and Docker Compose                        | Web app, database, Redis   |
 | `scripts`                    | Lint rules and project checks                   | Working                    |
 
 **Built with** React, TypeScript, Vite and Tailwind CSS; Rust and Axum; Solidity, Foundry and OpenZeppelin.
@@ -137,28 +137,15 @@ To serve the built app with its production security headers, you also need Docke
 
 ```sh
 pnpm build
-docker compose --file infrastructure/docker/compose.yaml up
+docker compose --file infrastructure/docker/compose.yaml up web
 ```
 
 Open http://localhost:8000.
 
-### API (optional)
+### Server (optional)
 
-You need [Rust](https://rustup.rs). It installs the right version on the first build.
-
-```sh
-cd backend
-cargo run
-```
-
-Open http://127.0.0.1:8080/api/v1/health.
-
-The API reads two optional environment variables:
-
-| Variable        | Default          | What it does                                            |
-| --------------- | ---------------- | ------------------------------------------------------- |
-| `KIWI_API_ADDR` | `127.0.0.1:8080` | Address to listen on                                    |
-| `RUST_LOG`      | `info`           | Log detail: `error`, `warn`, `info`, `debug` or `trace` |
+You need [Rust](https://rustup.rs), PostgreSQL and Redis. [backend/README.md](backend/README.md) shows how to run your
+own server and connect the extension to it. [.env.example](.env.example) explains its settings.
 
 <details>
 <summary>Windows without Visual Studio</summary>
@@ -167,6 +154,13 @@ Choose this toolchain once, before the first build:
 
 ```sh
 rustup set default-host x86_64-pc-windows-gnullvm
+```
+
+The backend also needs a few system libraries in a place where this toolchain finds them. This copies them from
+Windows into a folder that git ignores:
+
+```sh
+node scripts/rust-on-windows.ts
 ```
 
 </details>
@@ -189,9 +183,11 @@ Run these before opening a pull request. CI runs them too.
 | Apps and packages | Root        | `pnpm check` and `pnpm build`                                                  |
 | Extension         | Root        | `pnpm test:e2e`, which needs Chrome and [Foundry](https://getfoundry.sh)       |
 | Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
+| Both together     | Root        | `pnpm test:services`, which also needs PostgreSQL and Redis                    |
 | Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
 
-CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting. `pnpm test:servers` asks the
+[backend/README.md](backend/README.md#work-on-it) says what the tests of the backend need. CI also scans for secrets
+and audits dependencies. `pnpm format` fixes formatting. `pnpm test:servers` asks the
 public servers that Kiwi uses whether they still work, and compares its list of tokens with their contracts.
 
 If you change the API, [regenerate its types](docs/decisions/0005-api-types.md). If you add a dependency,

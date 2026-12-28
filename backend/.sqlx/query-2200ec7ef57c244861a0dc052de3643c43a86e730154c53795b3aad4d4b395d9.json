@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM tokens WHERE chain_id = $1 AND is_verified",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2200ec7ef57c244861a0dc052de3643c43a86e730154c53795b3aad4d4b395d9"
+}

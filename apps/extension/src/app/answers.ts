@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 
-import type { ActivityEntry, Answer, Fields, RequestName } from '../protocol.ts';
+import type { ActivityEntry, Answer, Fields, PricesView, RequestName } from '../protocol.ts';
 import { send } from './client.ts';
 import { useWallet } from './wallet.ts';
 
 /** Where the user is. Answers about another account or network must never be shown here. */
-const usePlace = () =>
+export const usePlace = () =>
   useWallet(({ state }) =>
     state?.status === 'unlocked' ? `${String(state.network)} ${state.selected}` : '',
   );
@@ -18,16 +18,28 @@ interface Known<T> {
   readonly hasFailed: boolean;
 }
 
-/** Asks something that needs a server, and again every few seconds if wanted. */
+interface When {
+  /** Asks again after so many milliseconds. */
+  readonly every?: number;
+  /** Asks again when the wallet has changed, or when there is news. */
+  readonly followsWallet?: boolean;
+  /** Asks nothing while this is false. */
+  readonly isOn?: boolean;
+}
+
+/** Asks something that needs a server. */
 export function useAnswer<N extends RequestName>(
   name: N,
   fields: Fields<N>,
-  every?: number,
+  { every, followsWallet = false, isOn = true }: When = {},
 ): Omit<Known<Answer<N>>, 'key'> {
   const question = JSON.stringify(fields);
   const key = `${usePlace()} ${question}`;
+  // Every change of the wallet brings a new state.
+  const reason = useWallet(({ state }) => (followsWallet ? state : undefined));
   const [known, setKnown] = useState<Known<Answer<N>>>();
   useEffect(() => {
+    if (!isOn) return;
     let isCurrent = true;
     const ask = () => {
       send(name, JSON.parse(question) as Fields<N>).then(
@@ -55,8 +67,8 @@ export function useAnswer<N extends RequestName>(
       isCurrent = false;
       clearInterval(timer);
     };
-  }, [name, question, key, every]);
-  return known?.key === key ? known : { answer: undefined, hasFailed: false };
+  }, [name, question, key, every, isOn, reason]);
+  return isOn && known?.key === key ? known : { answer: undefined, hasFailed: false };
 }
 
 const FOLLOW_EVERY = 4_000;
@@ -106,4 +118,21 @@ export function useActivity(): {
   }, [isWaiting]);
 
   return { entries, latestBlock };
+}
+
+const PRICES_EVERY = 60_000;
+
+/**
+ * What things are worth on the network in use. `off` if there is no server that could say so, and for test money.
+ * Kiwi then shows no value at all, instead of one that is made up.
+ */
+export function usePrices(): PricesView | 'off' | 'loading' {
+  const isOn = useWallet(({ state }) => {
+    if (state?.status !== 'unlocked' || !state.services) return false;
+    return state.networks.some(({ chainId, isTest }) => chainId === state.network && !isTest);
+  });
+  const { answer, hasFailed } = useAnswer('getPrices', {}, { every: PRICES_EVERY, isOn });
+  if (!isOn) return 'off';
+  // Without an answer nothing has a price, and the screen says that.
+  return answer ?? (hasFailed ? {} : 'loading');
 }

@@ -1,4 +1,10 @@
-# Lets Windows machines without Visual Studio build with the linker that ships with Rust.
+# Lets Windows machines without Visual Studio build with the linker that ships with Rust. They also need
+# `node scripts/rust-on-windows.ts` once.
 # https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html
 [target.x86_64-pc-windows-gnullvm]
 linker = "rust-lld"
+
+[env]
+# Queries are checked against the saved description in .sqlx, so building needs no database. After changing a query,
+# run `cargo sqlx prepare --workspace -- --all-targets` with a database.
+SQLX_OFFLINE = "true"

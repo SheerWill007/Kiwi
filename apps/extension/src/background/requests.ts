@@ -29,16 +29,31 @@ export class Later<T> {
 type AsksServers =
   | 'addToken'
   | 'approve'
+  | 'connectAccount'
+  | 'connectServices'
+  | 'disconnectAccount'
+  | 'disconnectServices'
   | 'findKiwi3Money'
+  | 'findListedTokens'
   | 'followActivity'
+  | 'getApprovals'
   | 'getBalances'
   | 'getLatestBlock'
+  | 'getNotifications'
+  | 'getPayments'
+  | 'getPortfolio'
+  | 'getPrices'
   | 'getTransferFee'
   | 'identifyServer'
   | 'inspectServer'
   | 'lookUpToken'
   | 'prepareReplacement'
-  | 'prepareTransfer';
+  | 'prepareRevoke'
+  | 'prepareTransfer'
+  | 'setNotifications'
+  | 'startSync'
+  | 'stopSync'
+  | 'syncNow';
 
 /** How to answer each request. */
 export type Handlers = {

@@ -18,6 +18,7 @@ make it secure.
 | Password                     | Never                      | While Argon2id runs                                                                             | Right after                         |
 | Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                                                                   | Right after                         |
 | Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked                                            | Lock, auto-lock, browser close      |
+| Session with the server      | Only inside the vault      | Service worker, while it asks. The server stores a hash                                         | Disconnecting, or after 30 days     |
 
 JavaScript cannot guarantee that memory is erased. Strings cannot be overwritten, and the engine may
 have made copies. `wallet-core` keeps secrets in byte arrays where it can and overwrites them after
@@ -43,7 +44,7 @@ use. That shortens the exposure, but it does not end it.
 | --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | Web page              | Ask for anything                                                                       | See accounts before approval, or fake its origin  |
 | RPC node              | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients | Alter an approved transaction, or get a signature |
-| Kiwi backend          | Show wrong prices or history, log requests                                             | Receive a secret, sign, or stop the user sending  |
+| Optional server       | Show wrong prices or history, see which accounts connected and from where              | Receive a secret, sign, or stop the user sending  |
 | Web app host          | Show wrong information, and ask for signatures like any site                           | Get a key, because the web app has none           |
 | Extension release     | Replace the extension's code                                                           | Nothing limits this one. See the threat model     |
 | Malware on the device | Read anything while the wallet is unlocked                                             | Open a locked vault that has a strong password    |
@@ -103,12 +104,24 @@ use. That shortens the exposure, but it does not end it.
 - Only the account in use is asked about. The search for old Kiwi 3.0 accounts asks about up to 20 addresses together,
   and the screen says so first.
 
+**Optional server**
+
+- Nothing is asked until the user enters the address of a server, and then only for accounts that they connect.
+- What an account signs to connect names this server and works once. The wallet writes the text itself.
+- Names and settings for other devices are encrypted before they leave, with a key that comes from the recovery phrase.
+  See [decision 0015](decisions/0015-names-on-several-devices.md).
+- No column of the database can hold a secret of a wallet, and a test looks for one. Leaving deletes every row.
+- The logs contain no address, session or name. A test with the real programs searches them.
+- Permissions to spend a token can only be taken back with Kiwi, never given.
+
 **Extension**
 
 - `storage.local` is readable by content scripts unless that is switched off. The extension limits it to its
   own pages before it stores a vault there.
-- It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock.
-- The list of transfers and of tokens is part of the encrypted vault.
+- It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock. A third one, `notifications`,
+  is asked for only when the user turns messages on.
+- The list of transfers and of tokens is part of the encrypted vault. So are the address of the optional server and the
+  sessions there.
 - The service worker answers only Kiwi's own pages, and Chrome says who is asking.
 - Addresses and account names stay out of the browser history. Chrome keeps the address and title of every
   page there, and may sync them.
@@ -117,13 +130,13 @@ use. That shortens the exposure, but it does not end it.
 
 Each phase opens only what it needs.
 
-| Directive     | Now                                                        | Later                                            |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------ |
-| `default-src` | `'none'`                                                   | No change                                        |
-| `script-src`  | `'self'`                                                   | No change                                        |
-| `style-src`   | `'self'`                                                   | No change                                        |
-| `connect-src` | Service worker: HTTPS, plus this computer. Pages: `'none'` | No change                                        |
-| `img-src`     | `'self'`                                                   | Phase 8: a decision on how NFT images are loaded |
+| Directive     | Now                                                                | Later                                            |
+| ------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| `default-src` | `'none'`                                                           | No change                                        |
+| `script-src`  | `'self'`                                                           | No change                                        |
+| `style-src`   | `'self'`                                                           | No change                                        |
+| `connect-src` | Service worker: HTTPS and WSS, plus this computer. Pages: `'none'` | No change                                        |
+| `img-src`     | `'self'`                                                           | Phase 8: a decision on how NFT images are loaded |
 
 Users can add any server, so the service worker may connect to any address with HTTPS. There the policy no longer
 stops a leak, and the `wallet-core` boundary carries that weight. The pages have a stricter policy of their own.

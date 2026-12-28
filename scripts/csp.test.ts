@@ -25,8 +25,12 @@ function parse(policy = ''): Map<string, string> {
   );
 }
 
-/** For the service worker. Users can add their own servers, so every address with HTTPS has to work. */
-const ANY_SERVER = 'https: http://localhost:* http://127.0.0.1:*';
+/**
+ * For the service worker. Users can add their own servers, so every address with HTTPS has to work. `wss:` is the same
+ * for connections that stay open, which only the optional server has.
+ */
+const ANY_SERVER =
+  'https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*';
 
 describe.each([
   ['extension', manifest.content_security_policy.extension_pages, ANY_SERVER],

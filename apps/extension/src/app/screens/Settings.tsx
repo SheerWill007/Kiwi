@@ -11,7 +11,7 @@ import { Choice, Screen } from '../layout.tsx';
 import { ask, request, useOpenWallet } from '../wallet.ts';
 
 export function Settings() {
-  const { hasPhrase, backedUp } = useOpenWallet();
+  const { hasPhrase, backedUp, services } = useOpenWallet();
   return (
     <Screen title="Settings" back="/">
       <AutoLock />
@@ -27,6 +27,13 @@ export function Settings() {
         <Choice to="/settings/backup" inTab title="Save a backup file">
           All your accounts in one encrypted file
         </Choice>
+        {/* Chrome asks for permissions in a window of its own, and a popup would close behind it. */}
+        <Choice to="/services" inTab title="Optional server">
+          {services
+            ? `${services.host}${services.isConnected ? '' : ', not for this account'}`
+            : 'Prices, incoming payments and more. Off.'}
+        </Choice>
+        {services?.isConnected && <Choice to="/permissions" title="Who may spend your tokens" />}
         <Choice to="/settings/erase" title="Erase this wallet" />
       </ul>
       <p className="mt-auto text-sm text-moss">Kiwi {version}, early build, not audited</p>

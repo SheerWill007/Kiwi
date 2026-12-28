@@ -6,6 +6,7 @@ const MAX_ANSWER = 2_000_000;
 export interface RequestOptions {
   /** Tests put their own servers here. */
   readonly fetch?: typeof fetch;
+  readonly WebSocket?: typeof WebSocket;
   /** Milliseconds until a server counts as silent. */
   readonly timeout?: number;
 }
@@ -22,7 +23,11 @@ export async function requestFrom(
   params: readonly unknown[],
   options: RequestOptions,
 ): Promise<unknown> {
-  const { status, text } = await post(server, method, params, options);
+  const { status, text } = await exchange(
+    server,
+    { method: 'POST', body: { jsonrpc: '2.0', id: 1, method, params } },
+    options,
+  );
   const answer = parse(text);
   if (status === 429) throw new ServerProblem('limit');
   if (status === 401 || status === 403) throw new ServerProblem('refused');
@@ -34,17 +39,83 @@ export async function requestFrom(
   return answer['result'];
 }
 
-async function post(
-  server: string,
-  method: string,
-  params: readonly unknown[],
+export interface ServicesRequest {
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  /** Proves who is asking. It goes into a header, never into the address. */
+  readonly token?: string;
+  readonly body?: unknown;
+}
+
+/**
+ * Asks the optional server of Kiwi. It answers with a status and usually with JSON. Nothing may be used before a
+ * function from read.ts has checked it, just like the answers of nodes.
+ */
+export async function askServices(
+  address: string,
+  request: ServicesRequest,
+  options: RequestOptions,
+): Promise<{ readonly status: number; readonly value: Record<string, unknown> | undefined }> {
+  const { status, text } = await exchange(address, request, options);
+  return { status, value: parse(text) };
+}
+
+/** Chrome stops a service worker after 30 seconds without a message, and the connection with it. */
+const KEEP_ALIVE = 20_000;
+/** Far more than any news. */
+const MAX_NEWS = 2_000;
+
+interface Listener {
+  /** The first thing to say. The address must not contain it, because servers write addresses into their logs. */
+  readonly hello: string;
+  readonly onMessage: (text: string) => void;
+  /** The connection is gone, or there never was one. */
+  readonly onEnd: () => void;
+}
+
+/** Keeps a connection open, so that the optional server can say when there is news. Returns how to end it. */
+export function listenTo(
+  address: string,
+  { hello, onMessage, onEnd }: Listener,
+  { WebSocket = globalThis.WebSocket }: RequestOptions,
+): () => void {
+  const socket = new WebSocket(address);
+  const timer = setInterval(() => {
+    if (socket.readyState === socket.OPEN) socket.send('{}');
+  }, KEEP_ALIVE);
+  let isOver = false;
+  const end = () => {
+    if (isOver) return;
+    isOver = true;
+    clearInterval(timer);
+    onEnd();
+  };
+  socket.onopen = () => {
+    socket.send(hello);
+  };
+  socket.onmessage = ({ data }: { readonly data: unknown }) => {
+    if (!isOver && typeof data === 'string' && data.length <= MAX_NEWS) onMessage(data);
+  };
+  socket.onclose = end;
+  socket.onerror = end;
+  return () => {
+    end();
+    socket.close();
+  };
+}
+
+async function exchange(
+  address: string,
+  { method, token, body }: ServicesRequest,
   { fetch = globalThis.fetch, timeout = TIMEOUT }: RequestOptions,
 ): Promise<{ status: number; text: string }> {
   try {
-    const response = await fetch(server, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    const response = await fetch(address, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeout),
       // The user chose this server. It cannot pass the request on to another one.
       redirect: 'error',

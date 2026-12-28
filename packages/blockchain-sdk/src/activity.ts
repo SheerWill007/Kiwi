@@ -21,8 +21,9 @@ export interface Sent {
   readonly chainId: number;
   readonly from: Address;
   readonly nonce: number;
-  readonly kind: 'send' | 'cancel';
-  /** Who gets it, not the contract of the token. */
+  /** `revoke` takes back a permission to spend a token. */
+  readonly kind: 'send' | 'cancel' | 'revoke';
+  /** Who gets it, not the contract of the token. For `revoke`, who loses the permission. */
   readonly recipient: Address;
   /** `null` for the currency of the network. */
   readonly token: Token | null;
@@ -127,7 +128,7 @@ export const unpackTransaction = (packed: PackedTransaction): Transaction =>
     ]),
   ) as unknown as Transaction;
 
-const KINDS: readonly string[] = ['send', 'cancel'];
+const KINDS: readonly string[] = ['send', 'cancel', 'revoke'];
 const STATUSES: readonly string[] = ['pending', 'confirmed', 'failed', 'replaced', 'refused'];
 
 /** Reads a list that was stored earlier, and leaves out what cannot be read. */

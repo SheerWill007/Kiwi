@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { listen } from './ports.ts';
+import { freePort } from './ports.ts';
 
 const INSTALLED = [
   join(homedir(), '.foundry/bin/anvil'),
@@ -53,10 +52,3 @@ export async function startAnvil(...flags: string[]) {
 }
 
 export type Anvil = Awaited<ReturnType<typeof startAnvil>>;
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  const port = await listen(server);
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}

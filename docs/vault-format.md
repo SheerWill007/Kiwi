@@ -84,14 +84,26 @@ The contents are JSON as well, in UTF-8:
         "block": 26728345,
         "fee": "21000000000000"
       }
-    ]
+    ],
+    "services": {
+      "server": "https://…",
+      "sessions": { "0x…": { "token": "kiwi_…", "expiresAt": 1801051200000 } }
+    },
+    "sync": {
+      "session": { "token": "kiwi_…", "expiresAt": 1801051200000 },
+      "version": 3,
+      "base": { "account 0": "Account 1" },
+      "skipped": [],
+      "syncedAt": 1798459200000
+    }
   }
 }
 ```
 
 Version 1 had no `settings`. Nobody needs them to get back to their accounts. Each part of them can be missing, and a
 part that cannot be read is replaced by the usual one. While a transaction is waiting, its entry in `activity` also
-holds the signed transaction, so that it can be sent again.
+holds the signed transaction, so that it can be sent again. `services` is about the optional server, and `sync` is
+`null` unless the user shares names with other devices. A session opens only what the server knows about one account.
 
 BIP-39 turns `entropy` into the words of the recovery phrase, and any other wallet accepts those. The private
 key of an account is at `m/44'/60'/0'/0/index` for `phrase` and at `m/44'/60'/number'/0/0` for `kiwi3`.

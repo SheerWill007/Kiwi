@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tokens (chain_id, address, symbol, name, decimals, is_verified, list)\n         SELECT t.chain_id, t.address, t.symbol, t.name, t.decimals, false, $6\n         FROM unnest($1::bigint[], $2::bytea[], $3::text[], $4::text[], $5::smallint[])\n              AS t (chain_id, address, symbol, name, decimals)\n         JOIN networks n ON n.chain_id = t.chain_id\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "ByteaArray",
+        "TextArray",
+        "TextArray",
+        "Int2Array",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06c52b5bbc46dde3729dda4471de185bf25fe83d31689f57518d60e90cfc3d0a"
+}

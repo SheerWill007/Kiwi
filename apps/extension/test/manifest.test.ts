@@ -17,6 +17,9 @@ test('asks the browser for no more than it needs', () => {
     'alarms', // Locks the wallet when its time is up, also while the service worker is stopped.
     'storage', // Keeps the encrypted vault, and the key to it in memory.
   ]);
+  expect(manifest['optional_permissions']).toEqual([
+    'notifications', // Says that a payment has arrived. Chrome asks when somebody turns that on.
+  ]);
   // No access to websites, no code in web pages, and nobody else can send messages.
   expect(Object.keys(manifest).sort()).toEqual([
     'action',
@@ -27,6 +30,7 @@ test('asks the browser for no more than it needs', () => {
     'manifest_version',
     'minimum_chrome_version',
     'name',
+    'optional_permissions',
     'permissions',
     'short_name',
     'version',

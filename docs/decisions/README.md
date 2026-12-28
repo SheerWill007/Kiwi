@@ -18,3 +18,6 @@ mark the old one as replaced.
 | [0011](0011-settings-in-the-encrypted-wallet.md)      | Settings live in the encrypted wallet        | Accepted |
 | [0012](0012-from-a-wish-to-a-confirmed-transfer.md)   | From a wish to a confirmed transfer          | Accepted |
 | [0013](0013-tokens-and-what-waits-for-the-indexer.md) | Tokens, and what waits for the indexer       | Accepted |
+| [0014](0014-the-optional-server.md)                   | What the optional server does and may know   | Accepted |
+| [0015](0015-names-on-several-devices.md)              | Names and settings on several devices        | Accepted |
+| [0016](0016-how-the-server-finds-payments.md)         | How the server finds payments and prices     | Accepted |

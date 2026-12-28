@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO token_approvals (account, chain_id, token, spender, block_number, approved_at)\n                 SELECT address, $2, $3, $4, $5, $6 FROM accounts WHERE address = $1\n                 ON CONFLICT (account, chain_id, token, spender) DO UPDATE\n                 SET block_number = excluded.block_number, approved_at = excluded.approved_at\n                 WHERE token_approvals.block_number < excluded.block_number",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Bytea",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0265c8e176b62a2d2c142caf128a570c8b8a18becd50c9dc80cec57932645b50"
+}

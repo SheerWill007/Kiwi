@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { findProblem, indexPath, parseLockfile } from './check-crate-ages.ts';
+import { findProblem, indexPath, parseLockfile, retry } from './check-crate-ages.ts';
 
 const now = Date.parse('2026-01-10T12:00:00Z');
 const release = (vers: string, pubtime: string, yanked = false) => ({ vers, pubtime, yanked });
@@ -66,4 +66,24 @@ test.each([
   ['Serde', 'se/rd/serde'],
 ])('indexPath finds %s', (name, path) => {
   expect(indexPath(name)).toBe(path);
+});
+
+describe('a request that gets lost', () => {
+  /** Fails as often as given, then answers. */
+  const flaky = (failures: number) => {
+    let attempts = 0;
+    return () =>
+      ++attempts <= failures
+        ? Promise.reject(new Error(`attempt ${String(attempts)}`))
+        : Promise.resolve(attempts);
+  };
+
+  test('is sent again', async () => {
+    expect(await retry(flaky(0), [0, 0])).toBe(1);
+    expect(await retry(flaky(2), [0, 0])).toBe(3);
+  });
+
+  test('is an error in the end, and never counts as an answer', async () => {
+    await expect(retry(flaky(3), [0, 0])).rejects.toThrow('attempt 3');
+  });
 });
