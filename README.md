@@ -1,90 +1,211 @@
+<div align="center">
+
+<img src="apps/web/public/icon.svg" alt="" width="96" height="96" />
+
 # Kiwi Wallet
 
-A non-custodial wallet for Ethereum-compatible networks. The browser extension is the main product, and
-the web app comes second.
+A non-custodial wallet for Ethereum-compatible networks, built so that your keys never leave your device.
 
-> **Early build.** There are no wallet features yet, so nothing here can hold funds. Kiwi has not been
-> audited. The [plan](docs/plan.md) shows what is finished and what comes next.
+[![CI](https://github.com/SheerWill007/Kiwi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SheerWill007/Kiwi/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/SheerWill007/Kiwi/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/SheerWill007/Kiwi/actions/workflows/codeql.yml)
 
-## What is here
+[Status](#status) | [Design](#design) | [Get started](#get-started) | [Checks](#checks) | [Documentation](#documentation)
+
+</div>
+
+> [!WARNING]
+> **This is an early build with no wallet features.** It cannot create a wallet, import one or hold funds,
+> and it has not been audited. It never asks for a recovery phrase. If a page that looks like Kiwi does,
+> close it.
+
+Kiwi is a browser extension first and a web app second. Whoever runs a website can change its code at any
+time, and that is a poor place to keep keys. The extension ships as a package instead.
+
+## Status
+
+The project is built in twelve phases. A feature stays out of the interface until it works.
+
+**Here today**
+
+- The extension and the web app build and run. Each shows one information page.
+- `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs. No screen uses it yet.
+- Lint, compiler settings and tests keep `wallet-core` away from the network.
+- A strict content security policy covers both apps.
+- The optional Rust API answers a health check and generates the TypeScript types for the apps.
+- The security model and threat model are written.
+
+**Planned**
+
+| Phase | Adds                                              |
+| ----- | ------------------------------------------------- |
+| 3     | Create, import, back up, lock and manage accounts |
+| 4     | Seven networks and custom RPC nodes               |
+| 5     | Balances, send, receive and history               |
+| 6     | Database, indexer and more optional services      |
+| 7     | dApp connections in the extension                 |
+| 8     | NFTs                                              |
+| 9     | WalletConnect                                     |
+| 10    | Optional smart accounts, multisig and recovery    |
+| 11    | Swaps, bridges and buying                         |
+| 12    | Security review, end-to-end tests and deployment  |
+
+The [plan](docs/plan.md) lists what each phase must prove before the next one starts.
+
+**Coming from Kiwi 3.0?** This is a new codebase, and [kiwiwallet.vercel.app](https://kiwiwallet.vercel.app)
+still runs the old one. Kiwi 3.0 used a non-standard derivation path, so its accounts do not appear when you
+import the phrase into a standard wallet. Your funds are not lost.
+[Read the details](docs/plan.md#accounts-made-by-kiwi-30).
+
+## Design
+
+This is the target design. Most of it is not built yet.
+
+```mermaid
+flowchart LR
+  apps[Extension and web app] --> core[wallet-core<br/>keys and signing]
+  apps --> sdk[blockchain-sdk<br/>balances and broadcasting]
+  sdk --> rpc[Blockchain nodes]
+  apps -.-> api[Kiwi API<br/>optional]
+```
+
+- **Keys and the network stay apart.** `wallet-core` signs but cannot connect to anything.
+  `blockchain-sdk` connects but never sees a key.
+- **You sign what you saw.** The summary on screen and the signature come from the same frozen
+  transaction.
+- **The backend is optional.** It will add prices, history and notifications. Creating accounts, signing
+  and sending will work without it.
+- **Backups stay with you.** Encrypted backups are files you keep. Kiwi never uploads them.
+
+No software wallet can protect you from malware on your device. The
+[security model](docs/security-model.md) covers this and the other limits.
+
+### Project layout
 
 | Folder                       | What it holds                                   | Today                       |
 | ---------------------------- | ----------------------------------------------- | --------------------------- |
-| `apps/extension`             | Browser extension                               | One information page        |
+| `apps/extension`             | Browser extension, the main product             | One information page        |
 | `apps/web`                   | Web app                                         | One information page        |
-| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Boundary rules, no code yet |
+| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working, no screen uses it  |
 | `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Boundary rules, no code yet |
-| `packages/shared-types`      | Types generated from the Rust API               | Working                     |
 | `packages/ui`                | Design tokens and shared screens                | Working, small              |
+| `packages/shared-types`      | Types generated from the Rust API               | Working                     |
 | `backend/rust-api`           | Optional services                               | Health check only           |
 | `backend/blockchain-indexer` | Optional indexer                                | Not started                 |
 | `contracts`                  | Optional smart contracts                        | Toolchain only              |
 | `database/migrations`        | Database schema                                 | Not started                 |
 | `infrastructure`             | nginx and Docker Compose                        | Serves the web app          |
-| `scripts`                    | Lint rules and checks                           | Working                     |
+| `scripts`                    | Lint rules and project checks                   | Working                     |
 
-## Run it
+**Built with** React, TypeScript, Vite and Tailwind CSS; Rust and Axum; Solidity, Foundry and OpenZeppelin.
 
-You need [Node.js](https://nodejs.org) 24.15 or newer in the 24 series, and [pnpm](https://pnpm.io).
-pnpm switches to the version this project uses by itself.
+## Get started
+
+You need [Node.js](https://nodejs.org) 24.15 or a later 24 release, and [pnpm](https://pnpm.io). pnpm
+switches to the version this project uses by itself.
 
 ```sh
+git clone https://github.com/SheerWill007/Kiwi.git
+cd Kiwi
 pnpm install
 ```
 
-**Web app:** `pnpm dev`, then open http://localhost:5173.
+The apps need no settings or API keys.
 
-**Extension:** `pnpm build`, then open `chrome://extensions`, switch on Developer mode, choose "Load
-unpacked" and pick `apps/extension/dist`.
-
-**API** (needs [Rust](https://rustup.rs)):
+### Extension
 
 ```sh
-cd backend
-cargo run
+pnpm build
 ```
 
-Then open http://127.0.0.1:8080/api/v1/health.
+1. Open `chrome://extensions` in Chrome or another Chromium browser.
+2. Switch on **Developer mode**.
+3. Choose **Load unpacked** and pick the `apps/extension/dist` folder.
 
-On Windows without Visual Studio, choose this toolchain once, before the first build:
+To rebuild after every change, run `pnpm dev:extension`. Then reload the extension to see the change.
+
+### Web app
 
 ```sh
-rustup set default-host x86_64-pc-windows-gnullvm
+pnpm dev
 ```
 
-**Contracts** (needs [Foundry](https://getfoundry.sh) 1.11): `cd contracts`, then `forge test`.
+Open http://localhost:5173.
 
-**Web app behind the real security headers** (needs Docker):
+To serve the built app with its production security headers, you also need Docker:
 
 ```sh
 pnpm build
 docker compose --file infrastructure/docker/compose.yaml up
 ```
 
-Then open http://localhost:8000.
+Open http://localhost:8000.
 
-## Check it
+### API (optional)
 
-| Part              | Commands                                                                                     |
-| ----------------- | -------------------------------------------------------------------------------------------- |
-| Apps and packages | `pnpm check` and `pnpm build`                                                                |
-| Backend           | In `backend`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
-| Contracts         | In `contracts`: `forge fmt --check`, `forge test`                                            |
+You need [Rust](https://rustup.rs). It installs the right version on the first build.
 
-After changing the API, regenerate its types as described in
-[decision 0005](docs/decisions/0005-api-types.md).
+```sh
+cd backend
+cargo run
+```
 
-## Read more
+Open http://127.0.0.1:8080/api/v1/health.
 
-- [Architecture](docs/architecture.md)
-- [Security model](docs/security-model.md)
-- [Threat model](docs/threat-model.md)
-- [Plan](docs/plan.md)
-- [Decisions](docs/decisions/README.md)
+The API reads two optional environment variables:
+
+| Variable        | Default          | What it does                                            |
+| --------------- | ---------------- | ------------------------------------------------------- |
+| `KIWI_API_ADDR` | `127.0.0.1:8080` | Address to listen on                                    |
+| `RUST_LOG`      | `info`           | Log detail: `error`, `warn`, `info`, `debug` or `trace` |
+
+<details>
+<summary>Windows without Visual Studio</summary>
+
+Choose this toolchain once, before the first build:
+
+```sh
+rustup set default-host x86_64-pc-windows-gnullvm
+```
+
+</details>
+
+### Contracts (optional)
+
+You need [Foundry](https://getfoundry.sh) 1.11. There are no contracts yet, so this only tests the toolchain.
+
+```sh
+cd contracts
+forge test
+```
+
+## Checks
+
+Run these before opening a pull request. CI runs them too.
+
+| Part              | Folder      | Commands                                                                       |
+| ----------------- | ----------- | ------------------------------------------------------------------------------ |
+| Apps and packages | Root        | `pnpm check` and `pnpm build`                                                  |
+| Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
+| Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
+
+CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting.
+
+If you change the API, [regenerate its types](docs/decisions/0005-api-types.md). If you add a dependency,
+read the [dependency policy](docs/decisions/0003-dependency-policy.md) first: versions must be at least three
+days old.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): the parts and how data moves between them
+- [Security model](docs/security-model.md): what is protected, how, and what cannot be
+- [Threat model](docs/threat-model.md): what could go wrong and the planned defences
+- [Plan](docs/plan.md): phases, progress and open decisions
+- [Decisions](docs/decisions/README.md): major choices and what they cost
 
 ## Security
 
-Found a vulnerability? Please open a private security advisory on this repository, not a public issue.
+Found a vulnerability? Please open a
+[private security advisory](https://github.com/SheerWill007/Kiwi/security/advisories/new), not a public issue.
 
 ## Licence
 
