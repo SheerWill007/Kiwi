@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { createHash } from 'node:crypto';
-
 import {
   AUTO_LOCK_MINUTES,
   MAX_ACCOUNTS,
@@ -13,11 +11,9 @@ import { createWalletService, type WalletService } from '../src/background/servi
 import { LIMITS } from '../src/protocol.ts';
 import { memoryStorage } from './memory-storage.ts';
 
-// The real password hashing is slow on purpose. wallet-core tests it, and so does the browser test.
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
   ...(await load<object>()),
-  deriveWrappingKey: (password: string, { salt }: { salt: Uint8Array }) =>
-    new Uint8Array(createHash('sha256').update(password).update(salt).digest()),
+  deriveWrappingKey: (await import('./fast-key.ts')).fastKey,
 }));
 
 const PASSWORD = 'a long enough password';

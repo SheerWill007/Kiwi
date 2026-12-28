@@ -17,15 +17,10 @@ import {
   PHRASE,
 } from './open-app.tsx';
 
-// The real password hashing is slow on purpose. wallet-core tests it, and so does the test in real Chrome.
-vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => {
-  const { sha256 } = await import('@noble/hashes/sha2.js');
-  return {
-    ...(await load<object>()),
-    deriveWrappingKey: (password: string, { salt }: { salt: Uint8Array }) =>
-      sha256(new Uint8Array([...new TextEncoder().encode(password), ...salt])),
-  };
-});
+vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
+  ...(await load<object>()),
+  deriveWrappingKey: (await import('./fast-key.ts')).fastKey,
+}));
 
 let browser: ReturnType<typeof openBrowser>;
 
