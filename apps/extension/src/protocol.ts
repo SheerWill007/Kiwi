@@ -1,6 +1,7 @@
 // What the pages and the service worker say to each other. Pages may import this file, but never
 // wallet-core itself: only the service worker opens the vault.
 
+import type { Network, NetworkErrorCode, ServerReport } from '@kiwi-wallet/blockchain-sdk';
 import type {
   Kiwi3Account,
   PhraseAnswer,
@@ -8,13 +9,16 @@ import type {
   WalletView,
 } from '@kiwi-wallet/wallet-core';
 
+export type { Network, ServerReport } from '@kiwi-wallet/blockchain-sdk';
 export type { AccountView, Kiwi3Account, PhraseAnswer, WalletView } from '@kiwi-wallet/wallet-core';
 
-/** The same numbers as in wallet-core, for hints on screen. A test compares them. */
+/** The same numbers as in the packages, for hints on screen. A test compares them. */
 export const LIMITS = {
   passwordLength: 12,
   nameLength: 32,
   accounts: 100,
+  networkNameLength: 32,
+  symbolLength: 11,
   autoLockMinutes: [5, 15, 30, 60],
 } as const;
 
@@ -71,6 +75,18 @@ const REQUESTS = {
   revealPrivateKey: { address: 'text', password: 'text' },
   changePassword: { currentPassword: 'text', newPassword: 'text' },
   setAutoLock: { minutes: 'number' },
+
+  selectNetwork: { chainId: 'number' },
+  addNetwork: { chainId: 'number', name: 'text', symbol: 'text', server: 'text' },
+  removeNetwork: { chainId: 'number' },
+  setServer: { chainId: 'number', server: 'text' },
+  resetServer: { chainId: 'number' },
+
+  // These ask servers, so they can take seconds. Other requests do not wait for them.
+  getLatestBlock: {},
+  identifyServer: { server: 'text' },
+  inspectServer: { chainId: 'number', server: 'text' },
+  getTransferFee: { chainId: 'number' },
 } as const satisfies Record<string, Record<string, keyof Kinds>>;
 
 export type RequestName = keyof typeof REQUESTS;
@@ -90,6 +106,13 @@ interface Answers {
   getBackupFile: string;
   revealPhrase: string[];
   revealPrivateKey: string;
+  /** Of the network in use. */
+  getLatestBlock: number;
+  /** The chain ID of the network that the server is on. */
+  identifyServer: number;
+  inspectServer: ServerReport;
+  /** A decimal number in the currency of the network. */
+  getTransferFee: string;
 }
 
 export type Answer<N extends RequestName> = N extends keyof Answers ? Answers[N] : null;
@@ -97,10 +120,20 @@ export type Answer<N extends RequestName> = N extends keyof Answers ? Answers[N]
 export type WalletState =
   | { readonly status: 'empty' }
   | { readonly status: 'locked' }
-  | ({ readonly status: 'unlocked' } & WalletView);
+  | ({ readonly status: 'unlocked' } & Omit<WalletView, 'settings'> & {
+        /** The chain ID of the network in use. */
+        readonly network: number;
+        readonly networks: readonly Network[];
+      });
 
 export type ErrorCode =
-  WalletErrorCode | 'bad-request' | 'locked' | 'no-wallet' | 'unexpected' | 'wallet-exists';
+  | WalletErrorCode
+  | NetworkErrorCode
+  | 'bad-request'
+  | 'locked'
+  | 'no-wallet'
+  | 'unexpected'
+  | 'wallet-exists';
 
 export type Reply =
   | { readonly ok: true; readonly answer: unknown }

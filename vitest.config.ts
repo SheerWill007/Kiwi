@@ -17,6 +17,13 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'blockchain-sdk',
+          environment: 'node',
+          include: ['packages/blockchain-sdk/test/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
           name: 'repo',
           environment: 'node',
           include: ['scripts/**/*.test.ts'],

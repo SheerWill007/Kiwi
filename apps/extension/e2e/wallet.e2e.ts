@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import { type FakeServer, fakeServer } from '../../../packages/blockchain-sdk/test/fake-server.ts';
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
 import { Browser, type Page, waitFor } from './browser.ts';
 
@@ -18,9 +19,13 @@ const PHRASE = foundry.accounts[0]?.phrase ?? '';
 const FIRST = foundry.accounts[0]?.address ?? '';
 
 const ACCOUNT_NAME = 'Zebra holiday fund';
+const SERVER_KEY = 'walrus-server-key-4711';
+/** Only this computer exists. Tests must not depend on other people's servers, nor bother them. */
+const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1';
 
 let browser: Browser;
 let tab: Page;
+let server: FakeServer;
 
 /** What must never reach the disk. Filled in as the tests go along. */
 const secrets = new Map<string, string>([
@@ -29,13 +34,22 @@ const secrets = new Map<string, string>([
   // Not secret, but nobody else's business: which addresses belong to this person.
   ['an address', FIRST],
   ['an account name', ACCOUNT_NAME],
+  ['the key in the address of a server', SERVER_KEY],
 ]);
 
 beforeAll(async () => {
-  browser = await Browser.launch(EXTENSION);
+  server = await fakeServer({
+    eth_chainId: '0x7a69',
+    eth_blockNumber: '0x3e8',
+    eth_estimateGas: '0x5208',
+    eth_feeHistory: { baseFeePerGas: ['0x3b9aca00'], reward: [], gasUsedRatio: [] },
+    eth_call: '0x',
+  });
+  browser = await Browser.launch(EXTENSION, [OFFLINE]);
   tab = await browser.open('wallet.html');
 });
 afterAll(async () => {
+  await server.close();
   await browser.close();
   browser.removeFolder();
 });
@@ -220,6 +234,10 @@ describe('an imported wallet', () => {
       '/accounts/add/kiwi3',
       '/accounts/2',
       '/accounts/2/key',
+      '/networks',
+      '/networks/add',
+      '/networks/2',
+      '/networks/2/server',
       '/settings',
       '/settings/password',
       '/settings/phrase',
@@ -227,6 +245,60 @@ describe('an imported wallet', () => {
       '/settings/erase',
       '/',
     ]);
+  });
+
+  test('says when a network cannot be reached', async () => {
+    await tab.see('link', 'Network: Ethereum, not connected');
+    expect(await tab.text()).toContain('can’t reach Ethereum right now');
+  });
+
+  test('connects to a network on a server of the user’s choice', async () => {
+    await tab.go('/networks/add');
+    await tab.type('Server address', `${server.url}${SERVER_KEY}`);
+    await tab.click('button', 'Continue');
+    await heading('Name this network');
+    expect(await tab.text()).toContain('is on chain ID 31337');
+    await tab.type('Name', 'Test chain');
+    await tab.type('Currency', 'TEST');
+    await tab.click('button', 'Add network');
+    await tab.see('link', 'Network: Test chain, connected');
+
+    await tab.go('/networks/8');
+    await waitFor('the fee', async () =>
+      (await tab.text()).includes('About 0.000021 TEST now') ? true : undefined,
+    );
+    expect(await tab.text()).toContain('Works, latest block 1,000');
+    expect(await tab.text()).not.toContain(SERVER_KEY);
+  });
+
+  test('refuses a server that is suddenly on another network', async () => {
+    server.answers.set('eth_chainId', '0x1');
+    await tab.go('/networks');
+    await tab.click('link', 'About Test chain');
+    await waitFor('the warning', async () =>
+      (await tab.text()).includes('Is on chain ID 1, so Kiwi won’t use it') ? true : undefined,
+    );
+    server.answers.set('eth_chainId', '0x7a69');
+  });
+
+  test('asks no server anything while it is locked, and its pages never can', async () => {
+    await tab.go('/');
+    await tab.see('link', 'Network: Test chain, connected');
+    await tab.click('button', 'Lock');
+    await heading('Unlock Kiwi');
+    server.requests.length = 0;
+    const page = await browser.open('popup.html', POPUP);
+    await page.see('heading', 'Unlock Kiwi');
+    const reached = await page.evaluate(
+      `fetch('${server.url}').then(() => 'reached it', () => 'refused')`,
+    );
+    expect(reached).toBe('refused');
+    await page.close();
+    expect(server.requests).toEqual([]);
+    await tab.type('Password', PASSWORD);
+    await tab.click('button', 'Unlock');
+    await tab.see('link', 'Network: Test chain, connected');
+    expect(server.requests).not.toEqual([]);
   });
 
   test('takes a private key, and shows it again only for the password', async () => {
@@ -288,6 +360,7 @@ describe('an imported wallet', () => {
     await tab.click('button', 'Open backup');
     await heading('Accounts');
     expect(await tab.text()).toContain('Imported account 1');
+    await tab.see('link', 'Network: Test chain, connected');
   });
 });
 
@@ -320,6 +393,6 @@ test('nothing secret or private was ever written to disk, not even when Chrome c
 
   // This has to be there. Otherwise the search would be looking in the wrong place.
   expect(filesWith('changedAt')).not.toEqual([]);
-  expect(secrets.size).toBe(9);
+  expect(secrets.size).toBe(10);
   for (const [name, secret] of secrets) expect(filesWith(secret), name).toEqual([]);
 });

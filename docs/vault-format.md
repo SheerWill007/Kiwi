@@ -46,7 +46,7 @@ The contents are JSON as well, in UTF-8:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "entropy": "the bytes behind the recovery phrase, or null",
   "backedUp": true,
   "autoLockMinutes": 15,
@@ -55,9 +55,18 @@ The contents are JSON as well, in UTF-8:
     { "kind": "phrase", "index": 0, "name": "Account 1", "address": "0x…" },
     { "kind": "kiwi3", "number": 2, "name": "Kiwi 3.0 account 2", "address": "0x…" },
     { "kind": "imported", "privateKey": "32 bytes", "name": "Savings", "address": "0x…" }
-  ]
+  ],
+  "settings": {
+    "networks": {
+      "selected": 1,
+      "servers": { "1": "https://…" },
+      "added": [{ "chainId": 100, "name": "Gnosis", "symbol": "XDAI", "server": "https://…" }]
+    }
+  }
 }
 ```
+
+Version 1 had no `settings`. Nobody needs them to get back to their accounts.
 
 BIP-39 turns `entropy` into the words of the recovery phrase, and any other wallet accepts those. The private
 key of an account is at `m/44'/60'/0'/0/index` for `phrase` and at `m/44'/60'/number'/0/0` for `kiwi3`.

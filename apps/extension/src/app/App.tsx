@@ -3,14 +3,17 @@ import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 
 import { Frame, Screen } from './layout.tsx';
+import { useConnectionCheck } from './network.tsx';
 import { AccountDetails, ShowPrivateKey } from './screens/AccountDetails.tsx';
 import { Accounts } from './screens/Accounts.tsx';
 import { AddAccount, AddImportedAccount } from './screens/AddAccount.tsx';
 import { BackUpPhrase, CheckPhrase, ShowPhrase } from './screens/BackUpPhrase.tsx';
+import { AddNetwork, OwnServer } from './screens/AddNetwork.tsx';
 import { CreateWallet } from './screens/CreateWallet.tsx';
 import { EraseWallet, ForgotPassword } from './screens/EraseWallet.tsx';
 import { ChooseImport, ImportKey, ImportPhrase, RestoreBackup } from './screens/ImportWallet.tsx';
 import { Kiwi3Accounts } from './screens/Kiwi3Accounts.tsx';
+import { NetworkDetails, Networks } from './screens/Networks.tsx';
 import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
 import { Unlock } from './screens/Unlock.tsx';
 import { Welcome } from './screens/Welcome.tsx';
@@ -70,6 +73,7 @@ const WhileLocked = () => (
 );
 
 function WithWallet() {
+  useConnectionCheck();
   const next = useWallet((store) => store.next);
   return (
     <Routes>
@@ -87,6 +91,11 @@ function WithWallet() {
       {/* A position, not an address: the browser history keeps the address of every page. */}
       <Route path="/accounts/:position" element={<AccountDetails />} />
       <Route path="/accounts/:position/key" element={<ShowPrivateKey />} />
+
+      <Route path="/networks" element={<Networks />} />
+      <Route path="/networks/add" element={<AddNetwork />} />
+      <Route path="/networks/:position" element={<NetworkDetails />} />
+      <Route path="/networks/:position/server" element={<OwnServer />} />
 
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/password" element={<ChangePassword />} />

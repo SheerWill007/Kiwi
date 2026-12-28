@@ -26,12 +26,20 @@ export interface Contents {
   readonly autoLockMinutes: AutoLockMinutes;
   readonly selected: Address;
   readonly accounts: readonly StoredAccount[];
+  readonly settings: Settings;
 }
+
+/**
+ * What the rest of Kiwi keeps in the wallet, such as networks and the user's own servers. wallet-core stores it
+ * and does not look inside.
+ */
+export type Settings = Readonly<Record<string, unknown>>;
 
 export const AUTO_LOCK_MINUTES = [5, 15, 30, 60] as const;
 export type AutoLockMinutes = (typeof AUTO_LOCK_MINUTES)[number];
 
-const VERSION = 1;
+/** Version 1 had no settings. */
+const VERSION = 2;
 const HEX = /^(?:[0-9a-f]{2})+$/;
 
 const damaged = () => new WalletError('vault-damaged', 'This vault is damaged or was changed.');
@@ -51,8 +59,9 @@ export function decodeContents(bytes: Bytes): Contents {
   } catch {
     throw damaged();
   }
-  const { version, entropy, backedUp, autoLockMinutes, selected, accounts } = asObject(value);
-  if (version !== VERSION) {
+  const { version, entropy, backedUp, autoLockMinutes, selected, accounts, ...rest } =
+    asObject(value);
+  if (version !== 1 && version !== VERSION) {
     throw new WalletError('vault-version', 'This vault needs a newer version of Kiwi.');
   }
 
@@ -68,7 +77,15 @@ export function decodeContents(bytes: Bytes): Contents {
   const active = stored.find(({ address }) => address === selected);
   const needsPhrase = stored.some(({ kind }) => kind !== 'imported');
   if (!active || (needsPhrase && entropy === null)) throw damaged();
-  return { entropy, backedUp, autoLockMinutes, selected: active.address, accounts: stored };
+  const settings = version === 1 ? {} : asObject(rest['settings']);
+  return {
+    entropy,
+    backedUp,
+    autoLockMinutes,
+    selected: active.address,
+    accounts: stored,
+    settings,
+  };
 }
 
 export const isAutoLock = (value: unknown): value is AutoLockMinutes =>

@@ -49,7 +49,7 @@ export class Browser {
   readonly folder = mkdtempSync(join(tmpdir(), 'kiwi-e2e-'));
   extensionId = '';
 
-  private constructor() {
+  private constructor(flags: readonly string[]) {
     if (CHROME === undefined) throw new Error('Chrome was not found. Set CHROME_PATH.');
     this.#process = spawn(
       CHROME,
@@ -61,6 +61,7 @@ export class Browser {
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-gpu',
+        ...flags,
         'about:blank',
       ],
       { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
@@ -76,8 +77,8 @@ export class Browser {
     });
   }
 
-  static async launch(extension: string): Promise<Browser> {
-    const browser = new Browser();
+  static async launch(extension: string, flags: readonly string[] = []): Promise<Browser> {
+    const browser = new Browser(flags);
     const loaded = await browser.send<{ id: string }>('Extensions.loadUnpacked', {
       path: extension,
     });

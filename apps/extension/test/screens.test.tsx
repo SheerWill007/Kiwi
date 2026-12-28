@@ -414,6 +414,133 @@ describe('settings', () => {
   });
 });
 
+describe('networks', () => {
+  beforeEach(importWallet);
+  const sees = (text: RegExp | string) => screen.findByText(text);
+  const connected = (name: string) =>
+    screen.findByRole('link', { name: `Network: ${name}, connected` });
+
+  test('show which one is in use, and switch', async () => {
+    const { user } = await browser.open();
+    await user.click(await connected('Ethereum'));
+    await shows('Networks');
+    expect(button(/^Ethereum/).getAttribute('aria-current')).toBe('true');
+    expect(button(/^Sepolia/).textContent).toContain('SepoliaETH, chain ID 11155111');
+    await user.click(button(/^Polygon/));
+    await shows('Accounts');
+    await connected('Polygon');
+    expect(browser.internet.asked.at(-1)).toBe('polygon-bor-rpc.publicnode.com eth_blockNumber');
+  });
+
+  test('say when they cannot be reached, and try again', async () => {
+    browser.internet.disconnect();
+    const { user } = await browser.open();
+    await sees(/can’t reach Ethereum right now/);
+    screen.getByRole('link', { name: 'Network: Ethereum, not connected' });
+    browser.internet.add('https://eth.drpc.org/', 1);
+    await user.click(button('Try again'));
+    await connected('Ethereum');
+    expect(screen.queryByText(/can’t reach/)).toBeNull();
+  });
+
+  test('explain what is wrong with a server', async () => {
+    browser.internet.add('https://ethereum-rpc.publicnode.com/', 56);
+    browser.internet.remove('https://eth.drpc.org/');
+    const { user } = await browser.open();
+    await user.click(await screen.findByRole('link', { name: 'See what is wrong' }));
+    await shows('Ethereum');
+    await sees('Is on chain ID 56, so Kiwi won’t use it');
+    await sees('Does not answer');
+    await sees('No server can say');
+  });
+
+  test('tell what a transfer costs, and who sees what', async () => {
+    const { user } = await browser.open('/networks');
+    await user.click(link('About Optimism'));
+    await shows('Optimism');
+    await sees('About 0.000021 ETH now');
+    expect(await screen.findAllByText('Works, latest block 1,000')).toHaveLength(2);
+    await sees(/can see your IP address and which accounts/);
+    await user.click(button('Use this network'));
+    await connected('Optimism');
+  });
+
+  test('can be added with nothing but the address of a server', async () => {
+    browser.internet.add('https://gnosis.example/my-key', 100);
+    const { user } = await browser.open('/networks');
+    await user.click(link('Add a network'));
+    await user.type(field('Server address'), 'https://gnosis.example/my-key{Enter}');
+    await shows('Name this network');
+    await sees(/^gnosis\.example is on chain ID 100/);
+    // The rest of the address can hold a key, and somebody may be looking.
+    expect(document.body.textContent).not.toContain('my-key');
+
+    await user.type(field('Name'), 'Ethereum');
+    await user.type(field('Currency'), 'XDAI{Enter}');
+    await sees('Another network already has this name.');
+    expect(document.activeElement).toBe(field('Name'));
+    await user.clear(field('Name'));
+    await user.type(field('Name'), 'Gnosis{Enter}');
+    await connected('Gnosis');
+
+    await user.click(await connected('Gnosis'));
+    await user.click(link('About Gnosis'));
+    await shows('Gnosis');
+    await user.click(button('Remove this network'));
+    await shows('Networks');
+    await connected('Ethereum');
+    expect(screen.queryByText('Gnosis')).toBeNull();
+  });
+
+  test('cannot be added twice, or without a server that works', async () => {
+    browser.internet.add('https://fake.example/', 1);
+    const { user } = await browser.open('/networks/add');
+    await user.type(field('Server address'), 'http://fake.example{Enter}');
+    await sees(/Use an address that starts with https/);
+    await user.clear(field('Server address'));
+    await user.type(field('Server address'), 'https://nobody.example{Enter}');
+    await sees(/does not answer Kiwi/);
+    await user.clear(field('Server address'));
+    await user.type(field('Server address'), 'https://fake.example{Enter}');
+    await sees(/This server is on Ethereum, which Kiwi already has/);
+    expect(document.activeElement).toBe(field('Server address'));
+  });
+
+  test('can use the user’s own server, and then no other', async () => {
+    browser.internet.add('https://node.example/my-key', 10);
+    browser.internet.add('https://other.example/', 56);
+    const { user } = await browser.open('/networks/5');
+    await user.click(link('Use my own server'));
+    await shows('Your server for Optimism');
+    await user.type(field('Server address'), 'https://other.example{Enter}');
+    await sees('This server is on BNB Smart Chain, not on Optimism.');
+
+    await user.clear(field('Server address'));
+    await user.type(field('Server address'), 'https://node.example/my-key{Enter}');
+    await shows('Optimism');
+    await sees(/You chose this server, so Kiwi asks no other/);
+    expect(document.body.textContent).not.toContain('my-key');
+    browser.internet.asked.length = 0;
+    await user.click(button('Use this network'));
+    await connected('Optimism');
+    expect(new Set(browser.internet.asked.map((what) => what.split(' ')[0]))).toEqual(
+      new Set(['node.example']),
+    );
+
+    await user.click(await connected('Optimism'));
+    await user.click(link('About Optimism'));
+    await user.click(button('Go back to Kiwi’s servers'));
+    await sees('optimism-rpc.publicnode.com');
+  });
+
+  test('are left alone while the wallet is locked', async () => {
+    await browser.service.lock({});
+    await browser.open('/networks/1');
+    expect(heading()).toBe('Unlock Kiwi');
+    expect(browser.internet.asked).toEqual([]);
+  });
+});
+
 test('nothing about the user is in the address or the title of a page, which history keeps', async () => {
   await importWallet();
   const { user } = await browser.open();
@@ -479,6 +606,10 @@ describe('every screen', () => {
     '/accounts/add/kiwi3',
     '/accounts/1',
     '/accounts/1/key',
+    '/networks',
+    '/networks/add',
+    '/networks/2',
+    '/networks/2/server',
     '/settings',
     '/settings/password',
     '/settings/phrase',

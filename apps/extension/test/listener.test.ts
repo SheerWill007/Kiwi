@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { NetworkError } from '@kiwi-wallet/blockchain-sdk';
 import { WalletError } from '@kiwi-wallet/wallet-core';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createListener } from '../src/background/listener.ts';
-import type { WalletService } from '../src/background/service.ts';
+import { Later, type WalletService } from '../src/background/service.ts';
 import { readRequest, type Reply } from '../src/protocol.ts';
 
 const OWN = { id: 'kiwi', origin: 'chrome-extension://kiwi' };
@@ -87,6 +88,17 @@ describe('what comes back', () => {
     });
   });
 
+  test('is the reason, also when a server is the problem', async () => {
+    const unreachable = () => Promise.reject(new NetworkError('no-server', 'Nobody answers.'));
+    const service = serviceWith({ getLatestBlock: () => Promise.resolve(new Later(unreachable)) });
+    const message = { name: 'getLatestBlock', fields: {} };
+    expect(await ask(createListener(service, OWN), message)).toEqual({
+      ok: false,
+      code: 'no-server',
+      message: 'Nobody answers.',
+    });
+  });
+
   test('says nothing about unexpected ones, because they could contain anything', async () => {
     const reply = await failing(new Error('could not read "abandon ability able"'));
     expect(reply).toMatchObject({ ok: false, code: 'unexpected' });
@@ -122,4 +134,18 @@ test('requests wait for each other, also after one that failed or made no sense'
     'three starts',
     'three ends',
   ]);
+});
+
+test('a slow server holds up nobody, least of all the lock', async () => {
+  let answer: (block: number) => void = () => undefined;
+  const block = new Promise<number>((resolve) => (answer = resolve));
+  const service = serviceWith({
+    getLatestBlock: () => Promise.resolve(new Later(() => block)),
+    lock: () => Promise.resolve(null),
+  });
+  const listen = createListener(service, OWN);
+  const slow = ask(listen, { name: 'getLatestBlock', fields: {} });
+  expect(await ask(listen, { name: 'lock', fields: {} })).toEqual({ ok: true, answer: null });
+  answer(1000);
+  expect(await slow).toEqual({ ok: true, answer: 1000 });
 });

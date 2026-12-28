@@ -1,0 +1,49 @@
+{
+  "source": "Made by the first version of wallet-core that stored settings. Never replace it: it proves that old backups still open.",
+  "password": "correct horse battery staple",
+  "view": {
+    "backedUp": true,
+    "autoLockMinutes": 30,
+    "selected": "0x9d8A62f656a8d1615C1294fd71e9CFb3E4855A4F",
+    "settings": {
+      "networks": {
+        "selected": 137,
+        "servers": {
+          "1": "https://node.example/v2/a-key"
+        },
+        "added": [
+          {
+            "chainId": 100,
+            "name": "Gnosis",
+            "symbol": "XDAI",
+            "server": "https://rpc.gnosischain.com/"
+          }
+        ]
+      }
+    },
+    "hasPhrase": true,
+    "accounts": [
+      {
+        "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "name": "Account 1",
+        "kind": "phrase"
+      },
+      {
+        "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "name": "Account 2",
+        "kind": "phrase"
+      },
+      {
+        "address": "0x98e503f35D0a019cB0a251aD243a4cCFCF371F46",
+        "name": "Kiwi 3.0 account 2",
+        "kind": "kiwi3"
+      },
+      {
+        "address": "0x9d8A62f656a8d1615C1294fd71e9CFb3E4855A4F",
+        "name": "Savings",
+        "kind": "imported"
+      }
+    ]
+  },
+  "vault": "{\"format\":\"kiwi-vault\",\"version\":1,\"kdf\":{\"name\":\"argon2id\",\"memoryKiB\":65536,\"passes\":3,\"parallelism\":1,\"salt\":\"00d4cb2ac012e8d75dda7d1deed13e13\"},\"key\":{\"iv\":\"2fb98f379aace5caec0e5c03\",\"data\":\"d4b6ac72d48b7a267d130b080cb34d9017b457f83a673891cbd4391ef034797ba85cd85e6408aeb89b456f0f5e817ded\"},\"contents\":{\"iv\":\"abddbce2c8ac4f11936b09d1\",\"data\":\"9a2f9481d19920c9424197475da8d69b03a624734d51f768fb4fbe26f9c5cf3c43be8c2d618294f451fd5d2dff3c87508a5618d78b11d5be78bd494bdcf6bdbe0deff2321a792b6a7ccd7b4e5671675583ff037980ff52700443827ba9d4f3ec754b28dd65ab8059e7263e613fd7e27444b93ec4bfbb366a3db068d55fe82431ee5c73a8967839e700c4ad0ce7fb2e3681759a1ede29cd733476820b08999b9de946b241b3bb09a37087955c3665330ab71f776b3f48efeb5550c4698772c255fc39df092d4a401fac79d89869c89db303f2375cd654f15d802c50dd777f8ee593d11fd461c5cc8d2ce0cea39cf2bb039572cff908dda4b8ee57810355b3f1bbd9e37903b315f8efad5d87dbf942ffec923fe8cd03cccf898ab488aa6e9d73b96c4b39dda930422b4fa6c3542ee85ccc91883ebf0d3250ccba3ceff5bbd3e1bc3c58117434ef4dfd779ce8a6ed4069926d27a34370423f3c47a6948ed05331cc1de5990bd1a5c429e59fb497e3ef38b3f5cc771f8a63d38f8f7fbc9e29d03ef2b00bbe27e8b5598b898ee788dd2de113cd5532960d97fd61e00b2d87ee13c5619388726ea96b94029befe5cc2cf3abdedd0f1c77b06e1aaf829fc4332d4de2ebf1f1a931d18d369aff58e74a894750fcae3c159ba381fdd33cf7c8acda91d41337839536f67f5071637b006b91818fdf91fdb476d349ec230c5f932d2362ef232414a72c6be0b6f025d15962f63989b1983e3e6334c09b8a833e19affcc6ea55bbc513c21efedbeb377204757443c521abb041764c2403b5d205f95c344b93938240cb9b98d9502d61727dfbdfb7c530bf6f118fe188653e854bb5052b059de64228a7e71014c63a7d967f7273678f4da217c3238ff722ef61d450737b9a31fbfd4cf935efab536f8ef2564fa7da606d01ab2a208ace86da365c7eecf2c5467e27a0b5bd441882dd08177894a5cf10a5b0138ef8dee35abd3c1425ff3aedf400158bf9c330ef58a5555efff9326d39c2dc61fa619984b022856c1e74e40ef9050c47ece8358f90f80ccf2a89b3c9ba8e71f7b0288e6d7d656fd4e7e43c3b0fd41b4086e6bddfb728f45f3afbe143735144b04f82723f7586bb26cd2fa23121a8525c7fde9765d69a0e270687a40fb422d7ea51ebd4bbfbdbcf446e7fae930d28b874b8298ff77a7f10004aed06c357022219e3705edb\"}}"
+}

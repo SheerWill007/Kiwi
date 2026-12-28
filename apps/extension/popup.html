@@ -2,6 +2,8 @@
 <html lang="en" data-view="popup">
   <head>
     <meta charset="utf-8" />
+    <!-- Only the service worker talks to servers. This page sees passwords and phrases, so it stays offline. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <title>Kiwi Wallet</title>

@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P3**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P4**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -21,7 +21,8 @@ An attacker obtains the recovery phrase, a private key or the unlocked data key.
 - **Bug that sends a key out:** `wallet-core` cannot import or call anything that reaches the network (**P1**).
 - **Secrets in logs or error reports:** errors never repeat what was typed, and objects that hold a key print
   nothing (**P2**).
-- **Injected script:** strict content security policy, no raw HTML (**P1**).
+- **Injected script:** strict content security policy, no raw HTML (**P1**). The pages that see passwords and
+  phrases cannot connect to anything (**P4**).
 - **Content script reads the vault:** `storage.local` limited to trusted contexts (**P3**).
 - **Unattended device:** auto-lock, and the password is asked again before showing a secret (**P3**).
 - **Secrets left behind by the browser:** no spell check, no saved form text. A test in real Chrome searches the
@@ -57,12 +58,17 @@ A fake Kiwi site or prompt asks for the recovery phrase, or a fake dApp copies a
 
 A node lies, censors or watches.
 
-- **Wrong network:** the node's real chain ID is compared with the configuration (P4).
-- **Tampering in transit:** HTTPS only, except on localhost (P4).
+- **Wrong network:** a node has to say its chain ID before Kiwi asks it anything else, and again every minute
+  (**P4**).
+- **A network that pretends to be another:** added networks cannot have the chain ID or the name of one that is
+  already there, and their page shows the chain ID (**P4**).
+- **Nonsense, endless answers, redirects:** count as no answer, and the next node is asked (**P4**).
+- **Tampering in transit:** HTTPS only, except on this computer (**P4**).
 - **Swapped transaction:** signing is local, and the returned hash is compared with our own (P5).
 - **Absurd fees:** fee estimates are capped and unusual ones flagged (P5).
-- **Outage:** fallback nodes (P4).
-- **Left over:** false balances, false simulation results, and a node that links an IP address to accounts.
+- **Outage:** every built-in network has a second node from another operator (**P4**).
+- **Left over:** false balances, false fees, false simulation results, and a node that links an IP address to
+  accounts. Kiwi does not compare the answers of two nodes.
 
 ## T5. Fake token metadata
 
@@ -129,9 +135,11 @@ A dependency, build tool, CI action or release is compromised.
 - A test lists everything the bundled `wallet-core` can reach, dependencies included (**P2**).
 - Dependency audits, licence checks and secret scanning run in CI (**P1**).
 - Reproducible extension builds and signed releases (P12).
+- The networking code is our own, around a single `fetch`. A test lists everything the service worker can reach
+  (**P4**).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
-  `wallet-core` beside networking code, so a bad networking dependency there could reach an unlocked
-  key. Splitting the signer into its own isolated context is assessed in P7.
+  `wallet-core` beside networking code, so a bad dependency there could send out an unlocked key.
+  Splitting the signer into its own isolated context is assessed in P7.
 
 ## T11. Compromised web host
 
@@ -155,6 +163,9 @@ Someone links addresses to each other or to a person.
 
 - No analytics, and no addresses in logs (**P1** for the first, P6 for the second).
 - Addresses and account names stay out of the browser history and off the disk (**P3**).
-- Users can choose their own RPC node (P4).
+- Users can choose their own RPC node, and Kiwi then asks no other (**P4**).
+- Usually one company sees which accounts belong together, not one per network (**P4**).
+- Nothing is asked while the wallet is locked (**P4**).
+- The addresses of a user's own nodes are encrypted, because they often contain a key (**P4**).
 - Remote images are not loaded directly from token or NFT metadata (P8).
 - **Left over:** RPC nodes and the optional backend see the addresses they are asked about.

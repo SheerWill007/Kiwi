@@ -39,14 +39,14 @@ use. That shortens the exposure, but it does not end it.
 
 ## Who can do what
 
-| Party                 | Can                                                          | Cannot                                            |
-| --------------------- | ------------------------------------------------------------ | ------------------------------------------------- |
-| Web page              | Ask for anything                                             | See accounts before approval, or fake its origin  |
-| RPC node              | Lie about balances and fees, refuse service, log addresses   | Alter an approved transaction, or get a signature |
-| Kiwi backend          | Show wrong prices or history, log requests                   | Receive a secret, sign, or stop the user sending  |
-| Web app host          | Show wrong information, and ask for signatures like any site | Get a key, because the web app has none           |
-| Extension release     | Replace the extension's code                                 | Nothing limits this one. See the threat model     |
-| Malware on the device | Read anything while the wallet is unlocked                   | Open a locked vault that has a strong password    |
+| Party                 | Can                                                                        | Cannot                                            |
+| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
+| Web page              | Ask for anything                                                           | See accounts before approval, or fake its origin  |
+| RPC node              | Lie about balances and fees, refuse service, log IP addresses and accounts | Alter an approved transaction, or get a signature |
+| Kiwi backend          | Show wrong prices or history, log requests                                 | Receive a secret, sign, or stop the user sending  |
+| Web app host          | Show wrong information, and ask for signatures like any site               | Get a key, because the web app has none           |
+| Extension release     | Replace the extension's code                                               | Nothing limits this one. See the threat model     |
+| Malware on the device | Read anything while the wallet is unlocked                                 | Open a locked vault that has a strong password    |
 
 ## Rules
 
@@ -81,6 +81,13 @@ use. That shortens the exposure, but it does not end it.
 - Nothing is approved automatically.
 - `eth_sign` and EIP-7702 delegation requests are refused.
 
+**Networks**
+
+- A server is used only with HTTPS or on this computer, and only after it has said the right chain ID.
+- An added network can never replace a built-in one.
+- The user's own server is used alone. Its address is encrypted, and screens show only the host.
+- Nothing is asked while the wallet is locked. See [decision 0010](decisions/0010-default-servers.md).
+
 **Extension**
 
 - `storage.local` is readable by content scripts unless that is switched off. The extension limits it to its
@@ -94,16 +101,17 @@ use. That shortens the exposure, but it does not end it.
 
 Each phase opens only what it needs.
 
-| Directive     | Now      | Later                                                          |
-| ------------- | -------- | -------------------------------------------------------------- |
-| `default-src` | `'none'` | No change                                                      |
-| `script-src`  | `'self'` | No change                                                      |
-| `style-src`   | `'self'` | No change                                                      |
-| `connect-src` | `'none'` | Phase 4: HTTPS, plus localhost, so users can add their own RPC |
-| `img-src`     | `'self'` | Phase 8: a decision on how NFT images are loaded               |
+| Directive     | Now                                                        | Later                                            |
+| ------------- | ---------------------------------------------------------- | ------------------------------------------------ |
+| `default-src` | `'none'`                                                   | No change                                        |
+| `script-src`  | `'self'`                                                   | No change                                        |
+| `style-src`   | `'self'`                                                   | No change                                        |
+| `connect-src` | Service worker: HTTPS, plus this computer. Pages: `'none'` | No change                                        |
+| `img-src`     | `'self'`                                                   | Phase 8: a decision on how NFT images are loaded |
 
-Once users can add any RPC, `connect-src` has to allow any HTTPS address, so it stops being a defence
-against leaking data. From then on the `wallet-core` boundary carries that weight.
+Users can add any server, so the service worker may connect to any address with HTTPS. There the policy no longer
+stops a leak, and the `wallet-core` boundary carries that weight. The pages have a stricter policy of their own.
+They see passwords and phrases, and cannot connect to anything.
 
 ## What Kiwi cannot protect against
 

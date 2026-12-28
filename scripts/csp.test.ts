@@ -25,10 +25,13 @@ function parse(policy = ''): Map<string, string> {
   );
 }
 
+/** For the service worker. Users can add their own servers, so every address with HTTPS has to work. */
+const ANY_SERVER = 'https: http://localhost:* http://127.0.0.1:*';
+
 describe.each([
-  ['extension', manifest.content_security_policy.extension_pages],
-  ['web app', nginx.get('Content-Security-Policy')],
-])('%s content security policy', (_, policy) => {
+  ['extension', manifest.content_security_policy.extension_pages, ANY_SERVER],
+  ['web app', nginx.get('Content-Security-Policy'), "'none'"],
+])('%s content security policy', (_, policy = '', servers) => {
   const directives = parse(policy);
 
   test('blocks everything that is not listed', () => {
@@ -41,7 +44,7 @@ describe.each([
     ['style-src', "'self'"],
     ['font-src', "'self'"],
     ['img-src', "'self'"],
-    ['connect-src', "'none'"],
+    ['connect-src', servers],
     ['base-uri', "'none'"],
     ['form-action', "'none'"],
     ['frame-ancestors', "'none'"],
@@ -51,9 +54,20 @@ describe.each([
     expect(directives.get(name)).toBe(value);
   });
 
-  test('has no unsafe or open-ended source', () => {
-    expect(policy).not.toMatch(/unsafe|\*|https?:|wss?:|data:|blob:/);
+  test('has no unsafe or open-ended source, apart from servers', () => {
+    const others = policy.replace(`connect-src ${servers}`, '');
+    expect(others).not.toMatch(/unsafe|\*|https?:|wss?:|data:|blob:/);
   });
+});
+
+test.each(['popup.html', 'wallet.html'])('%s is offline, because it sees passwords', (page) => {
+  const html = read(`apps/extension/${page}`);
+  const policy = html.indexOf(
+    `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'" />`,
+  );
+  expect(policy).toBeGreaterThan(0);
+  // It only counts for what comes after it.
+  expect(policy).toBeLessThan(html.indexOf('<script'));
 });
 
 test('Vercel sends the same headers as nginx for every path', () => {

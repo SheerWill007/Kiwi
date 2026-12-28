@@ -39,24 +39,29 @@ const modulesOf = (files: Chunk[]) =>
   files.flatMap(({ modules }) => Object.keys(modules)).map((path) => path.replaceAll('\\', '/'));
 
 const HANDLES_KEYS = /\/packages\/wallet-core\/|\/node_modules\/(?:@noble|@scure|viem)\//;
+const USES_THE_NETWORK = '/packages/blockchain-sdk/';
 
-test('the pages contain no code that can open the vault', () => {
+test('the pages contain no code that can open the vault or reach a server', () => {
   const pages = withImports((name) => name !== 'background.js');
   expect(modulesOf(pages).some((path) => path.includes('/apps/extension/src/app/'))).toBe(true);
   expect(modulesOf(pages).filter((path) => HANDLES_KEYS.test(path))).toEqual([]);
+  expect(modulesOf(pages).filter((path) => path.includes(USES_THE_NETWORK))).toEqual([]);
 });
 
-test('the service worker opens the vault, and cannot reach the network', () => {
+test('the service worker opens the vault, and reaches servers in one way only', () => {
   const worker = withImports((name) => name === 'background.js');
   expect(modulesOf(worker).some((path) => HANDLES_KEYS.test(path))).toBe(true);
-  // Phase 4 adds RPC connections. Until then, any other name here is a surprise worth looking into.
+  // `fetch` is the one way out, and blockchain-sdk/src/request.ts the one place that uses it. Any other name
+  // here is a surprise worth looking into.
   const reached = worker.flatMap(({ code }) => reachableGlobals(code));
   expect([...new Set(reached)].filter((name) => name !== 'import').sort()).toEqual([
+    'AbortSignal',
     'TextDecoder',
     'TextEncoder',
     'URL',
     'chrome',
     'crypto',
     'globalThis.crypto',
+    'globalThis.fetch',
   ]);
 });

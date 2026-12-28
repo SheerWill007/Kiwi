@@ -8,6 +8,8 @@ interface WalletStore {
   readonly state: WalletState | undefined;
   /** Whether the service worker could not even say what state the wallet is in. */
   readonly hasFailed: boolean;
+  /** Whether the network in use can be reached. */
+  readonly connection: 'connecting' | 'works' | 'failed';
   /** Whether a request that takes a while is running. Only the ring uses this. */
   readonly isBusy: boolean;
   /** How many seeds of the ring are lit. */
@@ -21,6 +23,7 @@ interface WalletStore {
 export const useWallet = create<WalletStore>(() => ({
   state: undefined,
   hasFailed: false,
+  connection: 'connecting',
   isBusy: false,
   lit: 0,
   next: '/',
@@ -59,6 +62,20 @@ export async function request<N extends RequestName>(
 /** For controls outside a form, which have no place for an error. What the page shows next explains it. */
 export function ask<N extends RequestName>(name: N, fields: Fields<N>): void {
   request(name, fields).catch(() => undefined);
+}
+
+let checks = 0;
+
+/** Finds out whether the network in use can be reached. */
+export async function checkConnection(): Promise<void> {
+  const check = ++checks;
+  useWallet.setState({ connection: 'connecting' });
+  const connection = await send('getLatestBlock', {}).then(
+    () => 'works' as const,
+    () => 'failed' as const,
+  );
+  // The user may have switched to another network in the meantime.
+  if (check === checks) useWallet.setState({ connection });
 }
 
 const ACTIVITY_INTERVAL = 20_000;

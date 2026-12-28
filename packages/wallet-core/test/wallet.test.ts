@@ -50,6 +50,7 @@ test('the package offers wallets, not keys', () => {
     'renameAccount',
     'revealPhrase',
     'revealPrivateKey',
+    'saveSettings',
     'selectAccount',
     'setAutoLock',
     'signMessage',
@@ -71,6 +72,7 @@ describe('a new wallet', () => {
       hasPhrase: true,
       backedUp: false,
       autoLockMinutes: 15,
+      settings: {},
     });
     // The words really lead to this account.
     const again = await api.importPhrase(PASSWORD, words.join(' '));
@@ -140,6 +142,7 @@ describe('unlocking', () => {
       autoLockMinutes: 15,
       selected: FIRST as `0x${string}`,
       accounts: [{ kind: 'phrase', index: 0, name: 'Account 1', address: FIRST as `0x${string}` }],
+      settings: {},
     };
     const { vault } = await createVault(PASSWORD, encodeContents(contents));
     expect(await rejectionCode(api.unlockWallet(vault, PASSWORD))).toBe('vault-damaged');
@@ -315,6 +318,20 @@ describe('the password', () => {
   });
 });
 
+test('settings are kept as they are, whatever else changes', async () => {
+  const settings = { networks: { selected: 137, added: [{ name: 'Gnosis' }] }, other: [1, 'x'] };
+  const saved = await api.saveSettings(wallet, settings);
+  expect((await api.viewWallet(saved)).settings).toEqual(settings);
+  // They are encrypted like everything else.
+  expect(saved.vault).not.toContain('Gnosis');
+  const later = await api.changeWalletPassword(
+    (await api.addAccount(saved)).vault,
+    PASSWORD,
+    'a brand new password',
+  );
+  expect((await api.viewWallet(later)).settings).toEqual(settings);
+});
+
 test('the auto-lock time is one of the choices', async () => {
   expect((await api.viewWallet(await api.setAutoLock(wallet, 60))).autoLockMinutes).toBe(60);
   for (const minutes of [0, -5, 7, 1e9, Number.NaN]) {
@@ -359,12 +376,13 @@ describe('signing', () => {
 describe('what the vault holds', () => {
   const account = { kind: 'phrase', index: 0, name: 'Account 1', address: FIRST };
   const valid = {
-    version: 1,
+    version: 2,
     entropy: '00'.repeat(16),
     backedUp: true,
     autoLockMinutes: 15,
     selected: FIRST,
     accounts: [account],
+    settings: { networks: { selected: 1 } },
   };
   const decode = (value: unknown) =>
     decodeContents(new TextEncoder().encode(JSON.stringify(value)));
@@ -374,13 +392,19 @@ describe('what the vault holds', () => {
     expect(decodeContents(encodeContents(contents))).toEqual(contents);
   });
 
+  test('accepts version 1, which had no settings', () => {
+    expect(decode({ ...valid, version: 1, settings: undefined }).settings).toEqual({});
+  });
+
   test('says when it needs a newer Kiwi', () => {
-    expect(errorCode(() => decode({ ...valid, version: 2 }))).toBe('vault-version');
+    expect(errorCode(() => decode({ ...valid, version: 3 }))).toBe('vault-version');
   });
 
   test.each([
     ['nothing', null],
     ['no accounts', { ...valid, accounts: [] }],
+    ['no settings', { ...valid, settings: undefined }],
+    ['settings that are text', { ...valid, settings: 'dark' }],
     ['a phrase account without a phrase', { ...valid, entropy: null }],
     ['a selected account that is missing', { ...valid, selected: SECOND }],
     ['an odd auto-lock time', { ...valid, autoLockMinutes: 1e6 }],

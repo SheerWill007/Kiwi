@@ -20,7 +20,7 @@ const privateKey = await revealPrivateKey(next.vault, password, address); // alw
 | `createWallet`, `importPhrase`, `importPrivateKey`, `unlockWallet`, `changeWalletPassword` | Start or open a wallet          |
 | `viewWallet`                                                                               | What screens may show           |
 | `addAccount`, `addImportedAccount`, `previewKiwi3Accounts`, `addKiwi3Accounts`             | Add accounts                    |
-| `renameAccount`, `selectAccount`, `setAutoLock`, `confirmBackup`                           | Change a wallet                 |
+| `renameAccount`, `selectAccount`, `setAutoLock`, `saveSettings`, `confirmBackup`           | Change a wallet                 |
 | `revealPhrase`, `revealPrivateKey`                                                         | Show a secret, for the password |
 | `signTransaction`, `signMessage`, `signTypedData`                                          | Sign as one account             |
 
