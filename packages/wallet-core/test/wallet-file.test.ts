@@ -1,24 +1,58 @@
 import { argon2Sync, createDecipheriv } from 'node:crypto';
 
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { revealPhrase, unlockWallet, viewWallet } from '../src/index.ts';
 import foundry from './vectors/foundry.json' with { type: 'json' };
-import golden from './vectors/wallet-v1.json' with { type: 'json' };
+import first from './vectors/wallet-v1.json' with { type: 'json' };
+import second from './vectors/wallet-v2.json' with { type: 'json' };
 
-const phrase = foundry.accounts[0]?.phrase;
+const NO_SETTINGS = {};
 
-test('a backup from the first version still opens', async () => {
-  const wallet = await unlockWallet(golden.vault, golden.password);
-  expect(await viewWallet(wallet)).toEqual(golden.view);
-  expect((await revealPhrase(golden.vault, golden.password)).join(' ')).toBe(phrase);
+describe.each([
+  { version: 1, file: first, settings: NO_SETTINGS },
+  { version: 2, file: second, settings: second.view.settings },
+])('a backup from version $version', ({ version, file, settings }) => {
+  test('still opens', async () => {
+    const wallet = await unlockWallet(file.vault, file.password);
+    expect(await viewWallet(wallet)).toEqual({ ...file.view, settings });
+    expect((await revealPhrase(file.vault, file.password)).join(' ')).toBe(
+      foundry.accounts[0]?.phrase,
+    );
+  });
+
+  test('can be read without Kiwi, using docs/vault-format.md', () => {
+    expect(readWithoutKiwi(file)).toEqual({
+      version,
+      // BIP-39 turns these bytes into the words "test test ... junk".
+      entropy: 'df9bf37e6fcdf9bf37e6fcdf9bf37e3c',
+      backedUp: true,
+      autoLockMinutes: 30,
+      selected: foundry.address,
+      accounts: [
+        { kind: 'phrase', index: 0, name: 'Account 1', address: foundry.accounts[0]?.address },
+        { kind: 'phrase', index: 1, name: 'Account 2', address: foundry.accounts[1]?.address },
+        {
+          kind: 'kiwi3',
+          number: 2,
+          name: 'Kiwi 3.0 account 2',
+          address: foundry.kiwi3[1]?.address,
+        },
+        {
+          kind: 'imported',
+          privateKey: foundry.privateKey.slice(2),
+          name: 'Savings',
+          address: foundry.address,
+        },
+      ],
+      ...(settings !== NO_SETTINGS && { settings }),
+    });
+  });
 });
 
-test('a backup can be read without Kiwi, using docs/vault-format.md', () => {
-  const file = JSON.parse(golden.vault) as Record<
-    'key' | 'contents',
-    { iv: string; data: string }
-  > & {
+/** Follows docs/vault-format.md, with the cryptography of Node only. */
+function readWithoutKiwi({ vault, password }: { vault: string; password: string }): unknown {
+  const file = JSON.parse(vault) as Record<'key' | 'contents', { iv: string; data: string }> & {
     kdf: { memoryKiB: number; passes: number; parallelism: number; salt: string };
   };
   const { memoryKiB, passes, parallelism, salt } = file.kdf;
@@ -31,31 +65,12 @@ test('a backup can be read without Kiwi, using docs/vault-format.md', () => {
     return Buffer.concat([decipher.update(bytes.subarray(0, -16)), decipher.final()]);
   };
   const wrappingKey = argon2Sync('argon2id', {
-    message: golden.password.normalize('NFKC'),
+    message: password.normalize('NFKC'),
     nonce: Buffer.from(salt, 'hex'),
     memory: memoryKiB,
     passes,
     parallelism,
     tagLength: 32,
   });
-
-  expect(JSON.parse(open(open(wrappingKey, 'key'), 'contents').toString())).toEqual({
-    version: 1,
-    // BIP-39 turns these bytes into the words "test test ... junk".
-    entropy: 'df9bf37e6fcdf9bf37e6fcdf9bf37e3c',
-    backedUp: true,
-    autoLockMinutes: 30,
-    selected: foundry.address,
-    accounts: [
-      { kind: 'phrase', index: 0, name: 'Account 1', address: foundry.accounts[0]?.address },
-      { kind: 'phrase', index: 1, name: 'Account 2', address: foundry.accounts[1]?.address },
-      { kind: 'kiwi3', number: 2, name: 'Kiwi 3.0 account 2', address: foundry.kiwi3[1]?.address },
-      {
-        kind: 'imported',
-        privateKey: foundry.privateKey.slice(2),
-        name: 'Savings',
-        address: foundry.address,
-      },
-    ],
-  });
-});
+  return JSON.parse(open(open(wrappingKey, 'key'), 'contents').toString());
+}

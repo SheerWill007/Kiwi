@@ -4,11 +4,14 @@ import {
   MAX_ACCOUNTS,
   MAX_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
+  saveSettings,
 } from '@kiwi-wallet/wallet-core';
+import { MAX_NETWORK_NAME, MAX_SYMBOL } from '@kiwi-wallet/blockchain-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createWalletService, type WalletService } from '../src/background/service.ts';
 import { LIMITS } from '../src/protocol.ts';
+import { fakeInternet } from './fake-internet.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
@@ -20,17 +23,26 @@ const PASSWORD = 'a long enough password';
 const PHRASE = `${'test '.repeat(11)}junk`;
 const FIRST = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const MINUTE = 60_000;
+const GNOSIS = {
+  chainId: 100,
+  name: 'Gnosis',
+  symbol: 'XDAI',
+  server: 'https://gnosis.example/',
+};
+const OWN = 'https://node.example/my-secret-key';
 
 let world: ReturnType<typeof memoryStorage>;
+let internet: ReturnType<typeof fakeInternet>;
 let service: WalletService;
 
 /** The browser stops the service worker whenever it likes, so tests start a new one all the time. */
 const restart = () => {
-  service = createWalletService(world.storage, () => world.clock.now);
+  service = createWalletService(world.storage, internet.connections, () => world.clock.now);
 };
 
 beforeEach(() => {
   world = memoryStorage();
+  internet = fakeInternet(() => world.clock.now);
   restart();
 });
 
@@ -42,11 +54,13 @@ const codeOf = (promise: Promise<unknown>) =>
 const status = async () => (await service.getState({})).status;
 const start = () => service.importPhrase({ phrase: PHRASE, password: PASSWORD });
 
-test('the hints on screen match the rules in wallet-core', () => {
+test('the hints on screen match the rules in the packages', () => {
   expect(LIMITS).toEqual({
     passwordLength: MIN_PASSWORD_LENGTH,
     nameLength: MAX_NAME_LENGTH,
     accounts: MAX_ACCOUNTS,
+    networkNameLength: MAX_NETWORK_NAME,
+    symbolLength: MAX_SYMBOL,
     autoLockMinutes: AUTO_LOCK_MINUTES,
   });
 });
@@ -134,8 +148,18 @@ describe('locking', () => {
       service.revealPrivateKey({ address, password: PASSWORD }),
       service.changePassword({ currentPassword: PASSWORD, newPassword: `${PASSWORD}!` }),
       service.setAutoLock({ minutes: 5 }),
+      service.selectNetwork({ chainId: 10 }),
+      service.addNetwork({ ...GNOSIS }),
+      service.removeNetwork({ chainId: 100 }),
+      service.setServer({ chainId: 1, server: OWN }),
+      service.resetServer({ chainId: 1 }),
+      service.getLatestBlock({}),
+      service.identifyServer({ server: OWN }),
+      service.inspectServer({ chainId: 1, server: 'https://eth.drpc.org/' }),
+      service.getTransferFee({ chainId: 1 }),
     ];
     for (const attempt of attempts) expect(await codeOf(attempt)).toBe('locked');
+    expect(internet.asked).toEqual([]);
   });
 
   test('happens by itself, even if the computer slept through the alarm', async () => {
@@ -238,6 +262,104 @@ describe('changing the password', () => {
     restart();
     expect(await status()).toBe('locked');
     expect(await codeOf(service.unlock({ password: NEXT }))).toBe('no error');
+  });
+});
+
+describe('networks', () => {
+  beforeEach(start);
+
+  const opened = async () => {
+    const state = await service.getState({});
+    if (state.status !== 'unlocked') throw new Error(state.status);
+    return state;
+  };
+  const inUse = async () => {
+    const { network, networks } = await opened();
+    return networks.find(({ chainId }) => chainId === network);
+  };
+
+  test('start with Ethereum, and nothing is asked before somebody wants to know', async () => {
+    expect(await inUse()).toMatchObject({ name: 'Ethereum', chainId: 1, symbol: 'ETH' });
+    expect((await opened()).networks).toHaveLength(7);
+    expect(internet.asked).toEqual([]);
+  });
+
+  test('are remembered, also in a backup', async () => {
+    await service.addNetwork({ ...GNOSIS });
+    await service.setServer({ chainId: 1, server: OWN });
+    await service.selectNetwork({ chainId: 137 });
+    const before = await opened();
+    restart();
+    expect(await opened()).toEqual(before);
+
+    const backup = await service.getBackupFile({});
+    await service.eraseWallet({});
+    await service.restoreBackup({ backup, password: PASSWORD });
+    expect(await opened()).toEqual(before);
+    expect((await inUse())?.name).toBe('Polygon');
+  });
+
+  test('are encrypted, because the address of a server can hold a key', async () => {
+    await service.setServer({ chainId: 1, server: OWN });
+    expect(JSON.stringify([world.disk, world.memory])).not.toContain('my-secret-key');
+  });
+
+  test('go back to normal when the user removes what they added', async () => {
+    const before = await opened();
+    await service.addNetwork({ ...GNOSIS });
+    expect((await inUse())?.name).toBe('Gnosis');
+    await service.setServer({ chainId: 1, server: OWN });
+    await service.removeNetwork({ chainId: 100 });
+    await service.resetServer({ chainId: 1 });
+    expect(await opened()).toEqual(before);
+  });
+
+  test('can never be replaced by one that the user is talked into adding', async () => {
+    for (const fake of [
+      { ...GNOSIS, chainId: 1 },
+      { ...GNOSIS, name: 'Ethereum' },
+    ]) {
+      expect(await codeOf(service.addNetwork(fake))).toMatch(/^network-(exists|name)$/);
+    }
+    expect((await opened()).networks).toHaveLength(7);
+  });
+
+  test('that cannot be read never keep anybody from their accounts', async () => {
+    const { sessionKey = '' } = world.memory.session ?? {};
+    const wallet = { vault: world.disk.vault ?? '', sessionKey };
+    const settings = { networks: { from: 'a much newer Kiwi' } };
+    world.disk.vault = (await saveSettings(wallet, settings)).vault;
+    expect(await inUse()).toMatchObject({ name: 'Ethereum' });
+    expect((await opened()).accounts).toHaveLength(1);
+  });
+
+  test('are asked for the latest block', async () => {
+    await service.selectNetwork({ chainId: 10 });
+    expect(await (await service.getLatestBlock({})).run()).toBe(1000);
+    expect(internet.asked).toEqual([
+      'optimism-rpc.publicnode.com eth_chainId',
+      'optimism-rpc.publicnode.com eth_blockNumber',
+    ]);
+  });
+
+  test('say how each of their servers is doing, but not how others are', async () => {
+    const [down, works] = ['https://ethereum-rpc.publicnode.com/', 'https://eth.drpc.org/'];
+    internet.remove(down);
+    const inspect = async (server: string) =>
+      (await service.inspectServer({ chainId: 1, server })).run();
+    expect(await inspect(down)).toEqual({ status: 'silent' });
+    expect(await inspect(works)).toEqual({ status: 'works', block: 1000 });
+    internet.asked.length = 0;
+    expect(await codeOf(inspect('https://mainnet.base.org/'))).toBe('bad-request');
+    expect(internet.asked).toEqual([]);
+  });
+
+  test('say what a transfer costs, as long as one server works', async () => {
+    internet.remove('https://ethereum-rpc.publicnode.com/');
+    expect(await (await service.getTransferFee({ chainId: 1 })).run()).toBe('0.000021');
+    internet.disconnect();
+    const last = (await service.getTransferFee({ chainId: 1 })).run();
+    expect(await codeOf(last)).toBe('no-server');
   });
 });
 

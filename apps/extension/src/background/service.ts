@@ -1,3 +1,4 @@
+import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
 import type { Answer, ErrorCode, Fields, RequestName, WalletState } from '../protocol.ts';
@@ -14,8 +15,21 @@ export class ServiceError extends Error {
   }
 }
 
+/** The part of a request that waits for a server. It no longer needs the wallet, so others can go on. */
+export class Later<T> {
+  readonly run: () => Promise<T>;
+
+  constructor(run: () => Promise<T>) {
+    this.run = run;
+  }
+}
+
+type AsksServers = 'getLatestBlock' | 'identifyServer' | 'inspectServer' | 'getTransferFee';
+
 export type WalletService = {
-  [N in RequestName]: (fields: Fields<N>) => Promise<Answer<N>>;
+  [N in RequestName]: (
+    fields: Fields<N>,
+  ) => Promise<N extends AsksServers ? Later<Answer<N>> : Answer<N>>;
 } & {
   /** Runs when the alarm goes off. */
   lockIfDue(): Promise<void>;
@@ -31,6 +45,7 @@ const CLOCK_CORRECTION = MINUTE;
  */
 export function createWalletService(
   storage: WalletStorage,
+  connections: sdk.Connections,
   now: () => number = Date.now,
 ): WalletService {
   /**
@@ -90,6 +105,16 @@ export function createWalletService(
     return null;
   }
 
+  async function openNetworks(): Promise<sdk.NetworkSettings> {
+    return networksIn(await core.viewWallet(await requireOpen()));
+  }
+
+  const updateNetworks = (change: (networks: sdk.NetworkSettings) => sdk.NetworkSettings) =>
+    update(async (wallet) => {
+      const view = await core.viewWallet(wallet);
+      return core.saveSettings(wallet, { ...view.settings, networks: change(networksIn(view)) });
+    });
+
   return {
     async getState(): Promise<WalletState> {
       const vault = await storage.loadVault();
@@ -98,7 +123,18 @@ export function createWalletService(
       if (!session) return { status: 'locked' };
       try {
         const view = await core.viewWallet({ vault, sessionKey: session.sessionKey });
-        return { status: 'unlocked', ...view };
+        const { accounts, selected, hasPhrase, backedUp, autoLockMinutes } = view;
+        const networks = networksIn(view);
+        return {
+          status: 'unlocked',
+          accounts,
+          selected,
+          hasPhrase,
+          backedUp,
+          autoLockMinutes,
+          network: networks.selected,
+          networks: sdk.listNetworks(networks),
+        };
       } catch {
         // The key is for an older vault, so the browser stopped in the middle of a password change.
         await storage.clearSession();
@@ -162,6 +198,37 @@ export function createWalletService(
     getBackupFile: async () => (await requireOpen()).vault,
     setAutoLock: ({ minutes }) => update((wallet) => core.setAutoLock(wallet, minutes)),
 
+    selectNetwork: ({ chainId }) =>
+      updateNetworks((networks) => sdk.selectNetwork(networks, chainId)),
+    addNetwork: (network) => updateNetworks((networks) => sdk.addNetwork(networks, network)),
+    removeNetwork: ({ chainId }) =>
+      updateNetworks((networks) => sdk.removeNetwork(networks, chainId)),
+    setServer: ({ chainId, server }) =>
+      updateNetworks((networks) => sdk.setServer(networks, chainId, server)),
+    resetServer: ({ chainId }) => updateNetworks((networks) => sdk.resetServer(networks, chainId)),
+
+    // Nothing is asked while the wallet is locked, not even which block is the latest.
+    async getLatestBlock() {
+      const networks = await openNetworks();
+      const network = sdk.findNetwork(networks, networks.selected);
+      return new Later(() => connections.latestBlock(network));
+    },
+    async identifyServer({ server }) {
+      await requireOpen();
+      return new Later(() => connections.identify(server));
+    },
+    async inspectServer({ chainId, server }) {
+      const network = sdk.findNetwork(await openNetworks(), chainId);
+      if (!network.servers.includes(server)) {
+        throw new ServiceError('bad-request', 'This network does not use this server.');
+      }
+      return new Later(() => connections.inspect(server, chainId));
+    },
+    async getTransferFee({ chainId }) {
+      const network = sdk.findNetwork(await openNetworks(), chainId);
+      return new Later(() => sdk.transferFee(connections, network));
+    },
+
     // These need the password even while the wallet is open.
     revealPhrase: async ({ password }) => core.revealPhrase((await requireOpen()).vault, password),
     revealPrivateKey: async ({ address, password }) =>
@@ -169,4 +236,18 @@ export function createWalletService(
     changePassword: ({ currentPassword, newPassword }) =>
       update(({ vault }) => core.changeWalletPassword(vault, currentPassword, newPassword)),
   };
+}
+
+/**
+ * The network settings in a wallet. If this version of Kiwi cannot read them, it starts with its own networks:
+ * a problem with a network must never keep anybody from their accounts.
+ */
+function networksIn({ settings }: core.WalletView): sdk.NetworkSettings {
+  const stored = settings['networks'];
+  if (stored === undefined) return sdk.DEFAULT_SETTINGS;
+  try {
+    return sdk.readSettings(stored);
+  } catch {
+    return sdk.DEFAULT_SETTINGS;
+  }
 }

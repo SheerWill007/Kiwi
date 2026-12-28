@@ -28,6 +28,7 @@ The project is built in twelve phases. A feature stays out of the interface unti
 **Here today**
 
 - The extension creates, imports, backs up, locks and restores accounts.
+- It connects to seven networks, to networks you add, and to your own server if you have one.
 - The web app is one page. It never holds keys, and will connect to the extension in Phase 7.
 - `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs. No screen signs yet.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
@@ -39,7 +40,6 @@ The project is built in twelve phases. A feature stays out of the interface unti
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 4     | Seven networks and custom RPC nodes              |
 | 5     | Balances, send, receive and history              |
 | 6     | Database, indexer and more optional services     |
 | 7     | dApp connections in the extension                |
@@ -82,20 +82,20 @@ No software wallet can protect you from malware on your device. The
 
 ### Project layout
 
-| Folder                       | What it holds                                   | Today                       |
-| ---------------------------- | ----------------------------------------------- | --------------------------- |
-| `apps/extension`             | Browser extension, the main product             | Accounts, no balances yet   |
-| `apps/web`                   | Web app, without keys                           | One information page        |
-| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                     |
-| `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Boundary rules, no code yet |
-| `packages/ui`                | Design tokens and components                    | Working                     |
-| `packages/shared-types`      | Types generated from the Rust API               | Working                     |
-| `backend/rust-api`           | Optional services                               | Health check only           |
-| `backend/blockchain-indexer` | Optional indexer                                | Not started                 |
-| `contracts`                  | Optional smart contracts                        | Toolchain only              |
-| `database/migrations`        | Database schema                                 | Not started                 |
-| `infrastructure`             | nginx and Docker Compose                        | Serves the web app          |
-| `scripts`                    | Lint rules and project checks                   | Working                     |
+| Folder                       | What it holds                                   | Today                      |
+| ---------------------------- | ----------------------------------------------- | -------------------------- |
+| `apps/extension`             | Browser extension, the main product             | Accounts and networks      |
+| `apps/web`                   | Web app, without keys                           | One information page       |
+| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                    |
+| `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Networks, servers and fees |
+| `packages/ui`                | Design tokens and components                    | Working                    |
+| `packages/shared-types`      | Types generated from the Rust API               | Working                    |
+| `backend/rust-api`           | Optional services                               | Health check only          |
+| `backend/blockchain-indexer` | Optional indexer                                | Not started                |
+| `contracts`                  | Optional smart contracts                        | Toolchain only             |
+| `database/migrations`        | Database schema                                 | Not started                |
+| `infrastructure`             | nginx and Docker Compose                        | Serves the web app         |
+| `scripts`                    | Lint rules and project checks                   | Working                    |
 
 **Built with** React, TypeScript, Vite and Tailwind CSS; Rust and Axum; Solidity, Foundry and OpenZeppelin.
 
@@ -190,7 +190,8 @@ Run these before opening a pull request. CI runs them too.
 | Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
 
-CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting.
+CI also scans for secrets and audits dependencies. `pnpm format` fixes formatting, and `pnpm test:servers`
+asks the public servers that Kiwi uses whether they still work.
 
 If you change the API, [regenerate its types](docs/decisions/0005-api-types.md). If you add a dependency,
 read the [dependency policy](docs/decisions/0003-dependency-policy.md) first: versions must be at least three

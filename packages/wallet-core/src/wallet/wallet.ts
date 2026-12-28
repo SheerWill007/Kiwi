@@ -15,6 +15,7 @@ import {
   encodeContents,
   fromText,
   isAutoLock,
+  type Settings,
   type StoredAccount,
   toText,
 } from './contents.ts';
@@ -41,6 +42,7 @@ export interface WalletView {
   readonly hasPhrase: boolean;
   readonly backedUp: boolean;
   readonly autoLockMinutes: AutoLockMinutes;
+  readonly settings: Settings;
 }
 
 export interface Kiwi3Account {
@@ -93,6 +95,7 @@ export async function importPrivateKey(password: string, text: string): Promise<
     autoLockMinutes: DEFAULT_AUTO_LOCK,
     selected: account.address,
     accounts: [account],
+    settings: {},
   });
 }
 
@@ -196,6 +199,11 @@ export function setAutoLock(wallet: OpenWallet, minutes: number): Promise<OpenWa
     if (!isAutoLock(minutes)) throw new RangeError('This is not one of the choices.');
     return { ...contents, autoLockMinutes: minutes };
   });
+}
+
+/** Stores what the rest of Kiwi keeps with the accounts: encrypted, and part of every backup. */
+export function saveSettings(wallet: OpenWallet, settings: Settings): Promise<OpenWallet> {
+  return change(wallet, (contents) => ({ ...contents, settings }));
 }
 
 /** Marks the phrase as written down, if at least three words at different positions are right. */
@@ -327,6 +335,7 @@ function firstContents(phrase: RecoveryPhrase): Omit<Contents, 'backedUp'> {
       autoLockMinutes: DEFAULT_AUTO_LOCK,
       selected: address,
       accounts: [{ kind: 'phrase', index: 0, address, name: 'Account 1' }],
+      settings: {},
     };
   } finally {
     wipe(entropy);

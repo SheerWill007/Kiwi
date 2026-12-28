@@ -207,6 +207,25 @@ describe('blockchain-sdk', () => {
     expect(await brokenRules(file, `import '${source}';`)).toContain('kiwi/blockchain-sdk-imports');
   });
 
+  test('may use viem to encode, but not to connect or to sign', async () => {
+    const using = (name: string) =>
+      brokenRules(file, `import { ${name} } from 'viem'; export { ${name} };`);
+    expect(await using('serializeTransaction')).toEqual([]);
+    for (const name of ['http', 'createPublicClient', 'createWalletClient']) {
+      expect(await using(name), name).toContain('kiwi/blockchain-sdk-imports');
+    }
+  });
+
+  test.each(['fetch', 'WebSocket', 'XMLHttpRequest', 'navigator', 'globalThis', 'self'])(
+    'reaches the network in one file only, so %s is refused elsewhere',
+    async (name) => {
+      const code = `export const x = ${name};`;
+      expect(await brokenRules(file, code)).toContain('no-restricted-globals');
+      const request = 'packages/blockchain-sdk/src/request.ts';
+      expect(await brokenRules(request, code)).not.toContain('no-restricted-globals');
+    },
+  );
+
   test('ignores comments that switch rules off', async () => {
     const code = `/* eslint-disable */ import '@kiwi-wallet/wallet-core';`;
     expect(await brokenRules(file, code)).toContain('kiwi/blockchain-sdk-imports');

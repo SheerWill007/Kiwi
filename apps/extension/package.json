@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kiwi-wallet/blockchain-sdk": "workspace:*",
     "@kiwi-wallet/ui": "workspace:*",
     "@kiwi-wallet/wallet-core": "workspace:*",
     "lucide-react": "catalog:",

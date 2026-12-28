@@ -7,6 +7,7 @@ import { refresh, useWallet } from '../src/app/wallet.ts';
 import { createListener } from '../src/background/listener.ts';
 import { createWalletService } from '../src/background/service.ts';
 import type { Reply } from '../src/protocol.ts';
+import { fakeInternet } from './fake-internet.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 export const PASSWORD = 'a long enough password';
@@ -21,7 +22,9 @@ const OWN = { id: 'kiwi', origin: 'chrome-extension://kiwi' };
 /** A browser in memory, with the real service worker behind it. Tests only replace what Chrome provides. */
 export function openBrowser() {
   const world = memoryStorage();
-  const service = createWalletService(world.storage, () => world.clock.now);
+  const now = () => world.clock.now;
+  const internet = fakeInternet(now);
+  const service = createWalletService(world.storage, internet.connections, now);
   const listen = createListener(service, OWN);
   const requests: string[] = [];
   const unanswered = new Set<Promise<Reply>>();
@@ -62,10 +65,10 @@ export function openBrowser() {
     while (unanswered.size > 0) await act(() => Promise.all(unanswered));
   }
 
-  return { ...world, service, requests, open, finish };
+  return { ...world, internet, service, requests, open, finish };
 }
 
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
 export const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
-export const button = (name: string) => screen.getByRole('button', { name });
+export const button = (name: string | RegExp) => screen.getByRole('button', { name });
 export const link = (name: string | RegExp) => screen.getByRole('link', { name });

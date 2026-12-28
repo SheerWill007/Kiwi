@@ -35,7 +35,24 @@ export const WALLET_CORE_GLOBALS = ['crypto', 'TextDecoder', 'TextEncoder'];
  *
  * @type {Record<string, typeof ANY_NAME | string[]>}
  */
-export const BLOCKCHAIN_SDK_IMPORTS = { '@kiwi-wallet/shared-types': ANY_NAME };
+export const BLOCKCHAIN_SDK_IMPORTS = {
+  '@kiwi-wallet/shared-types': ANY_NAME,
+  // Encoding of public data. Its network code stays out: request.ts is the only way to a server.
+  viem: ['encodeFunctionData', 'formatUnits', 'serializeTransaction'],
+};
+
+/** Every way out of the service worker. In blockchain-sdk, only request.ts may use one: `fetch`. */
+const WAYS_OUT = [
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'WebTransport',
+  'EventSource',
+  'navigator',
+  'importScripts',
+  'globalThis',
+  'self',
+].map((name) => ({ name, message: 'Only request.ts talks to servers.' }));
 
 export const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
 
@@ -135,7 +152,15 @@ export const boundaries = [
     ignores: ['packages/blockchain-sdk/test/**'],
     plugins,
     linterOptions: { noInlineConfig: true },
-    rules: { 'kiwi/blockchain-sdk-imports': 'error' },
+    rules: {
+      'kiwi/blockchain-sdk-imports': 'error',
+      'no-restricted-globals': ['error', ...WAYS_OUT],
+    },
+  },
+  {
+    name: 'kiwi/blockchain-sdk-request',
+    files: ['packages/blockchain-sdk/src/request.ts'],
+    rules: { 'no-restricted-globals': 'off' },
   },
   {
     name: 'kiwi/ui',

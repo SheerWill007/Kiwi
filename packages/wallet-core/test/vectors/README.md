@@ -12,6 +12,7 @@ Every file names its exact source. The keys and phrases here are public. **Never
 | `foundry.json`     | Made with Foundry, see below                                              |                       |
 | `vault-v1.json`    | Made by the first version of `wallet-core`. Never replace it              |                       |
 | `wallet-v1.json`   | A complete wallet from the first version. Never replace it                |                       |
+| `wallet-v2.json`   | The same, from the first version with settings. Never replace it          |                       |
 
 The examples from EIP-55, EIP-155, EIP-712 and RFC 9106 are short, so they are in the tests themselves.
 

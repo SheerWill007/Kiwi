@@ -22,6 +22,7 @@
     "check:api-types": "pnpm --filter @kiwi-wallet/shared-types check",
     "check:pins": "node scripts/check-pins.ts",
     "check:crate-ages": "node scripts/check-crate-ages.ts",
+    "test:servers": "node scripts/test-servers.ts",
     "test:e2e": "pnpm --filter @kiwi-wallet/extension build && vitest run --config vitest.e2e.config.ts"
   },
   "devDependencies": {

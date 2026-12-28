@@ -45,9 +45,9 @@ Lint enforces what each package may import, and tests check that it does. `walle
 described in [decision 0002](decisions/0002-wallet-core-boundary.md). Keeping behaviour out of
 `shared-types` and wallet logic out of the apps is left to review.
 
-Only the extension's service worker calls `wallet-core`. The pages that draw the interface send it requests
-and get back names and addresses. That keeps keys out of them, except for a phrase or key that the user asked
-to see.
+Only the extension's service worker calls `wallet-core` and `blockchain-sdk`. The pages that draw the interface
+send it requests and get back names and addresses. That keeps keys out of them, except for a phrase or key that
+the user asked to see. The pages cannot connect to anything themselves.
 
 ## Where code runs
 

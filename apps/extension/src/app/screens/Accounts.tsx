@@ -1,9 +1,10 @@
-import { AccountRing, buttonVariants, Notice } from '@kiwi-wallet/ui';
+import { AccountRing, Button, buttonVariants, Notice } from '@kiwi-wallet/ui';
 import { Link } from 'react-router';
 
 import { shortAddress } from '../address.tsx';
 import { Screen, StepLink } from '../layout.tsx';
-import { useOpenWallet } from '../wallet.ts';
+import { useNetwork } from '../network.tsx';
+import { checkConnection, useOpenWallet, useWallet } from '../wallet.ts';
 
 export function Accounts() {
   const { accounts, hasPhrase, backedUp } = useOpenWallet();
@@ -24,6 +25,7 @@ export function Accounts() {
           </StepLink>
         </Notice>
       )}
+      <ConnectionProblem />
       <ul aria-label="Accounts">
         {accounts.map(({ address, name }, at) => (
           <li key={address} className="border-t border-line last:border-b">
@@ -47,5 +49,29 @@ export function Accounts() {
         <p className="text-sm text-moss">This build can’t show balances or send yet.</p>
       </div>
     </Screen>
+  );
+}
+
+function ConnectionProblem() {
+  const { networks } = useOpenWallet();
+  const network = useNetwork();
+  const hasFailed = useWallet(({ connection }) => connection === 'failed');
+  if (!hasFailed) return null;
+  const position = networks.indexOf(network) + 1;
+  return (
+    <Notice>
+      <p>Kiwi can’t reach {network.name} right now. Your accounts are safe.</p>
+      <div className="mt-1 -ml-3 flex flex-wrap">
+        <Button variant="quiet" size="small" onClick={() => void checkConnection()}>
+          Try again
+        </Button>
+        <Link
+          to={`/networks/${String(position)}`}
+          className={buttonVariants({ variant: 'quiet', size: 'small' })}
+        >
+          See what is wrong
+        </Link>
+      </div>
+    </Notice>
   );
 }

@@ -299,6 +299,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@kiwi-wallet/blockchain-sdk':
+        specifier: workspace:*
+        version: link:../../packages/blockchain-sdk
       '@kiwi-wallet/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -423,7 +426,17 @@ importers:
         version: https://codeload.github.com/foundry-rs/forge-std/tar.gz/429be6ed31a005436cf769b5919680a53d3cefac
 
   packages/blockchain-sdk:
+    dependencies:
+      '@kiwi-wallet/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.15(typescript@6.0.3)(zod@4.6.7)
     devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

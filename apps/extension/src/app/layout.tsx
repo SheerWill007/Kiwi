@@ -3,6 +3,7 @@ import { ArrowLeftIcon, LockIcon, SettingsIcon } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
+import { NetworkLink } from './network.tsx';
 import { ask, useWallet } from './wallet.ts';
 
 export const isPopup = () => document.documentElement.dataset['view'] === 'popup';
@@ -28,15 +29,16 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       )}
       <header
         className={cn(
-          'flex items-center justify-between',
+          'flex items-center justify-between gap-3',
           popup ? 'min-h-13 px-5 pt-4' : 'min-h-25 py-8',
         )}
       >
-        <Link to="/" aria-label="Kiwi Wallet, start page" className="rounded-sm">
-          <Logo />
+        <Link to="/" aria-label="Kiwi Wallet, start page" className="flex shrink-0 rounded-sm">
+          <Logo isShort={popup && isOpen} />
         </Link>
         {isOpen && (
-          <nav aria-label="Wallet" className="flex gap-1">
+          <nav aria-label="Wallet" className="flex min-w-0 gap-1">
+            <NetworkLink />
             <Link
               to="/settings"
               aria-label="Settings"

@@ -1,14 +1,15 @@
+import { NetworkError } from '@kiwi-wallet/blockchain-sdk';
 import { WalletError } from '@kiwi-wallet/wallet-core';
 
 import { readRequest, type Reply, type Request } from '../protocol.ts';
-import { ServiceError, type WalletService } from './service.ts';
+import { Later, ServiceError, type WalletService } from './service.ts';
 
 type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin'>;
 
 /**
  * Answers messages from Kiwi's own pages and ignores everyone else. The browser fills in who the sender is,
  * so a web page cannot pretend. Requests wait for each other: two windows that change the wallet at the same
- * time would otherwise undo each other's changes.
+ * time would otherwise undo each other's changes. Only the part that waits for a server holds up nobody.
  */
 export function createListener(
   service: WalletService,
@@ -24,21 +25,26 @@ export function createListener(
       answer(failure('bad-request', 'Kiwi did not understand this request.'));
       return false;
     }
-    const reply = last.then(() => carryOut(service, request));
-    last = reply;
-    void reply.then(answer);
+    const handler = service[request.name] as (fields: Request['fields']) => Promise<unknown>;
+    const first = last.then(() => attempt(() => handler(request.fields)));
+    last = first;
+    void first
+      .then((reply) =>
+        reply.ok && reply.answer instanceof Later ? attempt(reply.answer.run) : reply,
+      )
+      .then(answer);
     // Keeps the channel open until the answer is ready.
     return true;
   };
 }
 
-async function carryOut(service: WalletService, { name, fields }: Request): Promise<Reply> {
+async function attempt(action: () => Promise<unknown>): Promise<Reply> {
   try {
-    const handler = service[name] as (fields: Request['fields']) => Promise<unknown>;
-    return { ok: true, answer: await handler(fields) };
+    return { ok: true, answer: await action() };
   } catch (error) {
-    if (error instanceof WalletError || error instanceof ServiceError) {
-      return failure(error.code, error.message);
+    if ([WalletError, NetworkError, ServiceError].some((kind) => error instanceof kind)) {
+      const { code, message } = error as WalletError | NetworkError | ServiceError;
+      return failure(code, message);
     }
     // Not shown and not logged, because it could contain anything.
     return failure('unexpected', 'Something went wrong. Please try again.');

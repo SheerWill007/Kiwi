@@ -7,8 +7,8 @@ one starts. A feature stays out of the interface until it works.
 | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ----------- |
 | 1     | Architecture, threat model, monorepo           | Both apps build, boundaries are enforced and tested, API type drift fails CI          | Done        |
 | 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | Done        |
-| 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | In review   |
-| 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Not started |
+| 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | Done        |
+| 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | In review   |
 | 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Not started |
 | 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Not started |
 | 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Not started |
@@ -17,6 +17,9 @@ one starts. A feature stays out of the interface until it works.
 | 10    | Smart contracts and account abstraction        | Unit, fuzz and invariant tests pass, Sepolia deployment only                          | Not started |
 | 11    | Swaps, bridges, buying                         | Hidden without a provider, exact-amount approvals by default                          | Not started |
 | 12    | Security review, end-to-end tests, deployment  | Every threat has a test or a written, accepted risk                                   | Not started |
+
+Phase 4 can tell what a transfer costs. Following transactions until they are confirmed, replaced or dropped
+comes with sending, in Phase 5.
 
 The extension has wallet screens since Phase 3. Phase 7 adds what dApps need: the provider, the content
 script and the approval windows. From then on the web app can connect to the extension as well.
@@ -29,10 +32,9 @@ script and the approval windows. From then on the web app can connect to the ext
 
 ## Open decisions
 
-| Decision                                                                                                      | Needed before |
-| ------------------------------------------------------------------------------------------------------------- | ------------- |
-| Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys | Phase 4       |
-| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                        | Phase 12      |
+| Decision                                                                               | Needed before |
+| -------------------------------------------------------------------------------------- | ------------- |
+| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below) | Phase 12      |
 
 ### The live site
 

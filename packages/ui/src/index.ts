@@ -5,4 +5,5 @@ export { Checkbox, Input, PasswordInput, Select, Textarea } from './components/c
 export { type ControlProps, Field } from './components/Field.tsx';
 export { Notice } from './components/Notice.tsx';
 export { KiwiMark, Logo } from './Logo.tsx';
+export { SeedMark } from './SeedMark.tsx';
 export { SeedRing } from './SeedRing.tsx';
