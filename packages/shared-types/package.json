@@ -1,0 +1,19 @@
+{
+  "name": "@kiwi-wallet/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types shared by every package, including the ones generated from the Rust API",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../backend/rust-api/openapi.json --output src/api.generated.ts --immutable",
+    "check": "openapi-typescript ../../backend/rust-api/openapi.json --output src/api.generated.ts --immutable --check",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

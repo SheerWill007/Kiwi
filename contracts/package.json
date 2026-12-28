@@ -1,0 +1,10 @@
+{
+  "name": "@kiwi-wallet/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional smart contracts. Ordinary accounts work without them",
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.7.0",
+    "forge-std": "github:foundry-rs/forge-std#429be6ed31a005436cf769b5919680a53d3cefac"
+  }
+}

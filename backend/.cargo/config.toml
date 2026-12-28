@@ -1,0 +1,4 @@
+# Lets Windows machines without Visual Studio build with the linker that ships with Rust.
+# https://doc.rust-lang.org/rustc/platform-support/windows-gnullvm.html
+[target.x86_64-pc-windows-gnullvm]
+linker = "rust-lld"

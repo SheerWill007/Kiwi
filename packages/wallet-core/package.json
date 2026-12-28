@@ -1,0 +1,16 @@
+{
+  "name": "@kiwi-wallet/wallet-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Keys, vault encryption and signing. No network access",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

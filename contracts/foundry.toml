@@ -1,0 +1,22 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+cache_path = "cache"
+libs = ["node_modules"]
+remappings = [
+    "@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/",
+    "forge-std/=node_modules/forge-std/src/",
+]
+# pnpm keeps the real files in the workspace root and links to them.
+allow_paths = ["../node_modules"]
+auto_detect_remappings = false
+
+# The last 0.8 release. OpenZeppelin 5.7 does not support 0.9.
+solc_version = "0.8.39"
+# Supported by every network Kiwi lists. Review in Phase 10.
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+deny = "warnings"

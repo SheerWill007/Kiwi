@@ -1,29 +1,47 @@
-import js from "@eslint/js";
-import globals from "globals";
-import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
-import tseslint from "typescript-eslint";
+import js from '@eslint/js';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import reactHooks from 'eslint-plugin-react-hooks';
+import tseslint from 'typescript-eslint';
 
-export default tseslint.config(
-  { ignores: ["dist"] },
+import { boundaries, CODE } from './scripts/eslint/boundaries.js';
+import { RAW_HTML } from './scripts/eslint/raw-html.js';
+
+export default defineConfig(
+  globalIgnores([
+    'preview files/',
+    '**/dist/',
+    '**/*.generated.ts',
+    'backend/target/',
+    'contracts/cache/',
+    'contracts/out/',
+  ]),
   {
-    settings: { react: { version: "18.3" } },
-    extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ["**/*.{ts,tsx}"],
+    files: [CODE],
+    extends: [
+      js.configs.recommended,
+      tseslint.configs.strictTypeChecked,
+      tseslint.configs.stylisticTypeChecked,
+    ],
     languageOptions: {
-      ecmaVersion: 2020,
-      globals: globals.browser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
-    plugins: {
-      "react-hooks": reactHooks,
-      "react-refresh": reactRefresh,
-    },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
-      "react-refresh/only-export-components": [
-        "warn",
-        { allowConstantExport: true },
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'ethers', message: 'Use viem.' }],
+          patterns: [
+            {
+              group: ['@web3modal/*', '@reown/appkit', '@reown/appkit-*'],
+              message: 'These are for dApps. A wallet uses @reown/walletkit.',
+            },
+          ],
+        },
       ],
-      "@typescript-eslint/no-unused-vars": "off", // Disable unused vars rule
+      'no-restricted-syntax': ['error', ...RAW_HTML],
     },
-  }
+  },
+  { files: ['**/*.tsx'], extends: [reactHooks.configs.flat.recommended] },
+  boundaries,
 );

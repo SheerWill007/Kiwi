@@ -1,0 +1,144 @@
+# Threat model
+
+Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
+phase that builds it. **P1** defences exist now; everything else is a plan.
+
+This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
+
+## Assumptions
+
+- The operating system and browser do what they claim.
+- Attackers can read all of Kiwi's source code.
+- Attackers can run any website, RPC node, token contract or browser tab.
+- Anything the Kiwi backend stores or sees will leak one day.
+
+## T1. Key exposure
+
+An attacker obtains the recovery phrase, a private key or the unlocked data key.
+
+- **Stolen vault file:** Argon2id makes guessing slow, and AES-256-GCM detects changes (P2).
+- **Weakened settings:** Argon2id settings are authenticated and bounded, so a tampered vault is refused (P2).
+- **Bug that sends a key out:** `wallet-core` cannot import or call anything that reaches the network (**P1**).
+- **Injected script:** strict content security policy, no raw HTML (**P1**).
+- **Content script reads the vault:** `storage.local` limited to trusted contexts (P7).
+- **Unattended device:** auto-lock, and the password is asked again before showing a secret (P3).
+- **Left over:** malware on an unlocked device, a weak password, and memory JavaScript cannot erase.
+
+## T2. Malicious dApps
+
+A website tries to read accounts, get a harmful signature, or wear the user down with requests.
+
+- No accounts are visible until the user connects that exact origin (P7).
+- Every request needs its own approval, in Kiwi's window, not the page (P7).
+- Unlimited token approvals and unreadable data are called out (P7).
+- Only a fixed list of methods is accepted, and every message is validated (P7).
+- One pending request per origin at a time, so a page cannot flood the user (P7).
+- **Left over:** the user approves a harmful request that looks reasonable.
+
+## T3. Phishing
+
+A fake Kiwi site or prompt asks for the recovery phrase, or a fake dApp copies a real one.
+
+- Approvals show the origin reported by the browser, including lookalike characters (P7).
+- Kiwi never asks for the recovery phrase except on the import screen (P3).
+- This early build says plainly that it takes no recovery phrases (**P1**).
+- **Left over:** a user who types the phrase into a fake site. No wallet can undo that.
+
+## T4. Dishonest RPC nodes
+
+A node lies, censors or watches.
+
+- **Wrong network:** the node's real chain ID is compared with the configuration (P4).
+- **Tampering in transit:** HTTPS only, except on localhost (P4).
+- **Swapped transaction:** signing is local, and the returned hash is compared with our own (P5).
+- **Absurd fees:** fee estimates are capped and unusual ones flagged (P5).
+- **Outage:** fallback nodes (P4).
+- **Left over:** false balances, false simulation results, and a node that links an IP address to accounts.
+
+## T5. Fake token metadata
+
+A token copies the name, symbol or logo of a real one, or hides text tricks in its name.
+
+- Metadata is treated as untrusted text: length limits, control and direction characters removed (P5).
+- Tokens are identified by address, and unverified ones are marked (P5).
+- No remote images or SVG run as code (**P1** policy, P8 for NFTs).
+- **Left over:** a convincing name on a token the user imports anyway.
+
+## T6. Replay attacks
+
+A valid signature is used twice, or on another network.
+
+- Every transaction is signed for one chain ID (P2).
+- Typed data for a different chain than the active one is refused (P7).
+- Sign-in uses single-use nonces that expire (P6).
+- **Left over:** contracts that check signatures badly.
+
+## T7. Signature confusion
+
+The user thinks they are signing one thing and signs another.
+
+- `eth_sign` is refused, because it can hide a transaction (P7).
+- `personal_sign` always adds the standard prefix, so it cannot be a transaction (P2).
+- Typed data is decoded and shown field by field. Permits are shown as token approvals (P7).
+- EIP-7702 delegation requests from dApps are refused (P7).
+- Data Kiwi cannot decode is labelled as unreadable, never shown as harmless (P7).
+- **Left over:** typed data that is readable but misleading.
+
+## T8. Transaction tampering
+
+Something changes the transaction between approval and signing.
+
+- The summary and the signature come from the same frozen object (P5).
+- `wallet-core` checks sender and chain ID again before signing (P2).
+- Copied addresses are checked for a valid checksum (P5).
+- **Left over:** a compromised build of the extension, and clipboard malware the user does not notice.
+
+## T9. Address poisoning
+
+An attacker sends dust from an address that looks like one the user knows, hoping it gets copied.
+
+- Warns when a recipient closely matches a known address but is not the same (P5).
+- Warns on first-time recipients (P5).
+- Shows full addresses at the approval step (P5).
+- Zero-value and unverified token transfers are marked in history (P5).
+- **Left over:** the user ignores the warning.
+
+## T10. Supply-chain attacks
+
+A dependency, build tool, CI action or release is compromised.
+
+- Package versions must be at least 3 days old, and this is re-checked on every install (**P1**).
+- Lockfiles are committed, and CI installs only what they list (**P1**).
+- Dependency install scripts are blocked unless reviewed (**P1**).
+- CI actions and container images are pinned by hash (**P1**).
+- `wallet-core` may import only an approved list of packages (**P1**).
+- Dependency audits, licence checks and secret scanning run in CI (**P1**).
+- Reproducible extension builds and signed releases (P12).
+- **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
+  `wallet-core` beside networking code, so a bad networking dependency there could reach an unlocked
+  key. Splitting the signer into its own isolated context is assessed in P7.
+
+## T11. Compromised web host
+
+Whoever controls the web app's server serves code that steals keys.
+
+- The extension is the main product, and the web app says why (P3).
+- `wallet-core` runs in a worker whose own policy blocks the network (P3).
+- **Left over:** the host can replace that worker too. This is why the extension comes first.
+
+## T12. Service worker shutdown
+
+The browser stops the service worker mid-request.
+
+- Pending requests and the unlocked data key live in `storage.session`, never on disk (P7).
+- A request that was not approved before a restart is asked again, never assumed (P7).
+- **Left over:** closing the browser drops pending requests, which is the safe outcome.
+
+## T13. Privacy leaks
+
+Someone links addresses to each other or to a person.
+
+- No analytics, and no addresses in logs (**P1** for the first, P6 for the second).
+- Users can choose their own RPC node (P4).
+- Remote images are not loaded directly from token or NFT metadata (P8).
+- **Left over:** RPC nodes and the optional backend see the addresses they are asked about.
