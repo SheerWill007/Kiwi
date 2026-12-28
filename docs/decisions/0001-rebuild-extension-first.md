@@ -1,6 +1,6 @@
 # 0001: Rebuild as a monorepo, extension first
 
-Status: accepted
+Status: accepted. [Decision 0007](0007-keys-only-in-the-extension.md) replaces the part about shared screens.
 
 ## Context
 

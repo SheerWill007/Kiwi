@@ -6,7 +6,7 @@ import { hashMessage, recoverAddress } from 'viem';
 import { describe, expect, test } from 'vitest';
 
 import { WalletError } from '../src/errors.ts';
-import * as api from '../src/index.ts';
+import { accountPath } from '../src/derivation.ts';
 import { RecoveryPhrase } from '../src/recovery-phrase.ts';
 import { parsePrivateKey, Signer } from '../src/signer.ts';
 import { errorCode } from './errors.ts';
@@ -76,23 +76,11 @@ describe('what leaves the package', () => {
       'signTypedData',
       'wipe',
     ]);
-    expect(Object.keys(api).sort()).toEqual([
-      'MIN_PASSWORD_LENGTH',
-      'RecoveryPhrase',
-      'Signer',
-      'WalletError',
-      'changePassword',
-      'createVault',
-      'parsePrivateKey',
-      'readVault',
-      'unlockVault',
-      'writeVault',
-    ]);
   });
 
   test('printing or saving an object shows no secret', () => {
     const phrase = RecoveryPhrase.create();
-    const account = phrase.signer(0);
+    const account = phrase.signer(accountPath(0));
     const secrets = [phrase.words().join(' '), ...phrase.words(), bytesToHex(phrase.entropy())];
     for (const object of [phrase, account, new Signer(parsePrivateKey(KEY))]) {
       const shown = [

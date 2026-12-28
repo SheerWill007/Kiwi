@@ -3,7 +3,7 @@ import { HDKey } from '@scure/bip32';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { accountPath, derivePrivateKey, HARDENED } from '../src/derivation.ts';
+import { accountPath, derivePrivateKey, HARDENED, kiwi3Path } from '../src/derivation.ts';
 import { RecoveryPhrase } from '../src/recovery-phrase.ts';
 import { errorCode } from './errors.ts';
 import bip32 from './vectors/bip32.json' with { type: 'json' };
@@ -46,17 +46,28 @@ describe('official BIP-32 vectors', () => {
 
 describe('BIP-44 accounts, compared with Foundry', () => {
   test.each(foundry.accounts)('account $index', ({ phrase, index, address, privateKey }) => {
-    expect(RecoveryPhrase.parse(phrase).signer(index).address).toBe(address);
-    const key = derivePrivateKey(mnemonicToSeedSync(phrase), accountPath(index));
+    expect(RecoveryPhrase.parse(phrase).signer(accountPath(index)).address).toBe(address);
+    const key = RecoveryPhrase.parse(phrase).privateKey(accountPath(index));
     expect(`0x${bytesToHex(key)}`).toBe(privateKey);
   });
 
   test.each([-1, 0.5, 2 ** 31, Number.NaN, Number.POSITIVE_INFINITY])(
     'refuses number %s',
     (index) => {
-      expect(errorCode(() => RecoveryPhrase.parse(VALID).signer(index))).toBe('account-index');
+      expect(errorCode(() => accountPath(index))).toBe('account-index');
+      expect(errorCode(() => kiwi3Path(index))).toBe('account-index');
     },
   );
+});
+
+describe('Kiwi 3.0 accounts, compared with Foundry', () => {
+  test.each(foundry.kiwi3)('number $number', ({ phrase, number, address }) => {
+    expect(RecoveryPhrase.parse(phrase).signer(kiwi3Path(number)).address).toBe(address);
+  });
+
+  test('start at number 1', () => {
+    expect(errorCode(() => kiwi3Path(0))).toBe('account-index');
+  });
 });
 
 describe('a new phrase', () => {
@@ -131,5 +142,5 @@ test('a wiped phrase cannot be used', () => {
   phrase.wipe();
   expect(errorCode(() => phrase.words())).toBe('wiped');
   expect(errorCode(() => phrase.entropy())).toBe('wiped');
-  expect(errorCode(() => phrase.signer(0))).toBe('wiped');
+  expect(errorCode(() => phrase.signer(accountPath(0)))).toBe('wiped');
 });

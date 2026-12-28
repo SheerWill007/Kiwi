@@ -1,0 +1,33 @@
+{
+  "source": "Made by the first version of wallet-core that had accounts. Never replace it: it proves that old backups still open.",
+  "password": "correct horse battery staple",
+  "view": {
+    "backedUp": true,
+    "autoLockMinutes": 30,
+    "selected": "0x9d8A62f656a8d1615C1294fd71e9CFb3E4855A4F",
+    "hasPhrase": true,
+    "accounts": [
+      {
+        "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "name": "Account 1",
+        "kind": "phrase"
+      },
+      {
+        "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "name": "Account 2",
+        "kind": "phrase"
+      },
+      {
+        "address": "0x98e503f35D0a019cB0a251aD243a4cCFCF371F46",
+        "name": "Kiwi 3.0 account 2",
+        "kind": "kiwi3"
+      },
+      {
+        "address": "0x9d8A62f656a8d1615C1294fd71e9CFb3E4855A4F",
+        "name": "Savings",
+        "kind": "imported"
+      }
+    ]
+  },
+  "vault": "{\"format\":\"kiwi-vault\",\"version\":1,\"kdf\":{\"name\":\"argon2id\",\"memoryKiB\":65536,\"passes\":3,\"parallelism\":1,\"salt\":\"00d4cb2ac012e8d75dda7d1deed13e13\"},\"key\":{\"iv\":\"2fb98f379aace5caec0e5c03\",\"data\":\"d4b6ac72d48b7a267d130b080cb34d9017b457f83a673891cbd4391ef034797ba85cd85e6408aeb89b456f0f5e817ded\"},\"contents\":{\"iv\":\"898b2279ac213800e0f8089b\",\"data\":\"87a560df8ee455cdfeeb63c796fd2124336456e9b21a998122cedcae05b7acb8312f11c995226bce3eb785d19ebc90d484fd282968662915de09ba04cf8d3daadcbe6ba8ecc2c8209abf33c82a36b9553c188a4fe0302b69c1bcc2e3a8f809bbcedebacb2ef78ef80215fecd006f398b2aae63cf6cb0a181aab600f6e24666730121d9a9fcc513c700c526e9b9b8dac32ffa4d08f3121ffe8530fb2318af7b5e64040c00f534e4d471e5cab3476d3db98fb7849b1bc51dc6e716061e02d336025b1bac90023f18729310749df55feafe0e1beb6b64ff0fbfbf0d6918a15a2c9c827c4a75dd8e5588623bb895e29f4a44045026fe72f0e05c849e1a357e3c2f9f261c5de4c73c75c1971d3d2682bf18932ec38662e241b2790ec9fc220b40a56b57f12cb411a26b5faba5093afa277fb4b54102243c99e55d691a1646dec53ff6b1c8cfc5531d5ef0b053f7c30e1459570a2a25737eb27acfd1aed9aa8094d5aacef8507bbba75bf3b2dab2b31e5e452ac1cca76a832b1ed899b9ce6d3318a7f9f7f6393e7481910bc52f007cad77735b07445d8686ee2201e2b3d15b423902de4690e63fad7b4a97055bdd5d607d8326c6baaf8ddd70b65dba0ef155f230e4ebd0ad46dd32ae016f9f9172ac91cbae4000052e3a7bef3edd506bfcd2256f2f1d7c169c0ecc2dcc76aa8ed87e6edb29771be054c3f4ffb06db0c4b2385526d14247c7d8f4460d71ea3d6e0d9b4043fe7d76d0ddb809e603cb8b3621a6edf02ae017b17b28832af9ee3f1e0c7a1585aff6db1e9f04ea1e7f6bf706801afec396ae686f4b8343cb69d55be31a3e93b6cd8a881217d0d4a4aefd7c25f68f4dbb00c9a283a62f51c6c7c433d57a29ddaeda1c20b9170cbd6f77a2fc99650f83c26899b6adaec6eeb560df7a3a8876350033515fe2ee3b0964db3ba06f04\"}}"
+}

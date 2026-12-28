@@ -48,9 +48,9 @@ describe('changing the password', () => {
 
 test.each([
   ['nothing', ''],
-  ['seven characters', '1234567'],
-  // Eight units of text, but only four characters.
-  ['four emojis', '👍👍👍👍'],
+  ['eleven characters', '12345678901'],
+  // Twelve units of text, but only six characters.
+  ['six emojis', '👍👍👍👍👍👍'],
 ])('a password cannot be %s', async (_, password) => {
   expect(await rejectionCode(createVault(password, CONTENTS))).toBe('password-too-short');
 });

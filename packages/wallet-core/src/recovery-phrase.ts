@@ -2,7 +2,7 @@ import { entropyToMnemonic, mnemonicToEntropy, mnemonicToSeedSync } from '@scure
 import { wordlist } from '@scure/bip39/wordlists/english.js';
 
 import { type Bytes, randomBytes, SecretBytes, wipe } from './bytes.ts';
-import { accountPath, derivePrivateKey } from './derivation.ts';
+import { derivePrivateKey } from './derivation.ts';
 import { WalletError } from './errors.ts';
 import { Signer } from './signer.ts';
 
@@ -80,17 +80,21 @@ export class RecoveryPhrase {
     return this.#entropy.read().slice();
   }
 
-  /** The signer for one account, counted from 0. */
-  signer(index: number): Signer {
-    const path = accountPath(index);
+  /** The signer for the account at a path, such as `accountPath(0)`. */
+  signer(path: readonly number[]): Signer {
+    const key = this.privateKey(path);
+    try {
+      return new Signer(key);
+    } finally {
+      wipe(key);
+    }
+  }
+
+  /** The private key at a path. Wipe it after use. */
+  privateKey(path: readonly number[]): Bytes {
     const seed = mnemonicToSeedSync(this.words().join(' '));
     try {
-      const key = derivePrivateKey(seed, path);
-      try {
-        return new Signer(key);
-      } finally {
-        wipe(key);
-      }
+      return derivePrivateKey(seed, path);
     } finally {
       wipe(seed);
     }

@@ -1,13 +1,33 @@
 export { WalletError, type WalletErrorCode } from './errors.ts';
-export { RecoveryPhrase } from './recovery-phrase.ts';
-export { parsePrivateKey, type SignedTransaction, Signer } from './signer.ts';
+export type { SignedTransaction } from './signer.ts';
 export type { TypedData } from './typed-data.ts';
+export { MIN_PASSWORD_LENGTH } from './vault/vault.ts';
+export { AUTO_LOCK_MINUTES, type AutoLockMinutes } from './wallet/contents.ts';
+export { MAX_NAME_LENGTH } from './wallet/names.ts';
 export {
-  changePassword,
-  createVault,
-  MIN_PASSWORD_LENGTH,
-  type OpenVault,
-  readVault,
-  unlockVault,
-  writeVault,
-} from './vault/vault.ts';
+  type AccountView,
+  addAccount,
+  addImportedAccount,
+  addKiwi3Accounts,
+  changeWalletPassword,
+  confirmBackup,
+  createWallet,
+  importPhrase,
+  importPrivateKey,
+  type Kiwi3Account,
+  MAX_ACCOUNTS,
+  type OpenWallet,
+  type PhraseAnswer,
+  previewKiwi3Accounts,
+  renameAccount,
+  revealPhrase,
+  revealPrivateKey,
+  selectAccount,
+  setAutoLock,
+  signMessage,
+  signTransaction,
+  signTypedData,
+  unlockWallet,
+  viewWallet,
+  type WalletView,
+} from './wallet/wallet.ts';

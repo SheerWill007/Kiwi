@@ -12,12 +12,12 @@ make it secure.
 
 ## Where each secret lives
 
-| Secret                       | On disk                    | In memory                                            | Removed                             |
-| ---------------------------- | -------------------------- | ---------------------------------------------------- | ----------------------------------- |
-| Recovery phrase, private key | Only inside the vault      | Inside `wallet-core`, while signing or exporting     | Right after use, as far as possible |
-| Password                     | Never                      | While Argon2id runs                                  | Right after                         |
-| Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                        | Right after                         |
-| Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked | Lock, auto-lock, browser close      |
+| Secret                       | On disk                    | In memory                                                                                       | Removed                             |
+| ---------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Recovery phrase, private key | Only inside the vault      | Inside `wallet-core`, while signing or exporting. In the page, while the user types or reads it | Right after use, as far as possible |
+| Password                     | Never                      | While Argon2id runs                                                                             | Right after                         |
+| Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                                                                   | Right after                         |
+| Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked                                            | Lock, auto-lock, browser close      |
 
 JavaScript cannot guarantee that memory is erased. Strings cannot be overwritten, and the engine may
 have made copies. `wallet-core` keeps secrets in byte arrays where it can and overwrites them after
@@ -33,19 +33,20 @@ use. That shortens the exposure, but it does not end it.
 - The version and Argon2id settings are stored with the vault, so they can be raised later. They are
   authenticated, and settings outside safe limits are refused before any work is done.
 - Changing the password also makes a new data key. An old copy of the vault and the old password
-  cannot open the new one.
-- `wallet-core` refuses passwords under 8 characters. Screens should ask for more.
+  cannot open the new one. They still open the old one, and a copy of that can stay in Chrome's files for a while.
+  Someone who knows the old password is a reason to make a new wallet.
+- A new password needs at least 12 characters.
 
 ## Who can do what
 
-| Party                 | Can                                                        | Cannot                                            |
-| --------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| Web page              | Ask for anything                                           | See accounts before approval, or fake its origin  |
-| RPC node              | Lie about balances and fees, refuse service, log addresses | Alter an approved transaction, or get a signature |
-| Kiwi backend          | Show wrong prices or history, log requests                 | Receive a secret, sign, or stop the user sending  |
-| Web app host          | Replace the web app's code and steal keys entered there    | Affect the extension                              |
-| Extension release     | Replace the extension's code                               | Nothing limits this one. See the threat model     |
-| Malware on the device | Read anything while the wallet is unlocked                 | Open a locked vault that has a strong password    |
+| Party                 | Can                                                          | Cannot                                            |
+| --------------------- | ------------------------------------------------------------ | ------------------------------------------------- |
+| Web page              | Ask for anything                                             | See accounts before approval, or fake its origin  |
+| RPC node              | Lie about balances and fees, refuse service, log addresses   | Alter an approved transaction, or get a signature |
+| Kiwi backend          | Show wrong prices or history, log requests                   | Receive a secret, sign, or stop the user sending  |
+| Web app host          | Show wrong information, and ask for signatures like any site | Get a key, because the web app has none           |
+| Extension release     | Replace the extension's code                                 | Nothing limits this one. See the threat model     |
+| Malware on the device | Read anything while the wallet is unlocked                   | Open a locked vault that has a strong password    |
 
 ## Rules
 
@@ -53,7 +54,10 @@ use. That shortens the exposure, but it does not end it.
 
 - Secrets never reach the backend, web pages, logs, analytics or error reports. Kiwi ships no analytics.
 - Encrypted backups are files the user keeps. Kiwi never uploads them.
-- Showing or exporting a secret always asks for the password again.
+- Showing or exporting a secret always asks for the password again. A private key hides itself after a minute,
+  and a phrase is forgotten when the user leaves the screen.
+- Fields that take a secret keep it from spell check, which can send it to Google, and from the files Chrome
+  uses to restore pages.
 - Error messages never repeat what the user typed, and objects that hold a key cannot be printed or saved.
 
 **Signing**
@@ -77,10 +81,14 @@ use. That shortens the exposure, but it does not end it.
 - Nothing is approved automatically.
 - `eth_sign` and EIP-7702 delegation requests are refused.
 
-**Extension storage**
+**Extension**
 
-- `storage.local` is readable by content scripts unless that is switched off. The extension must limit
-  it to trusted contexts before it stores a vault there.
+- `storage.local` is readable by content scripts unless that is switched off. The extension limits it to its
+  own pages before it stores a vault there.
+- It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock.
+- The service worker answers only Kiwi's own pages, and Chrome says who is asking.
+- Addresses and account names stay out of the browser history. Chrome keeps the address and title of every
+  page there, and may sync them.
 
 ## Content security policy
 
@@ -100,6 +108,8 @@ against leaking data. From then on the `wallet-core` boundary carries that weigh
 ## What Kiwi cannot protect against
 
 - Malware, a hostile browser, or someone using the device while the wallet is unlocked.
+- Memory that the operating system writes to disk by itself, when it runs low or hibernates. Disk encryption
+  helps here.
 - A user who types their recovery phrase into a fake site.
 - A user who approves a harmful request after seeing the warnings.
 - A malicious release of Kiwi, or of one of its dependencies, that is not noticed in time.

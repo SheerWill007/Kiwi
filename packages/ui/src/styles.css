@@ -1,21 +1,38 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/space-grotesk';
+@import '@fontsource/space-mono/400.css';
 
 /* Find the classes used in this package. Tailwind already scans the app that imports it. */
 @source './';
 
 @theme {
-  /* Only Kiwi's own colours exist. test/contrast.test.ts checks that the text ones are readable. */
+  /* Only Kiwi's own colours exist. test/contrast.test.ts checks that they can be read and seen. */
   --color-*: initial;
   --color-ink: #0b0d0a;
   --color-panel: #151910;
+  /* Hairlines between things. Too faint to mark a control: that is what edge is for. */
   --color-line: #2d3424;
+  --color-edge: #6f7a5e;
   --color-chalk: #f1f4ea;
   --color-moss: #a7b097;
+  /* The one next step, and whatever is on. */
   --color-kiwi: #c8f03c;
+  /* Risk, and mistakes. */
   --color-amber: #ffcb66;
 
   --font-sans: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  /* For what has to be copied exactly: addresses, recovery words and keys. */
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --animate-enter: enter 240ms var(--ease-out);
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
 }
 
 /* Chrome gives the body of every extension page its own font and a smaller size. That rule beats
@@ -31,8 +48,50 @@ body {
     color: var(--color-chalk);
   }
 
+  * {
+    scrollbar-color: var(--color-edge) transparent;
+    scrollbar-width: thin;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-kiwi);
     outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-kiwi);
+    color: var(--color-ink);
+  }
+}
+
+/* The ring lights up seed by seed while Kiwi is working. */
+@layer components {
+  .seed-ring[data-busy] > * {
+    animation: seed 1.44s linear infinite;
+    animation-delay: calc(var(--seed) * 120ms);
+  }
+
+  @keyframes seed {
+    0% {
+      color: var(--color-kiwi);
+    }
+    45%,
+    100% {
+      color: inherit;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Still shows that something is happening. */
+  .seed-ring[data-busy] > :nth-child(3n) {
+    color: var(--color-kiwi);
   }
 }

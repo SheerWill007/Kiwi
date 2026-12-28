@@ -11,6 +11,7 @@ Every file names its exact source. The keys and phrases here are public. **Never
 | `aes-256-gcm.json` | Wycheproof, only the kind of AES-GCM that Kiwi uses                       | Apache-2.0            |
 | `foundry.json`     | Made with Foundry, see below                                              |                       |
 | `vault-v1.json`    | Made by the first version of `wallet-core`. Never replace it              |                       |
+| `wallet-v1.json`   | A complete wallet from the first version. Never replace it                |                       |
 
 The examples from EIP-55, EIP-155, EIP-712 and RFC 9106 are short, so they are in the tests themselves.
 
@@ -21,6 +22,7 @@ a network connection:
 
 ```sh
 cast wallet address --mnemonic "<phrase>" --mnemonic-index <index>
+cast wallet address --mnemonic "<phrase>" --mnemonic-derivation-path "m/44'/60'/<number>'/0/0"   # kiwi3
 cast wallet sign --private-key <key> <message>
 cast wallet sign --private-key <key> --data '<typed data>'
 cast mktx --rpc-url http://127.0.0.1:1 --private-key <key> --chain <id> --nonce <n> --gas-limit <gas> \

@@ -1,33 +1,36 @@
 # wallet-core
 
-The only package that may read a recovery phrase or private key. No app uses it yet; Phase 3 connects it to
-the first screens. It has not been audited.
+The only package that may read a recovery phrase or private key. The extension's service worker is the only
+code that uses it. It has not been audited.
 
-| Export                                                                    | What it does                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `RecoveryPhrase`                                                          | Creates and reads BIP-39 phrases, gives a signer per account |
-| `parsePrivateKey`                                                         | Reads a private key the user typed                           |
-| `Signer`                                                                  | Holds one key. Signs transactions, messages and typed data   |
-| `createVault`, `unlockVault`, `readVault`, `writeVault`, `changePassword` | The encrypted vault                                          |
-| `WalletError`                                                             | Every expected failure, with a `code`                        |
+It offers wallets, not keys. Every function takes an open wallet, or a vault and a password, and returns what
+changed. The package itself remembers nothing.
 
 ```ts
-const phrase = RecoveryPhrase.create();
-const entropy = phrase.entropy();
-const { vault, dataKey } = await createVault(password, entropy);
-entropy.fill(0); // store `vault`, and keep `dataKey` in memory only
+const { wallet, words } = await createWallet(password); // show `words` once
+// Store `wallet.vault`. Keep `wallet.sessionKey` in memory only, and forget it to lock the wallet.
 
-const signer = phrase.signer(0);
-const { raw, hash } = signer.signTransaction(transaction, activeChainId);
+const next = await renameAccount(wallet, address, 'Savings');
+const { raw, hash } = await signTransaction(next, transaction, activeChainId);
+const privateKey = await revealPrivateKey(next.vault, password, address); // always needs the password
 ```
+
+| Functions                                                                                  | What they do                    |
+| ------------------------------------------------------------------------------------------ | ------------------------------- |
+| `createWallet`, `importPhrase`, `importPrivateKey`, `unlockWallet`, `changeWalletPassword` | Start or open a wallet          |
+| `viewWallet`                                                                               | What screens may show           |
+| `addAccount`, `addImportedAccount`, `previewKiwi3Accounts`, `addKiwi3Accounts`             | Add accounts                    |
+| `renameAccount`, `selectAccount`, `setAutoLock`, `confirmBackup`                           | Change a wallet                 |
+| `revealPhrase`, `revealPrivateKey`                                                         | Show a secret, for the password |
+| `signTransaction`, `signMessage`, `signTypedData`                                          | Sign as one account             |
 
 ## Rules
 
 - **Nothing signs a bare hash.** A hash can hide a transaction.
 - **Refuse, don't repair.** Anything unknown, missing or inexact is an error.
 - **Errors never repeat input.** Library errors are replaced, because some contain the user's words.
-- **Wipe secrets after use.** Call `wipe()` on phrases and signers, and overwrite byte arrays you were given.
-  JavaScript cannot promise that no copy is left, and text cannot be overwritten at all.
+- **Wipe secrets after use.** Inside the package, secrets are byte arrays that get overwritten. JavaScript cannot
+  promise that no copy is left, and text cannot be overwritten at all.
 
 ## Boundary
 

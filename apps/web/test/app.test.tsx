@@ -6,10 +6,13 @@ import { App } from '../src/App.tsx';
 
 afterEach(cleanup);
 
-test('says that there is no wallet yet', () => {
+test('sends people to the extension, and says that it never asks for secrets', () => {
   render(<App />);
 
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('There is no wallet here yet');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    'Your keys belong in the extension',
+  );
+  expect(screen.getByRole('note').textContent).toContain('never asks for a recovery phrase');
 });
 
 test('offers no control, because nothing works yet', () => {

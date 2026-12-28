@@ -1,8 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** and **P2**, exist now; everything else is a plan. The P2 ones
-are in `wallet-core`, which no screen uses yet.
+phase that builds it. Defences in bold, **P1** to **P3**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -23,8 +22,13 @@ An attacker obtains the recovery phrase, a private key or the unlocked data key.
 - **Secrets in logs or error reports:** errors never repeat what was typed, and objects that hold a key print
   nothing (**P2**).
 - **Injected script:** strict content security policy, no raw HTML (**P1**).
-- **Content script reads the vault:** `storage.local` limited to trusted contexts (P7).
-- **Unattended device:** auto-lock, and the password is asked again before showing a secret (P3).
+- **Content script reads the vault:** `storage.local` limited to trusted contexts (**P3**).
+- **Unattended device:** auto-lock, and the password is asked again before showing a secret (**P3**).
+- **Secrets left behind by the browser:** no spell check, no saved form text. A test in real Chrome searches the
+  disk for them (**P3**).
+- **An erased wallet that is still there:** erasing deletes Chrome's storage files, not just the entry (**P3**).
+- **A page that asks for too much:** pages cannot open the vault, and the service worker answers only Kiwi's own
+  pages (**P3**).
 - **Left over:** malware on an unlocked device, a weak password, and memory JavaScript cannot erase. Someone who
   can write to the device can put back an older vault, and Kiwi cannot tell. The Argon2id library has had no
   independent audit.
@@ -45,8 +49,8 @@ A website tries to read accounts, get a harmful signature, or wear the user down
 A fake Kiwi site or prompt asks for the recovery phrase, or a fake dApp copies a real one.
 
 - Approvals show the origin reported by the browser, including lookalike characters (P7).
-- Kiwi never asks for the recovery phrase except on the import screen (P3).
-- This early build says plainly that it takes no recovery phrases (**P1**).
+- Kiwi never asks for the recovery phrase except on the import screen, and says so (**P3**).
+- The website never asks for any secret, and says so (**P3**).
 - **Left over:** a user who types the phrase into a fake site. No wallet can undo that.
 
 ## T4. Dishonest RPC nodes
@@ -108,6 +112,7 @@ An attacker sends dust from an address that looks like one the user knows, hopin
 
 - Warns when a recipient closely matches a known address but is not the same (P5).
 - Warns on first-time recipients (P5).
+- Every account has a ring drawn from its address. An address with the same ends has a different ring (**P3**).
 - Shows full addresses at the approval step (P5).
 - Zero-value and unverified token transfers are marked in history (P5).
 - **Left over:** the user ignores the warning.
@@ -132,15 +137,15 @@ A dependency, build tool, CI action or release is compromised.
 
 Whoever controls the web app's server serves code that steals keys.
 
-- The extension is the main product, and the web app says why (P3).
-- `wallet-core` runs in a worker whose own policy blocks the network (P3).
-- **Left over:** the host can replace that worker too. This is why the extension comes first.
+- The web app has no keys and never asks for any, so there is nothing to steal there (**P3**).
+- **Left over:** the host can still show a fake form. Only the user can refuse to fill it in.
 
 ## T12. Service worker shutdown
 
 The browser stops the service worker mid-request.
 
-- Pending requests and the unlocked data key live in `storage.session`, never on disk (P7).
+- The unlocked data key lives in `storage.session`, never on disk (**P3**). Pending requests will too (P7).
+- A stop between two writes leaves the wallet saved, and at worst locked (**P3**).
 - A request that was not approved before a restart is asked again, never assumed (P7).
 - **Left over:** closing the browser drops pending requests, which is the safe outcome.
 
@@ -149,6 +154,7 @@ The browser stops the service worker mid-request.
 Someone links addresses to each other or to a person.
 
 - No analytics, and no addresses in logs (**P1** for the first, P6 for the second).
+- Addresses and account names stay out of the browser history and off the disk (**P3**).
 - Users can choose their own RPC node (P4).
 - Remote images are not loaded directly from token or NFT metadata (P8).
 - **Left over:** RPC nodes and the optional backend see the addresses they are asked about.

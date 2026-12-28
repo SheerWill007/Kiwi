@@ -3,11 +3,14 @@
 One page per major decision: what we chose, why, and what it costs. To change one, add a new page and
 mark the old one as replaced.
 
-| No.                                            | Decision                                     | Status   |
-| ---------------------------------------------- | -------------------------------------------- | -------- |
-| [0001](0001-rebuild-extension-first.md)        | Rebuild as a monorepo, extension first       | Accepted |
-| [0002](0002-wallet-core-boundary.md)           | How the `wallet-core` boundary is enforced   | Accepted |
-| [0003](0003-dependency-policy.md)              | Dependency policy, and versions held back    | Accepted |
-| [0004](0004-argon2id-without-webassembly.md)   | Argon2id without WebAssembly                 | Accepted |
-| [0005](0005-api-types.md)                      | TypeScript API types generated from the Rust | Accepted |
-| [0006](0006-libraries-for-keys-and-signing.md) | Libraries for keys and signing               | Accepted |
+| No.                                                   | Decision                                     | Status   |
+| ----------------------------------------------------- | -------------------------------------------- | -------- |
+| [0001](0001-rebuild-extension-first.md)               | Rebuild as a monorepo, extension first       | Accepted |
+| [0002](0002-wallet-core-boundary.md)                  | How the `wallet-core` boundary is enforced   | Accepted |
+| [0003](0003-dependency-policy.md)                     | Dependency policy, and versions held back    | Accepted |
+| [0004](0004-argon2id-without-webassembly.md)          | Argon2id without WebAssembly                 | Accepted |
+| [0005](0005-api-types.md)                             | TypeScript API types generated from the Rust | Accepted |
+| [0006](0006-libraries-for-keys-and-signing.md)        | Libraries for keys and signing               | Accepted |
+| [0007](0007-keys-only-in-the-extension.md)            | Keys live only in the extension              | Accepted |
+| [0008](0008-how-the-extension-keeps-a-wallet-open.md) | How the extension keeps a wallet open        | Accepted |
+| [0009](0009-interface-parts-and-browser-tests.md)     | Interface parts, and tests in real Chrome    | Accepted |

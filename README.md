@@ -14,9 +14,9 @@ A non-custodial wallet for Ethereum-compatible networks, built so that your keys
 </div>
 
 > [!WARNING]
-> **This is an early build with no wallet features.** It cannot create a wallet, import one or hold funds,
-> and it has not been audited. It never asks for a recovery phrase. If a page that looks like Kiwi does,
-> close it.
+> **This is an early build. Don't keep money in it.** The extension can create and import accounts, but it
+> cannot show balances or send yet, and it has not been audited. Only the extension's import screen asks for a
+> recovery phrase. If a website that looks like Kiwi does, close it.
 
 Kiwi is a browser extension first and a web app second. Whoever runs a website can change its code at any
 time, and that is a poor place to keep keys. The extension ships as a package instead.
@@ -27,8 +27,9 @@ The project is built in twelve phases. A feature stays out of the interface unti
 
 **Here today**
 
-- The extension and the web app build and run. Each shows one information page.
-- `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs. No screen uses it yet.
+- The extension creates, imports, backs up, locks and restores accounts.
+- The web app is one page. It never holds keys, and will connect to the extension in Phase 7.
+- `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs. No screen signs yet.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
 - A strict content security policy covers both apps.
 - The optional Rust API answers a health check and generates the TypeScript types for the apps.
@@ -36,24 +37,23 @@ The project is built in twelve phases. A feature stays out of the interface unti
 
 **Planned**
 
-| Phase | Adds                                              |
-| ----- | ------------------------------------------------- |
-| 3     | Create, import, back up, lock and manage accounts |
-| 4     | Seven networks and custom RPC nodes               |
-| 5     | Balances, send, receive and history               |
-| 6     | Database, indexer and more optional services      |
-| 7     | dApp connections in the extension                 |
-| 8     | NFTs                                              |
-| 9     | WalletConnect                                     |
-| 10    | Optional smart accounts, multisig and recovery    |
-| 11    | Swaps, bridges and buying                         |
-| 12    | Security review, end-to-end tests and deployment  |
+| Phase | Adds                                             |
+| ----- | ------------------------------------------------ |
+| 4     | Seven networks and custom RPC nodes              |
+| 5     | Balances, send, receive and history              |
+| 6     | Database, indexer and more optional services     |
+| 7     | dApp connections in the extension                |
+| 8     | NFTs                                             |
+| 9     | WalletConnect                                    |
+| 10    | Optional smart accounts, multisig and recovery   |
+| 11    | Swaps, bridges and buying                        |
+| 12    | Security review, end-to-end tests and deployment |
 
 The [plan](docs/plan.md) lists what each phase must prove before the next one starts.
 
 **Coming from Kiwi 3.0?** This is a new codebase, and [kiwiwallet.vercel.app](https://kiwiwallet.vercel.app)
 still runs the old one. Kiwi 3.0 used a non-standard derivation path, so its accounts do not appear when you
-import the phrase into a standard wallet. Your funds are not lost.
+import the phrase into a standard wallet. Your funds are not lost, and the new extension can find these accounts.
 [Read the details](docs/plan.md#accounts-made-by-kiwi-30).
 
 ## Design
@@ -62,10 +62,11 @@ This is the target design. Most of it is not built yet.
 
 ```mermaid
 flowchart LR
-  apps[Extension and web app] --> core[wallet-core<br/>keys and signing]
-  apps --> sdk[blockchain-sdk<br/>balances and broadcasting]
+  web[Web app<br/>no keys] -- asks to sign --> ext[Extension]
+  ext --> core[wallet-core<br/>keys and signing]
+  ext --> sdk[blockchain-sdk<br/>balances and broadcasting]
   sdk --> rpc[Blockchain nodes]
-  apps -.-> api[Kiwi API<br/>optional]
+  ext -.-> api[Kiwi API<br/>optional]
 ```
 
 - **Keys and the network stay apart.** `wallet-core` signs but cannot connect to anything.
@@ -83,11 +84,11 @@ No software wallet can protect you from malware on your device. The
 
 | Folder                       | What it holds                                   | Today                       |
 | ---------------------------- | ----------------------------------------------- | --------------------------- |
-| `apps/extension`             | Browser extension, the main product             | One information page        |
-| `apps/web`                   | Web app                                         | One information page        |
-| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working, no screen uses it  |
+| `apps/extension`             | Browser extension, the main product             | Accounts, no balances yet   |
+| `apps/web`                   | Web app, without keys                           | One information page        |
+| `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                     |
 | `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Boundary rules, no code yet |
-| `packages/ui`                | Design tokens and shared screens                | Working, small              |
+| `packages/ui`                | Design tokens and components                    | Working                     |
 | `packages/shared-types`      | Types generated from the Rust API               | Working                     |
 | `backend/rust-api`           | Optional services                               | Health check only           |
 | `backend/blockchain-indexer` | Optional indexer                                | Not started                 |
@@ -185,6 +186,7 @@ Run these before opening a pull request. CI runs them too.
 | Part              | Folder      | Commands                                                                       |
 | ----------------- | ----------- | ------------------------------------------------------------------------------ |
 | Apps and packages | Root        | `pnpm check` and `pnpm build`                                                  |
+| Extension         | Root        | `pnpm test:e2e`, which uses the installed Chrome                               |
 | Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
 
