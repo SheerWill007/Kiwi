@@ -7,9 +7,14 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const manifest = JSON.parse(read('apps/extension/public/manifest.json')) as {
   content_security_policy: { extension_pages: string };
 };
-const nginx = /add_header Content-Security-Policy "([^"]+)" always;/.exec(
-  read('infrastructure/nginx/web.conf'),
-)?.[1];
+const nginx = new Map(
+  [...read('infrastructure/nginx/web.conf').matchAll(/add_header (\S+) "([^"]+)" always;/g)].map(
+    ([, name = '', value = '']) => [name, value],
+  ),
+);
+const vercel = JSON.parse(read('vercel.json')) as {
+  headers: { source: string; headers: { key: string; value: string }[] }[];
+};
 
 function parse(policy = ''): Map<string, string> {
   return new Map(
@@ -22,7 +27,7 @@ function parse(policy = ''): Map<string, string> {
 
 describe.each([
   ['extension', manifest.content_security_policy.extension_pages],
-  ['web app', nginx],
+  ['web app', nginx.get('Content-Security-Policy')],
 ])('%s content security policy', (_, policy) => {
   const directives = parse(policy);
 
@@ -49,4 +54,9 @@ describe.each([
   test('has no unsafe or open-ended source', () => {
     expect(policy).not.toMatch(/unsafe|\*|https?:|wss?:|data:|blob:/);
   });
+});
+
+test('Vercel sends the same headers as nginx for every path', () => {
+  const everyPath = vercel.headers.find(({ source }) => source === '/(.*)');
+  expect(new Map(everyPath?.headers.map(({ key, value }) => [key, value]))).toEqual(nginx);
 });

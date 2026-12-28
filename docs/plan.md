@@ -35,6 +35,13 @@ script, the service worker and the approval windows.
 | Should the web app hold keys at all, or only connect to the extension?                                        | Phase 3       |
 | Should import also look for accounts made by Kiwi 3.0? It used a different derivation path (see below)        | Phase 3       |
 | Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys | Phase 4       |
+| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                        | Phase 12      |
+
+### The live site
+
+kiwiwallet.vercel.app still shows Kiwi 3.0. `vercel.json` switches off deployments from `main`, so a merge
+does not replace it with an app that has no wallet features yet. Other branches still get a preview. To put
+the new web app live, remove the `git` setting from `vercel.json`.
 
 ### Accounts made by Kiwi 3.0
 
