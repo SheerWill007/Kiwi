@@ -1,7 +1,8 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. **P1** defences exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** and **P2**, exist now; everything else is a plan. The P2 ones
+are in `wallet-core`, which no screen uses yet.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -16,13 +17,17 @@ This page is reviewed at the end of every phase. A defence only counts once a te
 
 An attacker obtains the recovery phrase, a private key or the unlocked data key.
 
-- **Stolen vault file:** Argon2id makes guessing slow, and AES-256-GCM detects changes (P2).
-- **Weakened settings:** Argon2id settings are authenticated and bounded, so a tampered vault is refused (P2).
+- **Stolen vault file:** Argon2id makes guessing slow, and AES-256-GCM detects changes (**P2**).
+- **Weakened settings:** Argon2id settings are authenticated and bounded, so a tampered vault is refused (**P2**).
 - **Bug that sends a key out:** `wallet-core` cannot import or call anything that reaches the network (**P1**).
+- **Secrets in logs or error reports:** errors never repeat what was typed, and objects that hold a key print
+  nothing (**P2**).
 - **Injected script:** strict content security policy, no raw HTML (**P1**).
 - **Content script reads the vault:** `storage.local` limited to trusted contexts (P7).
 - **Unattended device:** auto-lock, and the password is asked again before showing a secret (P3).
-- **Left over:** malware on an unlocked device, a weak password, and memory JavaScript cannot erase.
+- **Left over:** malware on an unlocked device, a weak password, and memory JavaScript cannot erase. Someone who
+  can write to the device can put back an older vault, and Kiwi cannot tell. The Argon2id library has had no
+  independent audit.
 
 ## T2. Malicious dApps
 
@@ -68,8 +73,9 @@ A token copies the name, symbol or logo of a real one, or hides text tricks in i
 
 A valid signature is used twice, or on another network.
 
-- Every transaction is signed for one chain ID (P2).
-- Typed data for a different chain than the active one is refused (P7).
+- Every transaction is signed for one chain ID (**P2**).
+- Typed data that names a different chain than the active one is refused (**P2**). Typed data that names none
+  gets a warning (P7).
 - Sign-in uses single-use nonces that expire (P6).
 - **Left over:** contracts that check signatures badly.
 
@@ -78,7 +84,9 @@ A valid signature is used twice, or on another network.
 The user thinks they are signing one thing and signs another.
 
 - `eth_sign` is refused, because it can hide a transaction (P7).
-- `personal_sign` always adds the standard prefix, so it cannot be a transaction (P2).
+- Nothing in `wallet-core` signs a bare hash (**P2**).
+- `personal_sign` always adds the standard prefix, so it cannot be a transaction (**P2**).
+- Typed data must match its types exactly, so nothing on screen can be left out of the signature (**P2**).
 - Typed data is decoded and shown field by field. Permits are shown as token approvals (P7).
 - EIP-7702 delegation requests from dApps are refused (P7).
 - Data Kiwi cannot decode is labelled as unreadable, never shown as harmless (P7).
@@ -89,7 +97,8 @@ The user thinks they are signing one thing and signs another.
 Something changes the transaction between approval and signing.
 
 - The summary and the signature come from the same frozen object (P5).
-- `wallet-core` checks sender and chain ID again before signing (P2).
+- `wallet-core` checks sender and chain ID again before signing (**P2**).
+- An unknown or missing field stops the signature. It could turn a transaction into something else (**P2**).
 - Copied addresses are checked for a valid checksum (P5).
 - **Left over:** a compromised build of the extension, and clipboard malware the user does not notice.
 
@@ -111,7 +120,8 @@ A dependency, build tool, CI action or release is compromised.
 - Lockfiles are committed, and CI installs only what they list (**P1**).
 - Dependency install scripts are blocked unless reviewed (**P1**).
 - CI actions and container images are pinned by hash (**P1**).
-- `wallet-core` may import only an approved list of packages (**P1**).
+- `wallet-core` may import only approved functions from approved packages (**P1**, **P2**).
+- A test lists everything the bundled `wallet-core` can reach, dependencies included (**P2**).
 - Dependency audits, licence checks and secret scanning run in CI (**P1**).
 - Reproducible extension builds and signed releases (P12).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs

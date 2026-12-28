@@ -1,14 +1,41 @@
 // Which package may use what. Changing a list here is a security decision, so explain it in
 // docs/decisions/. boundaries.test.ts checks that each rule really stops what it should.
 
-import { importBoundary } from './import-boundary.js';
+import { ANY_NAME, importBoundary } from './import-boundary.js';
 import { RAW_HTML } from './raw-html.js';
 
-/** Everything wallet-core may import, besides its own files. */
-export const WALLET_CORE_IMPORTS = ['@kiwi-wallet/shared-types'];
+/**
+ * Everything wallet-core may import, besides its own files: each module and the names it may take
+ * from it. viem also has network code, so a whole package is never allowed.
+ *
+ * @type {Record<string, typeof ANY_NAME | string[]>}
+ */
+export const WALLET_CORE_IMPORTS = {
+  '@kiwi-wallet/shared-types': ANY_NAME,
+  // Keys. Only these may touch a secret.
+  '@noble/curves/secp256k1.js': ['secp256k1'],
+  '@noble/hashes/argon2.js': ['argon2id'],
+  '@noble/hashes/sha3.js': ['keccak_256'],
+  '@noble/hashes/utils.js': ['bytesToHex', 'hexToBytes'],
+  '@scure/bip32': ['HDKey'],
+  '@scure/bip39': ['entropyToMnemonic', 'mnemonicToEntropy', 'mnemonicToSeedSync'],
+  '@scure/bip39/wordlists/english.js': ['wordlist'],
+  // Encoding of public data.
+  viem: ['getAddress', 'hashMessage', 'hashTypedData', 'isAddress', 'serializeTransaction'],
+};
 
-/** Everything blockchain-sdk may import, besides its own files. */
-export const BLOCKCHAIN_SDK_IMPORTS = ['@kiwi-wallet/shared-types'];
+/**
+ * Every global wallet-core may use besides JavaScript's own. `src/platform.d.ts` declares their types.
+ * Neither can reach the network, storage or the page.
+ */
+export const WALLET_CORE_GLOBALS = ['crypto', 'TextEncoder'];
+
+/**
+ * Everything blockchain-sdk may import, besides its own files.
+ *
+ * @type {Record<string, typeof ANY_NAME | string[]>}
+ */
+export const BLOCKCHAIN_SDK_IMPORTS = { '@kiwi-wallet/shared-types': ANY_NAME };
 
 export const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
 
@@ -32,7 +59,7 @@ const plugins = {
       }),
       'shared-types-imports': importBoundary({
         root: 'packages/shared-types',
-        allow: [],
+        allow: {},
         reason: 'Every package uses shared-types, so it depends on nothing.',
       }),
     },
@@ -50,10 +77,13 @@ export const boundaries = [
     plugins,
     // Comments inside the package cannot switch these rules off.
     linterOptions: { noInlineConfig: true },
-    // Only JavaScript's own built-ins exist here. `no-undef` reports every other global, which
-    // covers fetch, WebSocket, document, chrome and anything browsers add later.
+    // Besides JavaScript's own built-ins, only the globals listed above exist here. `no-undef` reports
+    // every other one, which covers fetch, WebSocket, document, chrome and anything browsers add later.
     languageOptions: {
-      globals: { globalThis: 'off' },
+      globals: {
+        globalThis: 'off',
+        ...Object.fromEntries(WALLET_CORE_GLOBALS.map((name) => [name, 'readonly'])),
+      },
       // `no-undef` accepts every name in this list of type libraries. Left out, the list comes from
       // tsconfig.json, and adding "DOM" there would allow WebSocket, Worker and most of the browser.
       parserOptions: { lib: ['es2023'] },
@@ -80,6 +110,12 @@ export const boundaries = [
         { lib: 'never', path: 'never', types: 'never' },
       ],
     },
+  },
+  {
+    // The one place that declares globals. boundaries.test.ts compares it with WALLET_CORE_GLOBALS.
+    name: 'kiwi/wallet-core-platform',
+    files: ['packages/wallet-core/src/platform.d.ts'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
   {
     name: 'kiwi/blockchain-sdk',

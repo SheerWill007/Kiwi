@@ -25,6 +25,8 @@ use. That shortens the exposure, but it does not end it.
 
 ## Vault
 
+[vault-format.md](vault-format.md) describes the file exactly.
+
 - Password to wrapping key: Argon2id, 64 MiB, 3 passes, parallelism 1, with a random salt.
 - The wrapping key unlocks a random 256-bit data key. The data key encrypts the vault.
 - Both steps use AES-256-GCM through WebCrypto, with a fresh random IV each time.
@@ -32,6 +34,7 @@ use. That shortens the exposure, but it does not end it.
   authenticated, and settings outside safe limits are refused before any work is done.
 - Changing the password also makes a new data key. An old copy of the vault and the old password
   cannot open the new one.
+- `wallet-core` refuses passwords under 8 characters. Screens should ask for more.
 
 ## Who can do what
 
@@ -51,6 +54,14 @@ use. That shortens the exposure, but it does not end it.
 - Secrets never reach the backend, web pages, logs, analytics or error reports. Kiwi ships no analytics.
 - Encrypted backups are files the user keeps. Kiwi never uploads them.
 - Showing or exporting a secret always asks for the password again.
+- Error messages never repeat what the user typed, and objects that hold a key cannot be printed or saved.
+
+**Signing**
+
+- Nothing in `wallet-core` signs a bare hash. It signs messages, typed data and transactions, each marked as
+  what it is.
+- A transaction or typed data with anything unknown, missing or inexact is refused.
+- The active network and the sender are checked again right before signing.
 
 **Code**
 

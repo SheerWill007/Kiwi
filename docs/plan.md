@@ -5,8 +5,8 @@ one starts. A feature stays out of the interface until it works.
 
 | Phase | Scope                                          | Finished when                                                                         | Status      |
 | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ----------- |
-| 1     | Architecture, threat model, monorepo           | Both apps build, boundaries are enforced and tested, API type drift fails CI          | In review   |
-| 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | Not started |
+| 1     | Architecture, threat model, monorepo           | Both apps build, boundaries are enforced and tested, API type drift fails CI          | Done        |
+| 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | In review   |
 | 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in both apps                  | Not started |
 | 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Not started |
 | 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Not started |
@@ -30,12 +30,14 @@ script, the service worker and the approval windows.
 
 ## Open decisions
 
-| Decision                                                                                                      | Needed before |
-| ------------------------------------------------------------------------------------------------------------- | ------------- |
-| Should the web app hold keys at all, or only connect to the extension?                                        | Phase 3       |
-| Should import also look for accounts made by Kiwi 3.0? It used a different derivation path (see below)        | Phase 3       |
-| Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys | Phase 4       |
-| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                        | Phase 12      |
+| Decision                                                                                                                                          | Needed before |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Should the web app hold keys at all, or only connect to the extension?                                                                            | Phase 3       |
+| Should import also look for accounts made by Kiwi 3.0? It used a different derivation path (see below)                                            | Phase 3       |
+| Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys                                     | Phase 4       |
+| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                                                            | Phase 12      |
+| How strong must a new password be? `wallet-core` refuses fewer than 8 characters                                                                  | Phase 3       |
+| Keep Argon2id in plain JavaScript, or allow WebAssembly for faster unlocking? See [decision 0004](decisions/0004-argon2id-without-webassembly.md) | Phase 3       |
 
 ### The live site
 

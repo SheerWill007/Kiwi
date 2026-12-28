@@ -9,15 +9,20 @@ one, such as `navigator.sendBeacon`, a new browser API, or a package that makes 
 
 ## Decision
 
-Allow a short list and refuse everything else, in three layers.
+Allow a short list and refuse everything else, in four layers.
 
 1. **Imports.** A lint rule accepts only the package's own files and the names in
-   `WALLET_CORE_IMPORTS`. It covers static, dynamic, type-only and re-exported imports, relative paths
-   that leave the package, and names built at run time.
-2. **Globals.** Only JavaScript's own built-ins exist. Any other global is an error, so new browser APIs
-   are refused without anyone listing them. Declaring a global, `eval` and `new Function` are errors
-   too.
+   `WALLET_CORE_IMPORTS`. The list names each function, not just each package. The rule covers static,
+   dynamic, type-only and re-exported imports, relative paths that leave the package, and names built at
+   run time.
+2. **Globals.** Besides JavaScript's own built-ins, only `crypto` and `TextEncoder` exist. Any other
+   global is an error, so new browser APIs are refused without anyone listing them. Declaring a global,
+   `eval` and `new Function` are errors too.
 3. **Types.** The package compiles without DOM, browser or Node types, so `fetch` does not compile.
+   `src/platform.d.ts` declares the two globals above, and only the parts that are used.
+4. **Bundle.** A test builds the package with every dependency inside and lists all it can reach. The list
+   must be exactly `crypto`, `TextEncoder` and `TextDecoder`. This is the only layer that sees inside
+   dependencies.
 
 The layers do not depend on each other. The lint rule has its own list of built-ins, so adding browser
 types to the package's `tsconfig.json` does not make it accept them.
@@ -31,7 +36,5 @@ to break each rule.
 ## Cost
 
 - Adding a library to `wallet-core` needs a change to the list and a decision record. That is the point.
-- WebCrypto and `TextEncoder` are not on the list yet. Phase 2 adds what it needs.
-- Lint is not a sandbox. It stops mistakes and makes a deliberate bypass easy to see in review, but it
-  does not look inside approved packages. Phase 2 also checks the bundled code, dependencies included,
-  for network calls.
+- These checks are not a sandbox. They stop mistakes and make a deliberate bypass easy to see in review. Code
+  that hides on purpose could still get past them.
