@@ -44,7 +44,9 @@ export async function fakeServer(given: Answers = {}, { instead }: Options = {})
         return;
       }
 
-      const answer = answers[body.method ?? ''];
+      const methodName = body.method ?? '';
+      const hasMethod = Object.prototype.hasOwnProperty.call(answers, methodName);
+      const answer = hasMethod ? answers[methodName] : undefined;
       const value =
         typeof answer === 'function'
           ? (answer as Answer)(body.params ?? [])
