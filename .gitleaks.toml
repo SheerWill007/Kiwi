@@ -10,3 +10,10 @@ description = "API key inside an RPC provider address"
 regex = '''(?i)(?:https|wss)://(?:[a-z0-9-]+\.)+(?:alchemy\.com/v2|infura\.io/(?:ws/)?v3|quiknode\.pro|ankr\.com/[a-z0-9_]+)/([a-z0-9_-]{20,})'''
 secretGroup = 1
 keywords = ["alchemy.com", "infura.io", "quiknode.pro", "ankr.com"]
+
+# Published test keys look like real ones. Each file names its source, and no other key belongs there.
+# Every other rule still applies to these files.
+[[allowlists]]
+description = "Test vectors for wallet-core"
+targetRules = ["generic-api-key"]
+paths = ['''packages/wallet-core/test/vectors/[a-z0-9-]+\.json$''']

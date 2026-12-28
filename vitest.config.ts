@@ -7,6 +7,16 @@ export default defineConfig({
       'packages/ui',
       {
         test: {
+          name: 'wallet-core',
+          environment: 'node',
+          include: ['packages/wallet-core/test/**/*.test.ts'],
+          // Opening a vault takes about a second, on purpose.
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+        },
+      },
+      {
+        test: {
           name: 'repo',
           environment: 'node',
           include: ['scripts/**/*.test.ts'],

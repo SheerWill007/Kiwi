@@ -8,6 +8,29 @@ const MODULE_NAMES = [
   "CallExpression[callee.name='require'] > *.arguments",
 ].join(', ');
 
+/** Allows every name a module exports. */
+export const ANY_NAME = '*';
+
+/**
+ * Lists what an import brings in. Anything that cannot be limited to certain names, such as
+ * `import * as x`, `export *` or `import()`, counts as every name.
+ *
+ * @param {import('eslint').Rule.Node} source
+ * @returns {string[]}
+ */
+function importedNames({ parent }) {
+  if (parent?.type !== 'ImportDeclaration' && parent?.type !== 'ExportNamedDeclaration') {
+    return [ANY_NAME];
+  }
+  const names = parent.specifiers.map((specifier) => {
+    if (specifier.type === 'ImportDefaultSpecifier') return 'default';
+    if (specifier.type === 'ImportNamespaceSpecifier') return ANY_NAME;
+    const name = specifier.type === 'ImportSpecifier' ? specifier.imported : specifier.local;
+    return name.type === 'Identifier' ? name.name : String(name.value);
+  });
+  return names.length > 0 ? names : [ANY_NAME];
+}
+
 /**
  * Makes a lint rule that limits what the files in one folder may import. Names built at run time are
  * refused, because nobody can check them.
@@ -15,7 +38,8 @@ const MODULE_NAMES = [
  * @param {object} options
  * @param {string} options.root Relative imports must stay inside this folder
  * @param {string} options.reason Shown in every error
- * @param {string[]} [options.allow] Every other import must be on this list
+ * @param {Record<string, typeof ANY_NAME | string[]>} [options.allow] Every other import must be on
+ *   this list, and may bring in only the names listed for its module
  * @param {string[]} [options.deny] No other import may be one of these packages
  * @returns {import('eslint').Rule.RuleModule}
  */
@@ -26,6 +50,7 @@ export const importBoundary = ({ root, reason, allow, deny = [] }) => ({
     schema: [],
     messages: {
       refused: `'{{source}}' may not be imported here. ${reason}`,
+      name: `'{{name}}' from '{{source}}' may not be imported here. ${reason}`,
       outside: `'{{source}}' points outside ${root}. ${reason}`,
       dynamic: `Import a fixed name here, so the boundary can be checked. ${reason}`,
     },
@@ -42,8 +67,11 @@ export const importBoundary = ({ root, reason, allow, deny = [] }) => ({
     /** @param {string} source */
     const isRefused = (source) =>
       allow
-        ? !allow.includes(source)
+        ? !Object.hasOwn(allow, source)
         : deny.some((name) => source === name || source.startsWith(`${name}/`));
+
+    /** @param {string} source */
+    const allowedNames = (source) => allow?.[source] ?? ANY_NAME;
 
     return {
       /** @param {import('eslint').Rule.Node} node */
@@ -58,6 +86,12 @@ export const importBoundary = ({ root, reason, allow, deny = [] }) => ({
           }
         } else if (isRefused(source)) {
           context.report({ node, messageId: 'refused', data: { source } });
+        } else {
+          const allowed = allowedNames(source);
+          if (allowed === ANY_NAME) return;
+          for (const name of importedNames(node).filter((name) => !allowed.includes(name))) {
+            context.report({ node, messageId: 'name', data: { source, name } });
+          }
         }
       },
     };

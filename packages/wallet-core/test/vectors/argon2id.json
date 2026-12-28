@@ -1,0 +1,29 @@
+{
+  "source": "https://github.com/P-H-C/phc-winner-argon2/blob/92cd2e19b50b9a58d177e61e1d8ce925315d3d91/src/test.c",
+  "vectors": [
+    {
+      "password": "password",
+      "salt": "somesalt",
+      "memoryKiB": 65536,
+      "passes": 2,
+      "parallelism": 1,
+      "hash": "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7"
+    },
+    {
+      "password": "password",
+      "salt": "somesalt",
+      "memoryKiB": 256,
+      "passes": 2,
+      "parallelism": 1,
+      "hash": "9dfeb910e80bad0311fee20f9c0e2b12c17987b4cac90c2ef54d5b3021c68bfe"
+    },
+    {
+      "password": "password",
+      "salt": "somesalt",
+      "memoryKiB": 256,
+      "passes": 2,
+      "parallelism": 2,
+      "hash": "6d093c501fd5999645e0ea3bf620d7b8be7fd2db59c20d9fff9539da2bf57037"
+    }
+  ]
+}

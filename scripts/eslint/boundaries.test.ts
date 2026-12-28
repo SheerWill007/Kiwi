@@ -7,7 +7,7 @@ import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 import { describe, expect, test } from 'vitest';
 
-import { BLOCKCHAIN_SDK_IMPORTS, WALLET_CORE_IMPORTS } from './boundaries.js';
+import { BLOCKCHAIN_SDK_IMPORTS, WALLET_CORE_GLOBALS, WALLET_CORE_IMPORTS } from './boundaries.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -37,18 +37,43 @@ describe('wallet-core', () => {
     expect(await brokenRules(WALLET_CORE, code)).toEqual([]);
   });
 
+  test('accepts approved names and globals', async () => {
+    const code = `
+      import { secp256k1 } from '@noble/curves/secp256k1.js';
+      import { hashMessage, hashTypedData as hash } from 'viem';
+      export const x = [secp256k1, hashMessage, hash, crypto, TextEncoder];
+    `;
+    expect(await brokenRules(WALLET_CORE, code)).toEqual([]);
+  });
+
+  // viem is approved, but only for a few names. `http` is the function that opens connections.
+  describe.each(['viem', 'not-approved'])('imports from %s', (name) => {
+    test.each([
+      ['a name', `import { http } from '${name}';`],
+      ['a name next to an approved one', `import { hashMessage, http } from '${name}';`],
+      ['a name disguised as an approved one', `import { http as hashMessage } from '${name}';`],
+      ['a name in quotes', `import { "http" as x } from '${name}'; export { x };`],
+      ['the default export', `import x from '${name}'; export { x };`],
+      ['everything', `import * as x from '${name}'; export { x };`],
+      ['its side effects', `import '${name}';`],
+      ['a type', `import type { Transport } from '${name}';`],
+      ['a re-export', `export { http } from '${name}';`],
+      ['a disguised re-export', `export { http as hashMessage } from '${name}';`],
+      ['a star re-export', `export * from '${name}';`],
+      ['a dynamic import', `export const load = () => import('${name}');`],
+      ['an import type', `export type T = import('${name}').Transport;`],
+      ['an import assignment', `import x = require('${name}'); export { x };`],
+    ])('refuses %s', async (_, code) => {
+      expect(await brokenRules(WALLET_CORE, code)).toContain('kiwi/wallet-core-imports');
+    });
+  });
+
   test.each([
     ['the networking package', `import '@kiwi-wallet/blockchain-sdk';`],
-    ['a package that is not approved', `import { http } from 'viem';`],
     ['a path inside an approved package', `import '@kiwi-wallet/shared-types/other';`],
+    ['a name every object has', `import 'constructor';`],
     ['a Node module', `import 'node:https';`],
     ['a remote module', `import 'https://example.com/x.js';`],
-    ['a type-only import', `import type { Transport } from 'viem';`],
-    ['a re-export', `export { http } from 'viem';`],
-    ['a star re-export', `export * from 'viem';`],
-    ['a dynamic import', `export const load = () => import('viem');`],
-    ['an import type', `export type T = import('viem').Transport;`],
-    ['an import assignment', `import viem = require('viem'); export { viem };`],
     ['another package by path', `import '../../blockchain-sdk/src/index.ts';`],
     ['its own tests', `import '../test/helper.ts';`],
     ['a name built at run time', `export const load = (name: string) => import(name);`],
@@ -148,6 +173,12 @@ describe('wallet-core', () => {
     expect(await dependencies('wallet-core')).toSatisfy(areApproved(WALLET_CORE_IMPORTS));
   });
 
+  test('declares exactly the approved globals', async () => {
+    const file = join(root, 'packages/wallet-core/src/platform.d.ts');
+    const source = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest);
+    expect(declaredNames(source).sort()).toEqual([...WALLET_CORE_GLOBALS].sort());
+  });
+
   test('does not compile when it uses the network', () => {
     expect(compile('export const x = new Uint8Array(32);')).toEqual([]);
     expect(compile(`export const x = fetch('https://example.com');`)).toContain('fetch');
@@ -236,8 +267,20 @@ async function dependencies(name: string): Promise<string[]> {
   );
 }
 
-const areApproved = (approved: string[]) => (names: string[]) =>
-  names.every((name) => approved.some((item) => item === name || item.startsWith(`${name}/`)));
+const areApproved = (approved: object) => (names: string[]) =>
+  names.every((name) =>
+    Object.keys(approved).some((item) => item === name || item.startsWith(`${name}/`)),
+  );
+
+/** The names a file of declarations adds to the global scope. Interfaces add none. */
+function declaredNames(source: ts.SourceFile): string[] {
+  return source.statements.flatMap((statement) => {
+    if (ts.isInterfaceDeclaration(statement)) return [];
+    if (ts.isClassDeclaration(statement)) return [statement.name?.text ?? 'unnamed class'];
+    if (!ts.isVariableStatement(statement)) return ['unexpected statement'];
+    return statement.declarationList.declarations.map(({ name }) => name.getText(source));
+  });
+}
 
 /** Type-checks code as if it were a file in wallet-core. Returns the names TypeScript cannot find. */
 function compile(code: string): string[] {

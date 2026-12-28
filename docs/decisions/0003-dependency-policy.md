@@ -28,11 +28,12 @@ A dependency is added in the phase that first uses it.
 
 These are not the newest, because the newest does not work with something else we need.
 
-| Tool                           | We use | Newest | Why                                                                           |
-| ------------------------------ | ------ | ------ | ----------------------------------------------------------------------------- |
-| TypeScript                     | 6.0.3  | 7.1.2  | typescript-eslint supports versions below 6.1, and the boundary rules need it |
-| TypeScript, for API types only | 5.9.3  | 7.1.2  | openapi-typescript supports 5.x                                               |
-| Solidity compiler              | 0.8.39 | 0.9.0  | OpenZeppelin 5.7 supports 0.8.x                                               |
+| Tool                           | We use | Newest       | Why                                                                                         |
+| ------------------------------ | ------ | ------------ | ------------------------------------------------------------------------------------------- |
+| TypeScript                     | 6.0.3  | 7.1.2        | typescript-eslint supports versions below 6.1, and the boundary rules need it               |
+| TypeScript, for API types only | 5.9.3  | 7.1.2        | openapi-typescript supports 5.x                                                             |
+| Solidity compiler              | 0.8.39 | 0.9.0        | OpenZeppelin 5.7 supports 0.8.x                                                             |
+| noble-curves, noble-hashes     | 2.5.0  | 2.5.2, 2.5.1 | The scure libraries need exactly 2.5.0. Newer ones would add a second copy next to the keys |
 
 `eslint-plugin-jsx-a11y` does not support ESLint 10, so accessibility is tested with axe-core on rendered
 screens instead.

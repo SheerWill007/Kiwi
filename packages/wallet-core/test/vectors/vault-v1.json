@@ -1,0 +1,6 @@
+{
+  "source": "Made by the first version of wallet-core. Never replace it: it proves that old vaults still open.",
+  "password": "correct horse battery staple",
+  "contents": "4b697769207661756c742c2076657273696f6e2031",
+  "vault": "{\"format\":\"kiwi-vault\",\"version\":1,\"kdf\":{\"name\":\"argon2id\",\"memoryKiB\":65536,\"passes\":3,\"parallelism\":1,\"salt\":\"1635c10882ee2ccc86b9ff0f1eba7891\"},\"key\":{\"iv\":\"3c8d452aadf25daefdc924fc\",\"data\":\"9ba0eca4874a94e3c0371816036a795040525008e3a1a0e19b47e0cb79ba3a77db71038d77ea1208283a63674726e3b9\"},\"contents\":{\"iv\":\"ec431dcb377bf15159924176\",\"data\":\"4ed4801af52e466b0bda6170893e717c7d8370b97dc6b263cf307f457b332dcff6e91c2882\"}}"
+}
