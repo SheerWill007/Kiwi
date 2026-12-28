@@ -36,6 +36,8 @@ jobs:
         run: |
           docker compose --file infrastructure/docker/compose.yaml up --detach --wait web
           node scripts/check-web-server.ts http://localhost:8000
+      - name: Use the extension in real Chrome
+        run: pnpm test:e2e
 
   backend:
     name: Backend

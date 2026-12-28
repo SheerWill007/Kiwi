@@ -6,8 +6,8 @@ one starts. A feature stays out of the interface until it works.
 | Phase | Scope                                          | Finished when                                                                         | Status      |
 | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | ----------- |
 | 1     | Architecture, threat model, monorepo           | Both apps build, boundaries are enforced and tested, API type drift fails CI          | Done        |
-| 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | In review   |
-| 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in both apps                  | Not started |
+| 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | Done        |
+| 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | In review   |
 | 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Not started |
 | 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Not started |
 | 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Not started |
@@ -18,9 +18,8 @@ one starts. A feature stays out of the interface until it works.
 | 11    | Swaps, bridges, buying                         | Hidden without a provider, exact-amount approvals by default                          | Not started |
 | 12    | Security review, end-to-end tests, deployment  | Every threat has a test or a written, accepted risk                                   | Not started |
 
-The extension has a popup from Phase 1, and both apps share their screens. Wallet features therefore
-reach the extension from Phase 3 onwards. Phase 7 adds what dApps need: the provider, the content
-script, the service worker and the approval windows.
+The extension has wallet screens since Phase 3. Phase 7 adds what dApps need: the provider, the content
+script and the approval windows. From then on the web app can connect to the extension as well.
 
 ## Rules for every phase
 
@@ -30,14 +29,10 @@ script, the service worker and the approval windows.
 
 ## Open decisions
 
-| Decision                                                                                                                                          | Needed before |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| Should the web app hold keys at all, or only connect to the extension?                                                                            | Phase 3       |
-| Should import also look for accounts made by Kiwi 3.0? It used a different derivation path (see below)                                            | Phase 3       |
-| Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys                                     | Phase 4       |
-| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                                                            | Phase 12      |
-| How strong must a new password be? `wallet-core` refuses fewer than 8 characters                                                                  | Phase 3       |
-| Keep Argon2id in plain JavaScript, or allow WebAssembly for faster unlocking? See [decision 0004](decisions/0004-argon2id-without-webassembly.md) | Phase 3       |
+| Decision                                                                                                      | Needed before |
+| ------------------------------------------------------------------------------------------------------------- | ------------- |
+| Which public RPC endpoints should be the defaults? Anything in the frontend is public, so no private API keys | Phase 4       |
+| When should kiwiwallet.vercel.app switch from Kiwi 3.0 to the new web app? (see below)                        | Phase 12      |
 
 ### The live site
 
@@ -47,7 +42,9 @@ the new web app live, remove the `git` setting from `vercel.json`.
 
 ### Accounts made by Kiwi 3.0
 
-Kiwi 3.0 derived Ethereum accounts at `m/44'/60'/n'/0/0`, starting at `n = 1`. The standard path is
-`m/44'/60'/0'/0/n`, starting at `n = 0`. No account from Kiwi 3.0 appears when its phrase is imported
-into a standard wallet, including this one. The funds are not lost, but the user needs a wallet that
-accepts a custom path. Until this is decided, treat it as a known gap.
+Kiwi 3.0 derived Ethereum accounts at `m/44'/60'/n'/0/0` instead of the standard `m/44'/60'/0'/0/n`. It also
+made a new phrase for every wallet but kept counting `n`, starting at 1. So the phrase of the second wallet
+has just one account, and that account is number 2. Other wallets do not find it.
+
+The extension lists the addresses for each number, and the user picks the one they recognise. Phase 5 can do
+this for them, by looking for numbers that hold money.

@@ -20,7 +20,7 @@ enough to open one without Kiwi, so nobody depends on this project to reach thei
 }
 ```
 
-All bytes are written in lowercase hexadecimal. Phase 3 decides what the contents look like.
+All bytes are written in lowercase hexadecimal.
 
 ## Opening one
 
@@ -39,6 +39,29 @@ third value is `key` in step 3 and `contents` in step 4:
 
 It ties both parts to each other and to every setting. A changed setting, or a part from another vault,
 makes decryption fail.
+
+## The contents
+
+The contents are JSON as well, in UTF-8:
+
+```json
+{
+  "version": 1,
+  "entropy": "the bytes behind the recovery phrase, or null",
+  "backedUp": true,
+  "autoLockMinutes": 15,
+  "selected": "0x…",
+  "accounts": [
+    { "kind": "phrase", "index": 0, "name": "Account 1", "address": "0x…" },
+    { "kind": "kiwi3", "number": 2, "name": "Kiwi 3.0 account 2", "address": "0x…" },
+    { "kind": "imported", "privateKey": "32 bytes", "name": "Savings", "address": "0x…" }
+  ]
+}
+```
+
+BIP-39 turns `entropy` into the words of the recovery phrase, and any other wallet accepts those. The private
+key of an account is at `m/44'/60'/0'/0/index` for `phrase` and at `m/44'/60'/number'/0/0` for `kiwi3`.
+`wallet-file.test.ts` reads a complete backup this way.
 
 ## What Kiwi refuses to read
 

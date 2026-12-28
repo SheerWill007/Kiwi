@@ -1,0 +1,109 @@
+import { Button, SeedRing } from '@kiwi-wallet/ui';
+import { useEffect } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+
+import { Frame, Screen } from './layout.tsx';
+import { AccountDetails, ShowPrivateKey } from './screens/AccountDetails.tsx';
+import { Accounts } from './screens/Accounts.tsx';
+import { AddAccount, AddImportedAccount } from './screens/AddAccount.tsx';
+import { BackUpPhrase, CheckPhrase, ShowPhrase } from './screens/BackUpPhrase.tsx';
+import { CreateWallet } from './screens/CreateWallet.tsx';
+import { EraseWallet, ForgotPassword } from './screens/EraseWallet.tsx';
+import { ChooseImport, ImportKey, ImportPhrase, RestoreBackup } from './screens/ImportWallet.tsx';
+import { Kiwi3Accounts } from './screens/Kiwi3Accounts.tsx';
+import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
+import { Unlock } from './screens/Unlock.tsx';
+import { Welcome } from './screens/Welcome.tsx';
+import { refresh, useWallet, watchWallet } from './wallet.ts';
+
+export function App() {
+  useEffect(watchWallet, []);
+  return (
+    <HashRouter>
+      <Frame>
+        <Screens />
+      </Frame>
+    </HashRouter>
+  );
+}
+
+/** Which screens exist depends only on the wallet: none yet, a locked one, or an open one. */
+function Screens() {
+  const status = useWallet(({ state }) => state?.status);
+  const hasFailed = useWallet((store) => store.hasFailed);
+  useForgetWords();
+  if (hasFailed) return <NoAnswer />;
+  if (status === undefined) return <SeedRing isBusy className="m-auto size-24" />;
+  if (status === 'empty') return <WithoutWallet />;
+  // Any address, so that the user returns to the same screen after unlocking.
+  return status === 'locked' ? <WhileLocked /> : <WithWallet />;
+}
+
+const NoAnswer = () => (
+  <Screen
+    title="Kiwi did not answer"
+    intro="Your wallet is still there. If this keeps happening, restart your browser."
+  >
+    <Button className="self-start" onClick={() => void refresh()}>
+      Try again
+    </Button>
+  </Screen>
+);
+
+const WithoutWallet = () => (
+  <Routes>
+    <Route path="/" element={<Welcome />} />
+    <Route path="/create" element={<CreateWallet />} />
+    <Route path="/import" element={<ChooseImport />} />
+    <Route path="/import/phrase" element={<ImportPhrase />} />
+    <Route path="/import/key" element={<ImportKey />} />
+    <Route path="/import/backup" element={<RestoreBackup />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
+);
+
+const WhileLocked = () => (
+  <Routes>
+    <Route path="/forgot" element={<ForgotPassword />} />
+    <Route path="*" element={<Unlock />} />
+  </Routes>
+);
+
+function WithWallet() {
+  const next = useWallet((store) => store.next);
+  return (
+    <Routes>
+      <Route path="/" element={<Accounts />} />
+      {/* A wallet was just made or imported here. */}
+      <Route path="/create" element={<Navigate to={next} replace />} />
+      <Route path="/import/*" element={<Navigate to={next} replace />} />
+
+      <Route path="/backup" element={<BackUpPhrase />} />
+      <Route path="/backup/check" element={<CheckPhrase />} />
+
+      <Route path="/accounts/add" element={<AddAccount />} />
+      <Route path="/accounts/add/key" element={<AddImportedAccount />} />
+      <Route path="/accounts/add/kiwi3" element={<Kiwi3Accounts />} />
+      {/* A position, not an address: the browser history keeps the address of every page. */}
+      <Route path="/accounts/:position" element={<AccountDetails />} />
+      <Route path="/accounts/:position/key" element={<ShowPrivateKey />} />
+
+      <Route path="/settings" element={<Settings />} />
+      <Route path="/settings/password" element={<ChangePassword />} />
+      <Route path="/settings/phrase" element={<ShowPhrase />} />
+      <Route path="/settings/backup" element={<SaveBackup />} />
+      <Route path="/settings/erase" element={<EraseWallet />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+const SHOWS_WORDS = ['/create', '/backup', '/backup/check', '/settings/phrase'];
+
+/** Forgets the recovery phrase as soon as the user leaves the screens that show it. */
+function useForgetWords() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (!SHOWS_WORDS.includes(pathname)) useWallet.setState({ words: undefined });
+  }, [pathname]);
+}

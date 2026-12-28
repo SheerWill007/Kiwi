@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Design tokens, components and shared screens",
+  "description": "Design tokens and components",
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css"
@@ -12,8 +12,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
     "@fontsource-variable/space-grotesk": "5.3.1",
+    "@fontsource/space-mono": "5.3.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "catalog:",
     "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwind-merge": "3.7.3",
     "tailwindcss": "catalog:"
   },
   "devDependencies": {
@@ -25,7 +32,6 @@
     "@vitejs/plugin-react": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "catalog:",
-    "react-dom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

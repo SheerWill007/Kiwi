@@ -41,3 +41,20 @@ test.each([
 ])('%s text on %s meets WCAG AA', (text, background) => {
   expect(contrast(color(text), color(background))).toBeGreaterThanOrEqual(4.5);
 });
+
+test.each([
+  ['ink', 'kiwi'],
+  ['ink', 'chalk'],
+  ['ink', 'amber'],
+  ['chalk', 'line'],
+])('%s text on a %s button meets WCAG AA', (text, background) => {
+  expect(contrast(color(text), color(background))).toBeGreaterThanOrEqual(4.5);
+});
+
+test.each([
+  ['edge', 'ink'],
+  ['edge', 'panel'],
+  ['kiwi', 'ink'],
+])('a %s border can be seen on %s', (border, background) => {
+  expect(contrast(color(border), color(background))).toBeGreaterThanOrEqual(3);
+});

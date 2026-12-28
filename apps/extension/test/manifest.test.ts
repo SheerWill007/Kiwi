@@ -11,20 +11,30 @@ const manifest = JSON.parse(readFileSync(publicFile('manifest.json'), 'utf8')) a
   unknown
 >;
 
-test('asks the browser for nothing', () => {
+test('asks the browser for no more than it needs', () => {
   // Phase 7 adds what dApp connections need. Each addition must be justified here.
-  const known = [
+  expect(manifest['permissions']).toEqual([
+    'alarms', // Locks the wallet when its time is up, also while the service worker is stopped.
+    'storage', // Keeps the encrypted vault, and the key to it in memory.
+  ]);
+  // No access to websites, no code in web pages, and nobody else can send messages.
+  expect(Object.keys(manifest).sort()).toEqual([
     'action',
+    'background',
     'content_security_policy',
     'description',
     'icons',
     'manifest_version',
+    'minimum_chrome_version',
     'name',
+    'permissions',
     'short_name',
     'version',
-  ];
+  ]);
+});
 
-  expect(Object.keys(manifest).sort()).toEqual(known);
+test('fits the limits of the Chrome Web Store', () => {
+  expect(String(manifest['description']).length).toBeLessThanOrEqual(132);
 });
 
 test('has the same version as the package', () => {

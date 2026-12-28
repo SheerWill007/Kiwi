@@ -25,7 +25,6 @@ flowchart TD
   ext[apps/extension] --> ui[packages/ui]
   web[apps/web] --> ui
   ext --> core[packages/wallet-core]
-  web --> core
   ext --> sdk[packages/blockchain-sdk]
   web --> sdk
   ui --> types[packages/shared-types]
@@ -38,7 +37,7 @@ flowchart TD
 | ---------------- | ------------------------------------------------------- | ------------------------------------------ |
 | `wallet-core`    | Phrases, keys, vault encryption, signing                | Touch the network, storage, DOM or browser |
 | `blockchain-sdk` | Networks, balances, fees, simulation, broadcasting      | Receive, hold or derive a key              |
-| `ui`             | Design tokens, components, shared screens               | Import `wallet-core` or `blockchain-sdk`   |
+| `ui`             | Design tokens and components                            | Import `wallet-core` or `blockchain-sdk`   |
 | `shared-types`   | API types generated from the Rust API, shared contracts | Contain behaviour                          |
 | `apps/*`         | Wire the packages together for one platform             | Contain wallet logic of their own          |
 
@@ -46,31 +45,32 @@ Lint enforces what each package may import, and tests check that it does. `walle
 described in [decision 0002](decisions/0002-wallet-core-boundary.md). Keeping behaviour out of
 `shared-types` and wallet logic out of the apps is left to review.
 
-`ui` never calls `wallet-core` directly. Screens talk to an interface that each app implements: the
-extension forwards calls to its service worker, and the web app forwards them to a dedicated worker.
-That keeps keys out of the page that draws the interface.
+Only the extension's service worker calls `wallet-core`. The pages that draw the interface send it requests
+and get back names and addresses. That keeps keys out of them, except for a phrase or key that the user asked
+to see.
 
 ## Where code runs
 
 ### Extension (main product)
 
-| Context           | Trust     | Role                                                                         |
-| ----------------- | --------- | ---------------------------------------------------------------------------- |
-| Injected provider | Untrusted | Offers EIP-1193 and EIP-6963 to the page. Holds nothing                      |
-| Content script    | Low       | Relays messages between the page and the service worker. Holds nothing       |
-| Service worker    | Trusted   | Runs `wallet-core` and `blockchain-sdk`, stores permissions, queues requests |
-| Popup, approvals  | Trusted   | Draws screens, collects the password and the user's decisions                |
+| Context                    | Trust     | Role                                                                         |
+| -------------------------- | --------- | ---------------------------------------------------------------------------- |
+| Injected provider          | Untrusted | Offers EIP-1193 and EIP-6963 to the page. Holds nothing                      |
+| Content script             | Low       | Relays messages between the page and the service worker. Holds nothing       |
+| Service worker             | Trusted   | Runs `wallet-core` and `blockchain-sdk`, stores permissions, queues requests |
+| Popup, full tab, approvals | Trusted   | Draws screens, collects the password and the user's decisions                |
 
 The browser can stop the service worker at any moment. Everything needed to continue is kept outside
 its memory: the encrypted vault in `storage.local`, and the unlocked data key and pending requests in
 `storage.session`, which is held in memory and not written to disk.
+[Decision 0008](decisions/0008-how-the-extension-keeps-a-wallet-open.md) has the details.
 
 ### Web app (secondary)
 
-The same screens, served as static files. Whoever controls the web server can change the code it
-sends, so the web app can never be as safe as the extension. `wallet-core` runs in a dedicated worker
-that is served with its own policy blocking all network access. Whether the web app should hold keys
-at all is an [open decision](plan.md#open-decisions).
+Static files, without any keys. Whoever controls the web server can change the code it sends, so nobody
+should type a phrase or a password there. From Phase 7 the web app connects to the extension like any other
+site, shows balances and history, and asks for signatures in the extension's approval window. See
+[decision 0007](decisions/0007-keys-only-in-the-extension.md).
 
 ## Data flow
 
@@ -79,16 +79,19 @@ at all is an [open decision](plan.md#open-decisions).
 ```mermaid
 sequenceDiagram
   actor User
-  participant UI
+  participant Page
+  participant SW as Service worker
   participant Core as wallet-core
-  participant Store as Device storage
-  User->>UI: Choose a password
-  UI->>Core: Create wallet
+  participant Store as Chrome's storage
+  User->>Page: Choose a password
+  Page->>SW: Create a wallet with this password
+  SW->>Core: Create wallet
   Core->>Core: Random phrase, random data key
   Core->>Core: Argon2id(password) gives the wrapping key
   Core->>Core: Wrap the data key, encrypt the vault with it
-  Core-->>UI: Phrase, shown once for backup
-  Core->>Store: Ciphertext only
+  Core-->>SW: Encrypted vault, data key, phrase
+  SW->>Store: Vault to disk, data key to memory only
+  SW-->>Page: Phrase, to write down
 ```
 
 Unlocking runs the same steps in reverse. The password is dropped as soon as Argon2id has used it.

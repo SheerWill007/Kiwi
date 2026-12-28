@@ -37,13 +37,14 @@ function importedNames({ parent }) {
  *
  * @param {object} options
  * @param {string} options.root Relative imports must stay inside this folder
+ * @param {string[]} [options.files] Files outside it that may be imported anyway
  * @param {string} options.reason Shown in every error
  * @param {Record<string, typeof ANY_NAME | string[]>} [options.allow] Every other import must be on
  *   this list, and may bring in only the names listed for its module
  * @param {string[]} [options.deny] No other import may be one of these packages
  * @returns {import('eslint').Rule.RuleModule}
  */
-export const importBoundary = ({ root, reason, allow, deny = [] }) => ({
+export const importBoundary = ({ root, files = [], reason, allow, deny = [] }) => ({
   meta: {
     type: 'problem',
     docs: { description: `Keep ${root} inside its security boundary` },
@@ -60,6 +61,7 @@ export const importBoundary = ({ root, reason, allow, deny = [] }) => ({
     /** @param {string} source */
     const staysInside = (source) => {
       const target = resolve(dirname(context.filename), source);
+      if (files.some((file) => resolve(context.cwd, file) === target)) return true;
       const path = relative(resolve(context.cwd, root), target);
       return !path.startsWith('..') && !isAbsolute(path);
     };

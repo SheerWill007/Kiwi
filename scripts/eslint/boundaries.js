@@ -26,9 +26,9 @@ export const WALLET_CORE_IMPORTS = {
 
 /**
  * Every global wallet-core may use besides JavaScript's own. `src/platform.d.ts` declares their types.
- * Neither can reach the network, storage or the page.
+ * None of them can reach the network, storage or the page.
  */
-export const WALLET_CORE_GLOBALS = ['crypto', 'TextEncoder'];
+export const WALLET_CORE_GLOBALS = ['crypto', 'TextDecoder', 'TextEncoder'];
 
 /**
  * Everything blockchain-sdk may import, besides its own files.
@@ -56,6 +56,18 @@ const plugins = {
         root: 'packages/ui',
         deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/blockchain-sdk'],
         reason: 'Screens reach the wallet through an interface that each app provides.',
+      }),
+      'extension-pages-imports': importBoundary({
+        root: 'apps/extension/src/app',
+        files: ['apps/extension/src/protocol.ts', 'apps/extension/package.json'],
+        deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/blockchain-sdk'],
+        reason: 'Only the service worker opens the vault. Pages send it requests.',
+      }),
+      'web-imports': importBoundary({
+        root: 'apps/web',
+        deny: ['@kiwi-wallet/wallet-core'],
+        reason:
+          'Keys live in the extension only. See docs/decisions/0007-keys-only-in-the-extension.md.',
       }),
       'shared-types-imports': importBoundary({
         root: 'packages/shared-types',
@@ -130,6 +142,18 @@ export const boundaries = [
     files: [`packages/ui/${CODE}`],
     plugins,
     rules: { 'kiwi/ui-imports': 'error' },
+  },
+  {
+    name: 'kiwi/extension-pages',
+    files: [`apps/extension/src/app/${CODE}`],
+    plugins,
+    rules: { 'kiwi/extension-pages-imports': 'error' },
+  },
+  {
+    name: 'kiwi/web',
+    files: [`apps/web/${CODE}`],
+    plugins,
+    rules: { 'kiwi/web-imports': 'error' },
   },
   {
     name: 'kiwi/shared-types',

@@ -1,6 +1,6 @@
 # 0004: Argon2id without WebAssembly
 
-Status: accepted. Phase 3 looks at it again with a real unlock screen.
+Status: accepted. Confirmed in Phase 3, where a ring shows that something is happening.
 
 ## Context
 
@@ -33,7 +33,6 @@ function and one line in the policy.
 ## Cost
 
 - Unlocking takes about a second on an ordinary computer, and up to six seconds on a weak one.
-- Phase 3 must show that something is happening while the wallet unlocks.
 - Raising the settings later costs more time than it would with WebAssembly.
 
 If unlocking is too slow for real users, allow WebAssembly instead of lowering the settings.

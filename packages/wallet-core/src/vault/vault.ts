@@ -4,8 +4,8 @@ import { decrypt, encrypt, KEY_LENGTH } from './cipher.ts';
 import { contextFor, decodeVault, encodeVault } from './format.ts';
 import { deriveWrappingKey, newKdfSettings, normalizePassword } from './kdf.ts';
 
-/** The least wallet-core accepts. Screens should ask for more. */
-export const MIN_PASSWORD_LENGTH = 8;
+/** Applies to new passwords only. An older backup keeps opening with the one it has. */
+export const MIN_PASSWORD_LENGTH = 12;
 
 export interface OpenVault {
   /** Encrypted text. The same text is stored on the device and saved as a backup file. */

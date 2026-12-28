@@ -235,6 +235,39 @@ describe('ui and shared-types', () => {
   });
 });
 
+describe('where keys may be used', () => {
+  const PAGE = 'apps/extension/src/app/screens/probe.tsx';
+
+  test.each([
+    `import { unlockWallet } from '@kiwi-wallet/wallet-core';`,
+    `import type { WalletView } from '@kiwi-wallet/wallet-core';`,
+    `export const load = () => import('@kiwi-wallet/wallet-core');`,
+    `import '../../../../../packages/wallet-core/src/index.ts';`,
+    `import { createWalletService } from '../../background/service.ts';`,
+    `import '@kiwi-wallet/blockchain-sdk';`,
+  ])('the pages of the extension refuse: %s', async (code) => {
+    expect(await brokenRules(PAGE, code)).toContain('kiwi/extension-pages-imports');
+  });
+
+  test('those pages may use the protocol, their own files and the interface library', async () => {
+    const code = `
+      import { Logo } from '@kiwi-wallet/ui';
+      import { version } from '../../../package.json';
+      import { LIMITS } from '../../protocol.ts';
+      import { send } from '../client.ts';
+      export const x = [Logo, version, LIMITS, send];
+    `;
+    expect(await brokenRules(PAGE, code)).toEqual([]);
+  });
+
+  test.each([
+    `import { unlockWallet } from '@kiwi-wallet/wallet-core';`,
+    `import '../../../packages/wallet-core/src/index.ts';`,
+  ])('the web app refuses: %s', async (code) => {
+    expect(await brokenRules('apps/web/src/probe.ts', code)).toContain('kiwi/web-imports');
+  });
+});
+
 describe('every package', () => {
   test.each([
     `export const x = <p dangerouslySetInnerHTML={{ __html: '<b>hi</b>' }} />;`,

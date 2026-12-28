@@ -857,5 +857,32 @@
       "raw": "0xf863278504a817c800825208943535353535353535353535353535353535353535808025a02ea748c7f4a95c7f761dc875cd3be7e74f7633478d8d45a7fd060a17140d27519f0d53023ec47ff916548cde8691d2aa2eed5a3b9a4ded47833f29b9d17a6eec",
       "hash": "0x05c8e64357c64e4e14d8ab08adf084cbc829343c2a946ad43dc051e10a868137"
     }
+  ],
+  "kiwi3": [
+    {
+      "phrase": "test test test test test test test test test test test junk",
+      "number": 1,
+      "address": "0x8C8d35429F74ec245F8Ef2f4Fd1e551cFF97d650"
+    },
+    {
+      "phrase": "test test test test test test test test test test test junk",
+      "number": 2,
+      "address": "0x98e503f35D0a019cB0a251aD243a4cCFCF371F46"
+    },
+    {
+      "phrase": "test test test test test test test test test test test junk",
+      "number": 3,
+      "address": "0xCB9fA1eA9b8A3bf422a8639f23Df77ea66020eC2"
+    },
+    {
+      "phrase": "test test test test test test test test test test test junk",
+      "number": 10,
+      "address": "0x0eB552e73e6f8E0922749e0fB08af2a71ECb2b7F"
+    },
+    {
+      "phrase": "test test test test test test test test test test test junk",
+      "number": 57,
+      "address": "0xFB537c358b514e5E4FC9C30609A2587aeB307Ea1"
+    }
   ]
 }
