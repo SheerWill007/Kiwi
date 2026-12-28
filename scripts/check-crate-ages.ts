@@ -65,6 +65,24 @@ export function findProblem(
   return `${label}: published ${release.pubtime}, less than ${String(MINIMUM_AGE_DAYS)} days ago${fix}`;
 }
 
+/** Waits before each new attempt, in milliseconds. */
+const PAUSES = [1_000, 5_000, 15_000];
+
+/**
+ * Tries again if something fails. There is one request for every crate, so now and then one gets lost, and that says
+ * nothing about our packages.
+ */
+export async function retry<T>(action: () => Promise<T>, pauses = PAUSES): Promise<T> {
+  for (const pause of pauses) {
+    try {
+      return await action();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+  return action();
+}
+
 async function fetchReleases(name: string): Promise<Release[]> {
   const response = await fetch(`https://index.crates.io/${indexPath(name)}`, {
     signal: AbortSignal.timeout(30_000),
@@ -87,7 +105,7 @@ async function main(): Promise<void> {
     for (let crate = queue.pop(); crate; crate = queue.pop()) {
       const problem =
         crate.source === CRATES_IO
-          ? findProblem(crate, await fetchReleases(crate.name), now)
+          ? findProblem(crate, await retry(() => fetchReleases(crate.name)), now)
           : `${crate.name} ${crate.version}: not from crates.io, so its age cannot be checked`;
       if (problem) problems.push(problem);
     }
