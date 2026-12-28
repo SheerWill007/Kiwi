@@ -48,20 +48,24 @@ test('the pages contain no code that can open the vault or reach a server', () =
   expect(modulesOf(pages).filter((path) => path.includes(USES_THE_NETWORK))).toEqual([]);
 });
 
-test('the service worker opens the vault, and reaches servers in one way only', () => {
+test('the service worker opens the vault, and reaches servers in one place only', () => {
   const worker = withImports((name) => name === 'background.js');
   expect(modulesOf(worker).some((path) => HANDLES_KEYS.test(path))).toBe(true);
-  // `fetch` is the one way out, and blockchain-sdk/src/request.ts the one place that uses it. Any other name
-  // here is a surprise worth looking into.
+  // `fetch` and `WebSocket` are the ways out, and blockchain-sdk/src/request.ts the one place that uses them. Any
+  // other name here is a surprise worth looking into.
   const reached = worker.flatMap(({ code }) => reachableGlobals(code));
   expect([...new Set(reached)].filter((name) => name !== 'import').sort()).toEqual([
     'AbortSignal',
     'TextDecoder',
     'TextEncoder',
     'URL',
+    'URLSearchParams',
     'chrome',
+    'clearInterval',
     'crypto',
+    'globalThis.WebSocket',
     'globalThis.crypto',
     'globalThis.fetch',
+    'setInterval',
   ]);
 });

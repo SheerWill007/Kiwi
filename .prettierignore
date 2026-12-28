@@ -5,6 +5,8 @@ node_modules/
 # Generated
 dist/
 backend/target/
+backend/.sqlx/
+backend/common/lists.json
 backend/rust-api/openapi.json
 contracts/out/
 contracts/cache/

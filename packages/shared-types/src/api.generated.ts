@@ -4,6 +4,144 @@
  */
 
 export interface paths {
+    readonly "/api/v1/account/approvals": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Who may spend tokens of the account */
+        readonly get: operations["getApprovals"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/account/notifications": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Which news are worth a notification */
+        readonly get: operations["getNotifications"];
+        /** Choose which news are worth a notification */
+        readonly put: operations["setNotifications"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/account/portfolio": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** What the account owns on all networks, and what it is worth */
+        readonly get: operations["getPortfolio"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/account/transactions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Follow a transaction and send news about it */
+        readonly post: operations["followTransaction"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/account/transfers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The payments of the account */
+        readonly get: operations["getTransfers"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/auth/challenges": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Ask for a code to sign in with */
+        readonly post: operations["createChallenge"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/auth/sessions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** Sign in with the signed text */
+        readonly post: operations["createSession"];
+        /** Sign out on all devices */
+        readonly delete: operations["deleteAllSessions"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/auth/sessions/current": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /** Sign out here */
+        readonly delete: operations["deleteCurrentSession"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/health": {
         readonly parameters: {
             readonly query?: never;
@@ -21,10 +159,170 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/live": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Get news as they happen
+         * @description This is a WebSocket. The first message has to be the token. After that the server sends news.
+         */
+        readonly get: operations["live"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/me": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        /** Delete everything that this server knows about the address */
+        readonly delete: operations["deleteEverything"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/metadata": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The encrypted names and settings */
+        readonly get: operations["getMetadata"];
+        /** Replace the encrypted names and settings */
+        readonly put: operations["setMetadata"];
+        readonly post?: never;
+        /** Delete the encrypted names and settings */
+        readonly delete: operations["deleteMetadata"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/networks": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The networks that this server looks after */
+        readonly get: operations["getNetworks"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/prices": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Prices of all currencies and tokens on Kiwi's list */
+        readonly get: operations["getPrices"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/rpc/{chain_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Ask a node of this server
+         * @description The answer has the format of JSON-RPC. This works only if the operator has switched it on.
+         */
+        readonly post: operations["askNode"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/tokens": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Find a token by its name */
+        readonly get: operations["findTokens"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Somebody who may spend a token of the account. */
+        readonly Approval: {
+            /** @description How much is left, as a whole number in the smallest unit. */
+            readonly amount: string;
+            /** Format: date-time */
+            readonly approvedAt: string;
+            /** Format: int64 */
+            readonly chainId: number;
+            /** @description Whether this is more than anybody could ever own. */
+            readonly isUnlimited: boolean;
+            /** @description Usually a contract. */
+            readonly spender: string;
+            readonly token: components["schemas"]["Token"];
+        };
+        readonly ApprovalList: {
+            readonly approvals: readonly components["schemas"]["Approval"][];
+            /**
+             * Format: date-time
+             * @description Since when this server has looked after the account. It does not know what was approved earlier.
+             */
+            readonly since: string;
+            /** @description Networks that do not answer right now, so their approvals are missing. */
+            readonly unreachable: readonly number[];
+        };
+        /** @description What the wallet has to put into the text that it signs. */
+        readonly Challenge: {
+            /** Format: date-time */
+            readonly expiresAt: string;
+            /** Format: date-time */
+            readonly issuedAt: string;
+            /** @description Can be used once. */
+            readonly nonce: string;
+        };
         /** @description The one shape every failed request returns. */
         readonly ErrorBody: {
             readonly code: components["schemas"]["ErrorCode"];
@@ -35,7 +333,15 @@ export interface components {
          * @description Why a request failed. Programs can match on these; they do not change once released.
          * @enum {string}
          */
-        readonly ErrorCode: "not_found" | "method_not_allowed";
+        readonly ErrorCode: "invalid_request" | "unauthorized" | "sign_in_failed" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "too_many_requests" | "internal" | "unavailable";
+        readonly FoundToken: components["schemas"]["Token"] & {
+            /** @description The name of the list that has it. Missing for the tokens on Kiwi's own list. */
+            readonly list?: string | null;
+        };
+        readonly FoundTokens: {
+            /** @description Verified tokens first. */
+            readonly tokens: readonly components["schemas"]["FoundToken"][];
+        };
         readonly HealthResponse: {
             readonly status: components["schemas"]["HealthStatus"];
             /** @description Version of the running service. */
@@ -43,6 +349,196 @@ export interface components {
         };
         /** @enum {string} */
         readonly HealthStatus: "ok";
+        /**
+         * @description The first message of the wallet. Browsers cannot send a header with a WebSocket, and an address with a token in it
+         *     would end up in logs.
+         */
+        readonly Hello: {
+            readonly token: string;
+        };
+        /** @description Something that the account owns. */
+        readonly Holding: {
+            /** @description A whole number in the smallest unit. */
+            readonly amount: string;
+            /** Format: int64 */
+            readonly chainId: number;
+            /** Format: int32 */
+            readonly decimals: number;
+            readonly symbol: string;
+            /** @description Missing for the currency of the network. */
+            readonly token?: string | null;
+            /** @description In US dollars. Missing if the price is not known. */
+            readonly usd?: string | null;
+        };
+        /** @description What the server sends. */
+        readonly LiveMessage: {
+            /** @enum {string} */
+            readonly kind: "ready";
+        } | {
+            /** Format: int64 */
+            readonly chainId: number;
+            /** @enum {string} */
+            readonly kind: "transfers";
+            readonly notify: boolean;
+        } | {
+            /** Format: int64 */
+            readonly chainId: number;
+            /** @enum {string} */
+            readonly kind: "approvals";
+            readonly notify: boolean;
+        } | {
+            /** Format: int64 */
+            readonly chainId: number;
+            readonly hash: string;
+            /** @enum {string} */
+            readonly kind: "transaction";
+            readonly notify: boolean;
+        } | {
+            /** @enum {string} */
+            readonly kind: "everything";
+        };
+        readonly Metadata: {
+            /** @description Encrypted by the wallet, in hexadecimal. */
+            readonly contents: string;
+            /**
+             * Format: int64
+             * @description Grows with every change.
+             */
+            readonly version: number;
+        };
+        readonly NetworkStatus: {
+            /** Format: int64 */
+            readonly chainId: number;
+            /**
+             * Format: date-time
+             * @description Since when no payment is missing.
+             */
+            readonly completeSince?: string | null;
+            /**
+             * Format: date-time
+             * @description When the indexer last looked. Missing if it never did.
+             */
+            readonly indexedAt?: string | null;
+        };
+        readonly Networks: {
+            readonly networks: readonly components["schemas"]["NetworkStatus"][];
+        };
+        readonly NewMetadata: {
+            /**
+             * Format: int64
+             * @description The version that this one is based on, or 0 if there is none yet.
+             */
+            readonly basedOn: number;
+            /** @description Encrypted by the wallet, in hexadecimal. */
+            readonly contents: string;
+        };
+        readonly NewSession: {
+            /** Format: date-time */
+            readonly expiresAt: string;
+            /** @description To be sent with every request, as `Authorization: Bearer …`. It is shown only now. */
+            readonly token: string;
+        };
+        readonly NewVersion: {
+            /** Format: int64 */
+            readonly version: number;
+        };
+        /** @description Which news somebody wants to be told about, even if they are not looking. */
+        readonly Notifications: {
+            /** @description Somebody may spend a token. */
+            readonly approvals: boolean;
+            /** @description Something that was sent is through, or has failed. */
+            readonly finished: boolean;
+            /** @description Money has arrived. */
+            readonly incoming: boolean;
+        };
+        readonly Portfolio: {
+            /** @description The verified tokens and currencies that the account owns, on all networks. */
+            readonly holdings: readonly components["schemas"]["Holding"][];
+            /** @description Whether something is missing in the total, because its price is not known or a network does not answer. */
+            readonly isComplete: boolean;
+            /** @description The value of everything with a known price, in US dollars. */
+            readonly totalUsd: string;
+            /** @description Networks that do not answer right now. */
+            readonly unreachable: readonly number[];
+        };
+        /** @description What one whole unit of something is worth. */
+        readonly Price: {
+            /** Format: int64 */
+            readonly chainId: number;
+            /** @description Missing for the currency of the network. */
+            readonly token?: string | null;
+            /** Format: date-time */
+            readonly updatedAt: string;
+            /** @description A decimal number of US dollars. */
+            readonly usd: string;
+        };
+        readonly Prices: {
+            /** @description Whatever is missing here has no known price. */
+            readonly prices: readonly components["schemas"]["Price"][];
+        };
+        /**
+         * @description What somebody signs in for. It is part of the text, so the user knows it.
+         * @enum {string}
+         */
+        readonly Purpose: "account" | "metadata";
+        /** @description A question to a node, as in JSON-RPC. */
+        readonly Question: {
+            readonly id: Record<string, never>;
+            readonly method: string;
+            readonly params?: readonly Record<string, never>[];
+        };
+        /** @description A transaction that the wallet has just sent. */
+        readonly Sent: {
+            /** Format: int64 */
+            readonly chainId: number;
+            readonly hash: string;
+        };
+        readonly SignIn: {
+            readonly address: string;
+            readonly nonce: string;
+            readonly purpose: components["schemas"]["Purpose"];
+            /** @description Of the whole text, made with `personal_sign`. */
+            readonly signature: string;
+        };
+        readonly Token: {
+            readonly address: string;
+            /** Format: int32 */
+            readonly decimals: number;
+            /** @description Whether it is on Kiwi's own list. Anybody can make a token with any name. */
+            readonly isVerified: boolean;
+            readonly name: string;
+            readonly symbol: string;
+        };
+        /** @description A payment to or from the account. */
+        readonly Transfer: {
+            /** @description A whole number in the smallest unit. */
+            readonly amount: string;
+            /** Format: int64 */
+            readonly block: number;
+            /** Format: int64 */
+            readonly chainId: number;
+            readonly recipient?: string | null;
+            readonly sender?: string | null;
+            /** Format: date-time */
+            readonly time: string;
+            readonly token?: components["schemas"]["Token"] | null;
+            /**
+             * @description Missing if a contract paid in the currency of the network, because most networks do not say which transaction
+             *     that was.
+             */
+            readonly transaction?: string | null;
+        };
+        readonly TransferPage: {
+            /** @description To be sent as `before` to get older ones. Missing if there are none. */
+            readonly next?: string | null;
+            /**
+             * Format: date-time
+             * @description Since when this server has looked after the account. It does not know what happened earlier.
+             */
+            readonly since: string;
+            /** @description The newest first. */
+            readonly transfers: readonly components["schemas"]["Transfer"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -52,6 +548,343 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly getApprovals: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Approvals that are still valid now */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ApprovalList"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getNotifications: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The choice of the user, or everything */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly setNotifications: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["Notifications"];
+            };
+        };
+        readonly responses: {
+            /** @description Stored */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getPortfolio: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Currencies and verified tokens */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly followTransaction: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["Sent"];
+            };
+        };
+        readonly responses: {
+            /** @description The server follows it */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This is no transaction, or too many are waiting */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This server does not know the network */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getTransfers: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Only payments on this network. */
+                readonly chainId?: number;
+                /** @description Only payments before this place in the list. */
+                readonly before?: string;
+                /** @description How many, up to 50. */
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Payments since the account was connected */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferPage"];
+                };
+            };
+            /** @description A place that does not exist */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly createChallenge: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description A code that works once, for five minutes */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description Too many attempts */
+            readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly createSession: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        readonly responses: {
+            /** @description Signed in */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["NewSession"];
+                };
+            };
+            /** @description The code or the signature is not right */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly deleteAllSessions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description No token of this address works any more */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly deleteCurrentSession: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The token no longer works */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     readonly getHealth: {
         readonly parameters: {
             readonly query?: never;
@@ -68,6 +901,323 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    readonly live: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Send the token now */
+            readonly 101: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["LiveMessage"];
+                };
+            };
+            /** @description Too many connections */
+            readonly 429: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly deleteEverything: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Nothing is left */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getMetadata: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description The latest version */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Metadata"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing has been stored yet */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly setMetadata: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["NewMetadata"];
+            };
+        };
+        readonly responses: {
+            /** @description Stored */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["NewVersion"];
+                };
+            };
+            /** @description This is not hexadecimal, or empty */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Another device has stored something since */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 256 KiB */
+            readonly 413: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly deleteMetadata: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Nothing is left */
+            readonly 204: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getNetworks: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Each network, and how current it is */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Networks"];
+                };
+            };
+        };
+    };
+    readonly getPrices: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Prices in US dollars, not older than their source allows */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["Prices"];
+                };
+            };
+            /** @description No price can be read right now */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly askNode: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                /** @description The network */
+                readonly chain_id: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["Question"];
+            };
+        };
+        readonly responses: {
+            /** @description The answer of the node */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": Record<string, never>;
+                };
+            };
+            /** @description A question that the wallet never asks */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Switched off, or an unknown network */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No node answers */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly findTokens: {
+        readonly parameters: {
+            readonly query: {
+                readonly chainId: number;
+                /** @description The beginning of the symbol, or a part of the name. At least two characters. */
+                readonly text: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Up to 20 tokens */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["FoundTokens"];
+                };
+            };
+            /** @description Fewer than two characters */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.chain_id, a.token, a.spender, a.approved_at, k.symbol, k.name, k.decimals, k.is_verified\n         FROM token_approvals a JOIN tokens k ON k.chain_id = a.chain_id AND k.address = a.token\n         WHERE a.account = $1 ORDER BY a.approved_at DESC LIMIT 500",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chain_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "token_approvals",
+            "name": "chain_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "token",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_approvals",
+            "name": "token"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "spender",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "token_approvals",
+            "name": "spender"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "approved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "token_approvals",
+            "name": "approved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "symbol",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "symbol"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "decimals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_verified",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "is_verified"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "beb9e3c23bc763a285633b4e5b06173622767d2fd2d2324c853375dcbc09818a"
+}

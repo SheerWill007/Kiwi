@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 
-import { about, short } from '../src/app/numbers.ts';
+import { about, dollars, short, worth } from '../src/app/numbers.ts';
 
 describe('a short amount', () => {
   test.each([
@@ -30,4 +30,21 @@ test('a fee is rounded up, because it is better to be surprised by a lower one',
   expect(about('0.0000231')).toBe('0.000024');
   expect(about('0.000000001136')).toBe('0.0000000012');
   expect(about('0')).toBe('0');
+});
+
+test.each([
+  [0, '$0.00'],
+  [0.004, 'Less than $0.01'],
+  [1484.2499, '$1,484.24'],
+  [1_234_567.899, '$1,234,567.89'],
+])('%d dollars are never shown as more than that', (value, text) => {
+  expect(dollars(value)).toBe(text);
+});
+
+test('a fee is never shown as less than it is', () => {
+  expect(dollars(0.0401, 'ceil')).toBe('$0.05');
+});
+
+test('an amount is worth its price', () => {
+  expect(worth('0.25', '1542.96')).toBeCloseTo(385.74);
 });

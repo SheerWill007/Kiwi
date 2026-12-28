@@ -1,4 +1,9 @@
-import { createServer, type RequestListener, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from 'node:http';
 
 import { listen } from './ports.ts';
 
@@ -17,7 +22,7 @@ export const error = (code: number, message: string) => new RpcError(code, messa
 
 interface Options {
   /** Answers everything in a way that is no JSON-RPC, such as a web page or nothing at all. */
-  readonly instead?: (response: ServerResponse) => void;
+  readonly instead?: (response: ServerResponse, request: IncomingMessage, body: unknown) => void;
 }
 
 /**
@@ -66,7 +71,7 @@ export async function fakeServer(given: Answers = {}, { instead }: Options = {})
       bodies.push(body);
       headers.push(request.headers);
       if (instead) {
-        instead(response);
+        instead(response, request, body);
         return;
       }
 

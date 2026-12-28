@@ -15,7 +15,10 @@ describe.each([
 ])('a backup from version $version', ({ version, file, settings }) => {
   test('still opens', async () => {
     const wallet = await unlockWallet(file.vault, file.password);
-    expect(await viewWallet(wallet)).toEqual({ ...file.view, settings });
+    // The files are from a time when a view had no numbers.
+    const numbers = [0, 1, 2, null];
+    const accounts = file.view.accounts.map((account, at) => ({ ...account, number: numbers[at] }));
+    expect(await viewWallet(wallet)).toEqual({ ...file.view, accounts, settings });
     expect((await revealPhrase(file.vault, file.password)).join(' ')).toBe(
       foundry.accounts[0]?.phrase,
     );

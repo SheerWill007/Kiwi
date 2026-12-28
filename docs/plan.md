@@ -9,8 +9,8 @@ one starts. A feature stays out of the interface until it works.
 | 2     | Wallet cryptography                            | Official BIP-39, BIP-32 and signing vectors pass, vault rejects tampering             | Done        |
 | 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | Done        |
 | 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Done        |
-| 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | In review   |
-| 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Not started |
+| 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Almost done |
+| 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | In review   |
 | 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Not started |
 | 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | Not started |
 | 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | Not started |
@@ -22,9 +22,9 @@ one starts. A feature stays out of the interface until it works.
 proof is a real node on our own computer, copies of all seven networks, and transfers that were prepared but not
 sent on the live ones.
 
-**Moved from Phase 5 to Phase 6:** incoming payments in the history, prices and portfolio value, viewing and revoking
-approvals, and token lists of other people. [Decision 0013](decisions/0013-tokens-and-what-waits-for-the-indexer.md)
-explains why.
+**Not part of Phase 6:** the table for NFT metadata comes with NFTs in Phase 8, and the one for connected dApps with
+dApp permissions in Phase 9. A public server of Kiwi, and a container image to run one, belong to deployment in
+Phase 12. Until then, whoever wants the optional services runs [their own server](../backend/README.md).
 
 The extension has wallet screens since Phase 3. Phase 7 adds what dApps need: the provider, the content
 script and the approval windows. From then on the web app can connect to the extension as well.

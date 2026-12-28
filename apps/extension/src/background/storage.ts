@@ -1,4 +1,4 @@
-import type { PackedTransaction } from '@kiwi-wallet/blockchain-sdk';
+import type { PackedTransaction, Token } from '@kiwi-wallet/blockchain-sdk';
 
 /** An unlocked wallet, and when it locks itself. Chrome keeps this in memory and never writes it to disk. */
 export interface Session {
@@ -11,8 +11,10 @@ export interface Session {
 /** A transaction that waits for the user's approval. It is ready to sign, and in memory like the session. */
 export interface Draft {
   readonly id: string;
-  readonly kind: 'send' | 'speed-up' | 'cancel';
+  readonly kind: 'send' | 'speed-up' | 'cancel' | 'revoke';
   readonly transaction: PackedTransaction;
+  /** The token that was shown, or `null` for the currency of the network. */
+  readonly token: Token | null;
   /** Milliseconds since 1970. */
   readonly createdAt: number;
 }
@@ -34,6 +36,9 @@ export interface WalletStorage {
 
 export const AUTO_LOCK = 'auto-lock';
 
+/** Tells open pages that something is new, although the vault is still the same. */
+export const markChange = (): Promise<void> => chrome.storage.local.set({ changedAt: Date.now() });
+
 /**
  * `chrome.storage.local` holds the encrypted vault, and `chrome.storage.session` the key to it. Pages watch
  * the first one to notice changes, so `changedAt` marks those that do not touch the vault. It is never the
@@ -43,7 +48,6 @@ export function browserStorage(): WalletStorage {
   const { alarms, storage } = chrome;
   // Content scripts can read this storage unless it is switched off. Nothing is saved before that.
   const restricted = storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-  const markChange = () => storage.local.set({ changedAt: Date.now() });
 
   return {
     async loadVault() {

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM audit_events WHERE happened_at < now() - interval '180 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e742607476ca836cec79521add68f77da84e5e9bd7a12c7d3f776b3e39594bfe"
+}

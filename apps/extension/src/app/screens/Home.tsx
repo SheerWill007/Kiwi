@@ -3,28 +3,36 @@ import { ChevronDownIcon } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router';
 
+import type { Answer } from '../../protocol.ts';
 import { shortAddress } from '../address.tsx';
-import { useActivity, useAnswer } from '../answers.ts';
+import { useAnswer, usePrices } from '../answers.ts';
+import { useHistory } from '../history.ts';
 import { Screen, StepLink } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
-import { short } from '../numbers.ts';
+import { dollars, short, worth } from '../numbers.ts';
+import { Value } from '../value.tsx';
 import { checkConnection, useOpenWallet, useWallet } from '../wallet.ts';
-import { ActivityRow } from './Activity.tsx';
+import { History } from './Activity.tsx';
 
 const REFRESH_EVERY = 15_000;
 const RECENT = 3;
 
 /** What the account in use has on the network in use. */
 export function Home() {
-  const { accounts, selected, hasPhrase, backedUp } = useOpenWallet();
+  const { accounts, selected, hasPhrase, backedUp, services } = useOpenWallet();
   const { symbol, isTest } = useNetwork();
-  const { answer: balances, hasFailed } = useAnswer('getBalances', {}, REFRESH_EVERY);
-  const { entries } = useActivity();
+  const { answer: balances, hasFailed } = useAnswer(
+    'getBalances',
+    {},
+    { every: REFRESH_EVERY, followsWallet: true },
+  );
+  const prices = usePrices();
+  const { items } = useHistory();
   const account = accounts.find(({ address }) => address === selected);
   const owned = balances?.tokens.filter(
     ({ token, balance }) => balance !== '0' || !token.isVerified,
   );
-  const recent = entries?.slice(0, RECENT);
+  const recent = items?.slice(0, RECENT);
   // Whoever comes back here has finished a transfer or given it up.
   useEffect(() => {
     useWallet.setState({ review: undefined, wish: undefined });
@@ -47,15 +55,18 @@ export function Home() {
           <span className="sr-only">Choose another account</span>
           <ChevronDownIcon className="size-4 text-moss" />
         </Link>
-        <p className="text-4xl font-medium tracking-tight" title={balances?.native}>
-          {balances ? (
-            short(balances.native)
-          ) : (
-            <span className="text-edge">{hasFailed ? 'Unknown' : '…'}</span>
-          )}{' '}
-          <span className="text-2xl text-moss">{symbol}</span>
-          {isTest && <span className="block text-sm text-moss">Test money, worth nothing</span>}
-        </p>
+        <div>
+          <p className="text-4xl font-medium tracking-tight" title={balances?.native}>
+            {balances ? (
+              short(balances.native)
+            ) : (
+              <span className="text-edge">{hasFailed ? 'Unknown' : '…'}</span>
+            )}{' '}
+            <span className="text-2xl text-moss">{symbol}</span>
+          </p>
+          {isTest && <p className="text-sm text-moss">Test money, worth nothing</p>}
+          {balances && <Total balances={balances} prices={prices} />}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -98,8 +109,13 @@ export function Home() {
                     {token.isVerified ? token.name : 'Unverified'}
                   </span>
                 </span>
-                <span title={balance ?? undefined}>
-                  {balance === null ? 'Unknown' : short(balance)}
+                <span className="shrink-0 text-right">
+                  <span title={balance ?? undefined}>
+                    {balance === null ? 'Unknown' : short(balance)}
+                  </span>
+                  {balance !== null && (
+                    <Value prices={prices} amount={balance} token={token.address} />
+                  )}
                 </span>
               </li>
             ))}
@@ -113,16 +129,57 @@ export function Home() {
 
       <Section title="Activity" to="/activity" action="Show all">
         {recent && recent.length > 0 ? (
-          <ul>
-            {recent.map((entry, at) => (
-              <ActivityRow key={entry.hash} entry={entry} position={at + 1} />
-            ))}
-          </ul>
+          <History items={recent} />
         ) : (
-          <p className="text-sm text-moss">What you send with Kiwi appears here.</p>
+          <p className="text-sm text-moss">
+            {services?.isConnected
+              ? 'What you send and receive appears here.'
+              : 'What you send with Kiwi appears here.'}
+          </p>
         )}
       </Section>
     </Screen>
+  );
+}
+
+interface TotalProps {
+  readonly balances: Answer<'getBalances'>;
+  readonly prices: ReturnType<typeof usePrices>;
+}
+
+/** What everything on this network is worth together. It never claims to be complete if something has no price. */
+function Total({ balances, prices }: TotalProps) {
+  const { name } = useNetwork();
+  const isConnected = useOpenWallet().services?.isConnected;
+  if (prices === 'off') return null;
+  const owned = [
+    { amount: balances.native, price: prices === 'loading' ? undefined : prices[''] },
+    ...balances.tokens
+      .filter(({ balance }) => balance !== '0')
+      .map(({ token, balance }) => ({
+        amount: balance ?? '0',
+        price: prices === 'loading' || balance === null ? undefined : prices[token.address],
+      })),
+  ];
+  const known = owned.flatMap(({ amount, price }) =>
+    price === undefined ? [] : [worth(amount, price)],
+  );
+  const sum = dollars(known.reduce((total, value) => total + value, 0));
+  const text =
+    prices === 'loading'
+      ? '…'
+      : known.length === 0
+        ? 'Price unavailable'
+        : `${known.length < owned.length ? 'At least ' : ''}${sum} on ${name}`;
+  return (
+    <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 text-moss">
+      {text}
+      {isConnected && (
+        <Link to="/portfolio" className="text-sm hover:text-chalk">
+          All networks
+        </Link>
+      )}
+    </p>
   );
 }
 

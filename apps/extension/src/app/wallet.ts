@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
 
 import type { Answer, Fields, RequestName, Review, WalletState } from '../protocol.ts';
@@ -78,6 +79,17 @@ export async function request<N extends RequestName>(
 /** For controls outside a form, which have no place for an error. What the page shows next explains it. */
 export function ask<N extends RequestName>(name: N, fields: Fields<N>): void {
   request(name, fields).catch(() => undefined);
+}
+
+/** Looks for changes from the user's other devices, whenever a page of the open wallet appears. */
+export function useCatchUp(): void {
+  const isOn = useWallet(
+    ({ state }) => state?.status === 'unlocked' && typeof state.services?.syncedAt === 'number',
+  );
+  useEffect(() => {
+    // The settings say when it last worked, and offer to try again.
+    if (isOn) send('syncNow', {}).catch(() => undefined);
+  }, [isOn]);
 }
 
 let checks = 0;

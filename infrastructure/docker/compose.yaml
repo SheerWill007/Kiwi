@@ -1,4 +1,4 @@
-# Local services. Phase 6 adds PostgreSQL and Redis.
+# Local services, reachable from this computer only.
 name: kiwi
 
 services:
@@ -16,3 +16,37 @@ services:
       interval: 2s
       timeout: 2s
       retries: 10
+
+  # What the optional server needs. .env.example has the addresses that go with these two.
+  postgres:
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_USER: kiwi
+      POSTGRES_DB: kiwi
+      # For development on this computer. A server for other people needs a password.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Through the network, because the server that only prepares the database does not listen there.
+      test: ['CMD', 'pg_isready', '--host', '127.0.0.1', '--username', 'kiwi']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # Holds nothing that has to last: codes for signing in, limits and prices.
+  redis:
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  postgres:

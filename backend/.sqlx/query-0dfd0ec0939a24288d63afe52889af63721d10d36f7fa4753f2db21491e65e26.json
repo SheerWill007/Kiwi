@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification_preferences (user_id, incoming, finished, approvals) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (user_id) DO UPDATE\n         SET incoming = excluded.incoming, finished = excluded.finished, approvals = excluded.approvals",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0dfd0ec0939a24288d63afe52889af63721d10d36f7fa4753f2db21491e65e26"
+}

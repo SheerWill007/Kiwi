@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.table_name || '.' || c.column_name AS \"name!\" FROM information_schema.columns c\n               WHERE c.table_schema = 'public' AND c.table_name NOT LIKE '\\_sqlx%' AND c.data_type = 'bytea'\n               AND NOT EXISTS (\n                   SELECT FROM pg_constraint\n                   WHERE conrelid = c.table_name::regclass AND contype = 'c'\n                   AND pg_get_constraintdef(oid) LIKE '%octet_length(' || c.column_name || ') = %'\n               ) AND NOT EXISTS (\n                   SELECT FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]\n                   WHERE k.conrelid = c.table_name::regclass AND k.contype = 'f' AND a.attname = c.column_name\n               )\n               ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "af95b7777c24436c535049913558cdea8080ff1dad4a1bd35ee74460ac57a1dc"
+}

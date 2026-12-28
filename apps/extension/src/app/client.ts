@@ -15,11 +15,17 @@ export class RequestError extends Error {
 const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
   'approve',
   'findKiwi3Money',
+  'findListedTokens',
   'followActivity',
   'getActivity',
+  'getApprovals',
   'getBackupFile',
   'getBalances',
   'getLatestBlock',
+  'getNotifications',
+  'getPayments',
+  'getPortfolio',
+  'getPrices',
   'getState',
   'getTokens',
   'getTransferFee',
@@ -27,8 +33,11 @@ const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
   'inspectServer',
   'lookUpToken',
   'prepareReplacement',
+  'prepareRevoke',
   'prepareTransfer',
   'previewKiwi3Accounts',
+  'setNotifications',
+  'syncNow',
 ]);
 
 /** Asks the service worker for something. Only it receives this, because no page listens for messages. */

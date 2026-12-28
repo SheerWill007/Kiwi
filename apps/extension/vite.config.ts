@@ -17,5 +17,6 @@ export default defineConfig({
       },
     },
   },
-  test: { name: 'extension', environment: 'jsdom' },
+  // These open whole screens and look for accessibility problems, which takes a while on a busy computer.
+  test: { name: 'extension', environment: 'jsdom', testTimeout: 20_000 },
 });

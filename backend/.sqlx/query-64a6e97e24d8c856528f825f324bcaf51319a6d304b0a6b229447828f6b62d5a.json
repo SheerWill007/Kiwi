@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT FROM token_transfers\n               WHERE account = $1 AND chain_id = $2 AND block_number = $3 AND position >= 0 AND token IS NULL\n           ) AS \"found!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "found!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "64a6e97e24d8c856528f825f324bcaf51319a6d304b0a6b229447828f6b62d5a"
+}

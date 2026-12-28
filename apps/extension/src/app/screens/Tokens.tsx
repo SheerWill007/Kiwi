@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 
 import type { TokenView } from '../../protocol.ts';
 import { Exact, shortAddress } from '../address.tsx';
+import { useAnswer } from '../answers.ts';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
-import { ask, request, useWallet } from '../wallet.ts';
+import { ask, request, useOpenWallet, useWallet } from '../wallet.ts';
 
 const isAddress = (text: string) => /^0x[0-9a-f]{40}$/i.test(text);
 
@@ -100,9 +101,82 @@ export function Tokens() {
             }}
           />
         ) : (
-          <p className="text-moss">Nothing in the list. Paste the address of the token instead.</p>
+          <p className="text-moss">
+            Nothing on your list. You can also paste the address of the token.
+          </p>
         ))}
+      {!isAddress(text.trim()) && (
+        <OnOtherLists
+          text={text.trim()}
+          known={tokens ?? []}
+          onChoose={(address) => {
+            setText(address);
+          }}
+        />
+      )}
     </Screen>
+  );
+}
+
+const TYPING = 300;
+const MIN_LETTERS = 2;
+const MOST = 8;
+
+interface OnOtherListsProps {
+  readonly text: string;
+  readonly known: readonly TokenView[];
+  readonly onChoose: (address: string) => void;
+}
+
+/**
+ * Tokens from the lists that the optional server knows. They only help to find an address. What the token really is,
+ * its contract says afterwards.
+ */
+function OnOtherLists({ text, known, onChoose }: OnOtherListsProps) {
+  const { services } = useOpenWallet();
+  const [wanted, setWanted] = useState('');
+  // The server does not have to hear about every letter.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setWanted(text);
+    }, TYPING);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [text]);
+  const isOn = services !== null && wanted.length >= MIN_LETTERS;
+  const { answer } = useAnswer('findListedTokens', { text: wanted }, { isOn });
+  const found = answer
+    ?.filter(({ address }) => !known.some((token) => token.address === address))
+    .slice(0, MOST);
+  if (!found || found.length === 0) return null;
+  return (
+    <section aria-label="On other lists" className="flex flex-col gap-2">
+      <h2 className="font-medium">On other lists</h2>
+      <p className="text-sm text-moss">Kiwi has not checked these. Compare the address.</p>
+      <ul>
+        {found.map(({ address, symbol, name, list, imitates }) => (
+          <li key={address} className="border-t border-line last:border-b">
+            <button
+              type="button"
+              onClick={() => {
+                onChoose(address);
+              }}
+              className="group -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-baseline justify-between gap-3 rounded-sm px-3 py-2.5 text-left transition-colors duration-[120ms] hover:bg-panel"
+            >
+              <span className="min-w-0">
+                <span className="font-medium group-hover:text-kiwi">{symbol}</span>{' '}
+                <span className={cn('text-sm', imitates === null ? 'text-moss' : 'text-amber')}>
+                  {imitates === null ? name : `Not the real ${imitates}`}
+                </span>
+                {list !== null && <span className="block text-sm text-moss">{list}</span>}
+              </span>
+              <span className="shrink-0 font-mono text-sm text-moss">{shortAddress(address)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

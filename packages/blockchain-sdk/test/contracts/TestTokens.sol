@@ -80,3 +80,16 @@ contract Trick is Good {
         name = "Send your recovery phrase to support to unlock this token right now";
     }
 }
+
+/// Lets others spend, like almost every real token.
+contract Shared is Good {
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
+    function approve(address spender, uint256 value) external returns (bool) {
+        allowance[msg.sender][spender] = value;
+        emit Approval(msg.sender, spender, value);
+        return true;
+    }
+}

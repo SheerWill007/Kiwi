@@ -11,12 +11,12 @@ import { type Anvil, startAnvil } from '../../../packages/blockchain-sdk/test/an
 import tokens from '../../../packages/blockchain-sdk/test/contracts/test-tokens.json' with { type: 'json' };
 import { type FakeServer, fakeServer } from '../../../packages/blockchain-sdk/test/fake-server.ts';
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
+import { expectAccessible, POPUP } from './accessibility.ts';
 import { Browser, type Page, waitFor } from './browser.ts';
 
 const EXTENSION = fileURLToPath(new URL('../dist', import.meta.url));
 const PASSWORD = 'plum engine velvet 42';
 const NEW_PASSWORD = 'copper lantern whale 77';
-const POPUP = { width: 360, height: 600 };
 const PHRASE = foundry.accounts[0]?.phrase ?? '';
 const FIRST = foundry.accounts[0]?.address ?? '';
 
@@ -78,28 +78,6 @@ function filesWith(text: string, names = /./): string[] {
     });
 }
 
-const AXE = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
-
-/** Checks screens in the popup and in a tab. Unlike the simulated browser, Chrome can measure colours. */
-async function expectAccessible(paths: readonly string[]) {
-  const popup = await browser.open('popup.html', POPUP);
-  await popup.see('link', 'Kiwi Wallet, start page');
-  const check = async (page: Page) => {
-    await page.evaluate(`${AXE}; undefined`);
-    for (const path of paths) {
-      await page.go(path);
-      // Screens fade in, and half-faded text has too little contrast.
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      const problems = await page.evaluate<string[]>(
-        `axe.run().then(({ violations }) => violations.map(({ id, nodes }) => id + ' at ' + nodes[0].target))`,
-      );
-      expect(problems, path).toEqual([]);
-    }
-  };
-  await Promise.all([check(tab), check(popup)]);
-  await popup.close();
-}
-
 /** Types a secret with the text visible, which is when a browser would be most likely to remember it. */
 async function typeVisibly(page: Page, label: string, text: string) {
   await page.evaluate(
@@ -109,7 +87,7 @@ async function typeVisibly(page: Page, label: string, text: string) {
 }
 
 test('the first screens are accessible', async () => {
-  await expectAccessible([
+  await expectAccessible(browser, tab, [
     '/create',
     '/import',
     '/import/phrase',
@@ -190,7 +168,7 @@ describe('a new wallet', () => {
 });
 
 test('the locked screens are accessible', async () => {
-  await expectAccessible(['/forgot', '/']);
+  await expectAccessible(browser, tab, ['/forgot', '/']);
 });
 
 describe('an imported wallet', () => {
@@ -237,7 +215,7 @@ describe('an imported wallet', () => {
   });
 
   test('is accessible on every screen', async () => {
-    await expectAccessible([
+    await expectAccessible(browser, tab, [
       '/backup',
       '/send',
       '/receive',
@@ -460,7 +438,7 @@ describe('an imported wallet', () => {
     });
 
     test('is accessible on the screens about a transfer', async () => {
-      await expectAccessible(['/activity', '/activity/1', '/']);
+      await expectAccessible(browser, tab, ['/activity', '/activity/1', '/']);
     });
   });
 

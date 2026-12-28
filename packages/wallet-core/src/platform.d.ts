@@ -5,6 +5,18 @@ interface AesGcmKey {
   readonly type: string;
 }
 
+/** Only good for deriving keys, so it cannot be mistaken for one that encrypts. */
+interface HkdfSecret {
+  readonly algorithm: { readonly name: string };
+}
+
+interface HkdfSettings {
+  readonly name: 'HKDF';
+  readonly hash: 'SHA-256';
+  readonly salt: Uint8Array<ArrayBuffer>;
+  readonly info: Uint8Array<ArrayBuffer>;
+}
+
 interface AesGcmSettings {
   readonly name: 'AES-GCM';
   readonly iv: Uint8Array<ArrayBuffer>;
@@ -22,6 +34,14 @@ declare const crypto: {
       extractable: false,
       usages: ('encrypt' | 'decrypt')[],
     ): Promise<AesGcmKey>;
+    importKey(
+      format: 'raw',
+      secret: Uint8Array<ArrayBuffer>,
+      algorithm: 'HKDF',
+      extractable: false,
+      usages: ['deriveBits'],
+    ): Promise<HkdfSecret>;
+    deriveBits(settings: HkdfSettings, secret: HkdfSecret, bits: number): Promise<ArrayBuffer>;
     encrypt(
       settings: AesGcmSettings,
       key: AesGcmKey,

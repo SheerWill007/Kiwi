@@ -43,6 +43,8 @@ const FIELD_OF: Partial<Record<ErrorCode, string>> = {
   recipient: 'to',
   'server-address': 'server',
   'server-chain': 'server',
+  'services-offline': 'server',
+  'services-refused': 'server',
   'vault-damaged': 'backup',
   'vault-unreadable': 'backup',
   'vault-version': 'backup',

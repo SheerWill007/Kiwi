@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM token_transfers\n             WHERE account = $1 AND chain_id = $2 AND block_number = $3 AND position = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0406961b99af093713b2e8ffb604ff6d4ac89414479b3b8b2817974bf9cee009"
+}

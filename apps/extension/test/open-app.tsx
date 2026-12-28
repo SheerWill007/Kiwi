@@ -1,3 +1,4 @@
+import { Services } from '@kiwi-wallet/blockchain-sdk';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { expect, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { createListener } from '../src/background/listener.ts';
 import { createWalletService } from '../src/background/service.ts';
 import type { Reply, RequestName } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
+import { fakeServices } from './fake-services.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 export const PASSWORD = 'a long enough password';
@@ -24,12 +26,28 @@ export function openBrowser() {
   const world = memoryStorage();
   const now = () => world.clock.now;
   const internet = fakeInternet(now);
-  const service = createWalletService(world.storage, internet.connections, now);
+  /** The optional server. Nothing is connected to it until a test does that. */
+  const server = fakeServices(now);
+  const service = createWalletService(
+    world.storage,
+    internet.connections,
+    now,
+    (address) => new Services(address, { fetch: server.fetch }),
+  );
   const listen = createListener(service, OWN);
   const requests: string[] = [];
   const unanswered = new Set<Promise<Reply>>();
   const lost = new Set<string>();
+  /** What Chrome would answer if Kiwi asked whether it may show messages. */
+  const messages = { isAllowed: false, willAllow: true };
   vi.stubGlobal('chrome', {
+    permissions: {
+      contains: () => Promise.resolve(messages.isAllowed),
+      request: () => {
+        messages.isAllowed ||= messages.willAllow;
+        return Promise.resolve(messages.isAllowed);
+      },
+    },
     runtime: {
       sendMessage: (message: { name: string }) => {
         requests.push(message.name);
@@ -71,7 +89,7 @@ export function openBrowser() {
   /** The next request of this kind is carried out, but the page never hears about it. */
   const loseAnswer = (name: RequestName) => lost.add(name);
 
-  return { ...world, internet, service, requests, open, finish, loseAnswer };
+  return { ...world, internet, server, messages, service, requests, open, finish, loseAnswer };
 }
 
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;

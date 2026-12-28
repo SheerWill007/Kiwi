@@ -9,6 +9,426 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/account/approvals": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Who may spend tokens of the account",
+        "operationId": "getApprovals",
+        "responses": {
+          "200": {
+            "description": "Approvals that are still valid now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/notifications": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Which news are worth a notification",
+        "operationId": "getNotifications",
+        "responses": {
+          "200": {
+            "description": "The choice of the user, or everything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Choose which news are worth a notification",
+        "operationId": "setNotifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Notifications"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Stored"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/portfolio": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "What the account owns on all networks, and what it is worth",
+        "operationId": "getPortfolio",
+        "responses": {
+          "200": {
+            "description": "Currencies and verified tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Portfolio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/transactions": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Follow a transaction and send news about it",
+        "operationId": "followTransaction",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The server follows it"
+          },
+          "400": {
+            "description": "This is no transaction, or too many are waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server does not know the network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/transfers": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The payments of the account",
+        "operationId": "getTransfers",
+        "parameters": [
+          {
+            "name": "chainId",
+            "in": "query",
+            "description": "Only payments on this network.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only payments before this place in the list.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many, up to 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Payments since the account was connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A place that does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/challenges": {
+      "post": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Ask for a code to sign in with",
+        "operationId": "createChallenge",
+        "responses": {
+          "201": {
+            "description": "A code that works once, for five minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "post": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Sign in with the signed text",
+        "operationId": "createSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The code or the signature is not right",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Sign out on all devices",
+        "operationId": "deleteAllSessions",
+        "responses": {
+          "204": {
+            "description": "No token of this address works any more"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/current": {
+      "delete": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Sign out here",
+        "operationId": "deleteCurrentSession",
+        "responses": {
+          "204": {
+            "description": "The token no longer works"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -29,10 +449,486 @@
           }
         }
       }
+    },
+    "/api/v1/live": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Get news as they happen",
+        "description": "This is a WebSocket. The first message has to be the token. After that the server sends news.",
+        "operationId": "live",
+        "responses": {
+          "101": {
+            "description": "Send the token now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveMessage"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me": {
+      "delete": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Delete everything that this server knows about the address",
+        "operationId": "deleteEverything",
+        "responses": {
+          "204": {
+            "description": "Nothing is left"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/metadata": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "The encrypted names and settings",
+        "operationId": "getMetadata",
+        "responses": {
+          "200": {
+            "description": "The latest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metadata"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing has been stored yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Replace the encrypted names and settings",
+        "operationId": "setMetadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMetadata"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This is not hexadecimal, or empty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another device has stored something since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Delete the encrypted names and settings",
+        "operationId": "deleteMetadata",
+        "responses": {
+          "204": {
+            "description": "Nothing is left"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/networks": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "The networks that this server looks after",
+        "operationId": "getNetworks",
+        "responses": {
+          "200": {
+            "description": "Each network, and how current it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Networks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/prices": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Prices of all currencies and tokens on Kiwi's list",
+        "operationId": "getPrices",
+        "responses": {
+          "200": {
+            "description": "Prices in US dollars, not older than their source allows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prices"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No price can be read right now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rpc/{chain_id}": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Ask a node of this server",
+        "description": "The answer has the format of JSON-RPC. This works only if the operator has switched it on.",
+        "operationId": "askNode",
+        "parameters": [
+          {
+            "name": "chain_id",
+            "in": "path",
+            "description": "The network",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Question"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer of the node",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A question that the wallet never asks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Switched off, or an unknown network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No node answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Find a token by its name",
+        "operationId": "findTokens",
+        "parameters": [
+          {
+            "name": "chainId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "The beginning of the symbol, or a part of the name. At least two characters.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "minLength": 2
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 20 tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fewer than two characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Approval": {
+        "type": "object",
+        "description": "Somebody who may spend a token of the account.",
+        "required": [
+          "chainId",
+          "token",
+          "spender",
+          "amount",
+          "isUnlimited",
+          "approvedAt"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "How much is left, as a whole number in the smallest unit."
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "isUnlimited": {
+            "type": "boolean",
+            "description": "Whether this is more than anybody could ever own."
+          },
+          "spender": {
+            "type": "string",
+            "description": "Usually a contract."
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token"
+          }
+        }
+      },
+      "ApprovalList": {
+        "type": "object",
+        "required": [
+          "approvals",
+          "unreachable",
+          "since"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            }
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when this server has looked after the account. It does not know what was approved earlier."
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Networks that do not answer right now, so their approvals are missing."
+          }
+        }
+      },
+      "Challenge": {
+        "type": "object",
+        "description": "What the wallet has to put into the text that it signs.",
+        "required": [
+          "nonce",
+          "issuedAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nonce": {
+            "type": "string",
+            "description": "Can be used once."
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "The one shape every failed request returns.",
@@ -54,9 +950,52 @@
         "type": "string",
         "description": "Why a request failed. Programs can match on these; they do not change once released.",
         "enum": [
+          "invalid_request",
+          "unauthorized",
+          "sign_in_failed",
+          "origin_not_allowed",
           "not_found",
-          "method_not_allowed"
+          "method_not_allowed",
+          "conflict",
+          "too_large",
+          "too_many_requests",
+          "internal",
+          "unavailable"
         ]
+      },
+      "FoundToken": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Token"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "list": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The name of the list that has it. Missing for the tokens on Kiwi's own list."
+              }
+            }
+          }
+        ]
+      },
+      "FoundTokens": {
+        "type": "object",
+        "required": [
+          "tokens"
+        ],
+        "properties": {
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundToken"
+            },
+            "description": "Verified tokens first."
+          }
+        }
       },
       "HealthResponse": {
         "type": "object",
@@ -79,6 +1018,577 @@
         "enum": [
           "ok"
         ]
+      },
+      "Hello": {
+        "type": "object",
+        "description": "The first message of the wallet. Browsers cannot send a header with a WebSocket, and an address with a token in it\nwould end up in logs.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Holding": {
+        "type": "object",
+        "description": "Something that the account owns.",
+        "required": [
+          "chainId",
+          "symbol",
+          "decimals",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "A whole number in the smallest unit."
+          },
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Missing for the currency of the network."
+          },
+          "usd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In US dollars. Missing if the price is not known."
+          }
+        }
+      },
+      "LiveMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The session is valid. News follow.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ready"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "There are new payments. `notify` says whether the user wants to be told.",
+            "required": [
+              "chainId",
+              "notify",
+              "kind"
+            ],
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "transfers"
+                ]
+              },
+              "notify": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Somebody may spend a token, or no longer.",
+            "required": [
+              "chainId",
+              "notify",
+              "kind"
+            ],
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "approvals"
+                ]
+              },
+              "notify": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A transaction is through, has failed, or was given up.",
+            "required": [
+              "chainId",
+              "hash",
+              "notify",
+              "kind"
+            ],
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "hash": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "transaction"
+                ]
+              },
+              "notify": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Some news got lost, so everything should be loaded again.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "everything"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the server sends."
+      },
+      "Metadata": {
+        "type": "object",
+        "required": [
+          "version",
+          "contents"
+        ],
+        "properties": {
+          "contents": {
+            "type": "string",
+            "description": "Encrypted by the wallet, in hexadecimal."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grows with every change."
+          }
+        }
+      },
+      "NetworkStatus": {
+        "type": "object",
+        "required": [
+          "chainId"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completeSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when no payment is missing."
+          },
+          "indexedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the indexer last looked. Missing if it never did."
+          }
+        }
+      },
+      "Networks": {
+        "type": "object",
+        "required": [
+          "networks"
+        ],
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NetworkStatus"
+            }
+          }
+        }
+      },
+      "NewMetadata": {
+        "type": "object",
+        "required": [
+          "basedOn",
+          "contents"
+        ],
+        "properties": {
+          "basedOn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that this one is based on, or 0 if there is none yet."
+          },
+          "contents": {
+            "type": "string",
+            "description": "Encrypted by the wallet, in hexadecimal."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewSession": {
+        "type": "object",
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string",
+            "description": "To be sent with every request, as `Authorization: Bearer …`. It is shown only now."
+          }
+        }
+      },
+      "NewVersion": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "description": "Which news somebody wants to be told about, even if they are not looking.",
+        "required": [
+          "incoming",
+          "finished",
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "boolean",
+            "description": "Somebody may spend a token."
+          },
+          "finished": {
+            "type": "boolean",
+            "description": "Something that was sent is through, or has failed."
+          },
+          "incoming": {
+            "type": "boolean",
+            "description": "Money has arrived."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Portfolio": {
+        "type": "object",
+        "required": [
+          "holdings",
+          "totalUsd",
+          "isComplete",
+          "unreachable"
+        ],
+        "properties": {
+          "holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            },
+            "description": "The verified tokens and currencies that the account owns, on all networks."
+          },
+          "isComplete": {
+            "type": "boolean",
+            "description": "Whether something is missing in the total, because its price is not known or a network does not answer."
+          },
+          "totalUsd": {
+            "type": "string",
+            "description": "The value of everything with a known price, in US dollars."
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Networks that do not answer right now."
+          }
+        }
+      },
+      "Price": {
+        "type": "object",
+        "description": "What one whole unit of something is worth.",
+        "required": [
+          "chainId",
+          "usd",
+          "updatedAt"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Missing for the currency of the network."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usd": {
+            "type": "string",
+            "description": "A decimal number of US dollars."
+          }
+        }
+      },
+      "Prices": {
+        "type": "object",
+        "required": [
+          "prices"
+        ],
+        "properties": {
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Price"
+            },
+            "description": "Whatever is missing here has no known price."
+          }
+        }
+      },
+      "Purpose": {
+        "type": "string",
+        "description": "What somebody signs in for. It is part of the text, so the user knows it.",
+        "enum": [
+          "account",
+          "metadata"
+        ]
+      },
+      "Question": {
+        "type": "object",
+        "description": "A question to a node, as in JSON-RPC.",
+        "required": [
+          "id",
+          "method"
+        ],
+        "properties": {
+          "id": {
+            "type": "object"
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Sent": {
+        "type": "object",
+        "description": "A transaction that the wallet has just sent.",
+        "required": [
+          "chainId",
+          "hash"
+        ],
+        "properties": {
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignIn": {
+        "type": "object",
+        "required": [
+          "address",
+          "nonce",
+          "purpose",
+          "signature"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/Purpose"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Of the whole text, made with `personal_sign`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Token": {
+        "type": "object",
+        "required": [
+          "address",
+          "symbol",
+          "name",
+          "decimals",
+          "isVerified"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isVerified": {
+            "type": "boolean",
+            "description": "Whether it is on Kiwi's own list. Anybody can make a token with any name."
+          },
+          "name": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          }
+        }
+      },
+      "Transfer": {
+        "type": "object",
+        "description": "A payment to or from the account.",
+        "required": [
+          "chainId",
+          "block",
+          "time",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "A whole number in the smallest unit."
+          },
+          "block": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "chainId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Token",
+                "description": "Missing for the currency of the network."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Missing if a contract paid in the currency of the network, because most networks do not say which transaction\nthat was."
+          }
+        }
+      },
+      "TransferPage": {
+        "type": "object",
+        "required": [
+          "transfers",
+          "since"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "To be sent as `before` to get older ones. Missing if there are none."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when this server has looked after the account. It does not know what happened earlier."
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Transfer"
+            },
+            "description": "The newest first."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   },
@@ -86,6 +1596,22 @@
     {
       "name": "system",
       "description": "Service status"
+    },
+    {
+      "name": "session",
+      "description": "Signing in with a signature of the wallet"
+    },
+    {
+      "name": "account",
+      "description": "What belongs to the account that signed in"
+    },
+    {
+      "name": "metadata",
+      "description": "Encrypted names and settings"
+    },
+    {
+      "name": "public",
+      "description": "The same for everybody"
     }
   ]
 }

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE transactions SET status = $3, block_number = $4, fee = $5\n         WHERE chain_id = $1 AND hash = $2 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea",
+        "Text",
+        "Int8",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "972d538dff8ac7ba2814cbee134f7d20c8ea1125da839ed53d7199f73b8238d0"
+}

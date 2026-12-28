@@ -68,7 +68,7 @@ test('keeps the key in session memory only', async () => {
 
 test('keeps a transaction that waits for approval in memory only, and not longer than the session', async () => {
   const storage = browserStorage();
-  const draft = { id: '1', kind: 'send', transaction: {}, createdAt: 0 } as const;
+  const draft = { id: '1', kind: 'send', token: null, transaction: {}, createdAt: 0 } as const;
   await storage.saveDraft(draft);
   expect(await storage.loadDraft()).toEqual(draft);
   expect(fake.storage.local.items.size).toBe(0);

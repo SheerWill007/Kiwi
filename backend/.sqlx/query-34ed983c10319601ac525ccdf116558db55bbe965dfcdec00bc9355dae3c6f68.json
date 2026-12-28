@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT indexed_block FROM networks WHERE chain_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "indexed_block",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "networks",
+            "name": "indexed_block"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "34ed983c10319601ac525ccdf116558db55bbe965dfcdec00bc9355dae3c6f68"
+}

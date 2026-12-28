@@ -5,9 +5,11 @@ import type {
   Caution,
   Network,
   NetworkErrorCode,
+  NotificationChoice,
   RefusalReason,
   Sent,
   ServerReport,
+  ServicesErrorCode,
   TokenView,
   TransferErrorCode,
 } from '@kiwi-wallet/blockchain-sdk';
@@ -21,6 +23,7 @@ import type {
 export type {
   Caution,
   Network,
+  NotificationChoice,
   RefusalReason,
   SentStatus,
   ServerReport,
@@ -117,8 +120,30 @@ const REQUESTS = {
   /** An empty `token` stands for the currency of the network. */
   prepareTransfer: { to: 'text', token: 'text', amount: 'text' },
   prepareReplacement: { hash: 'text', kind: 'text' },
+  /** Takes back the permission to spend a token. */
+  prepareRevoke: { token: 'text', spender: 'text' },
   approve: { id: 'text' },
   followActivity: {},
+
+  // These need the optional server. Without one they only say that there is none.
+  connectServices: { server: 'text' },
+  connectAccount: {},
+  disconnectAccount: {},
+  /** Also forgets a server that no longer answers, if the user wants that. */
+  disconnectServices: { isForced: 'flag' },
+  getPrices: {},
+  /** An empty `before` stands for the newest ones. */
+  getPayments: { before: 'text' },
+  getPortfolio: {},
+  getApprovals: {},
+  findListedTokens: { text: 'text' },
+  getNotifications: {},
+  setNotifications: { incoming: 'flag', finished: 'flag', approvals: 'flag' },
+  /** Names and settings for the user's other devices, encrypted before they leave this one. */
+  startSync: {},
+  /** Stops on this device, or on every one and deletes what is on the server. */
+  stopSync: { isEverywhere: 'flag' },
+  syncNow: {},
 } as const satisfies Record<string, Record<string, keyof Kinds>>;
 
 export type RequestName = keyof typeof REQUESTS;
@@ -154,10 +179,94 @@ interface Answers {
   lookUpToken: TokenView & { readonly imitates: string | null };
   prepareTransfer: Review;
   prepareReplacement: Review;
+  prepareRevoke: Review;
   /** The hash of the transaction. The activity says what became of it. */
   approve: string;
   /** The latest block of the network in use. */
   followActivity: number;
+
+  getPrices: PricesView;
+  getPayments: PaymentsView;
+  getPortfolio: PortfolioView;
+  getApprovals: ApprovalsView;
+  findListedTokens: ListedTokenView[];
+  getNotifications: NotificationChoice;
+}
+
+/**
+ * What one unit is worth in US dollars on the network in use, by the address of the token. An empty address stands for
+ * the currency of the network. What is not in here has no price that anybody can vouch for.
+ */
+export type PricesView = Readonly<Record<string, string>>;
+
+/** A payment that the server has found on the blockchain. */
+export interface PaymentView {
+  /** `null` if a contract paid, because then the network does not say which transaction it was. */
+  readonly hash: string | null;
+  readonly block: number;
+  /** Milliseconds since 1970. */
+  readonly time: number;
+  readonly isIncoming: boolean;
+  /** Who paid or got it, if the network says so. */
+  readonly other: string | null;
+  /** The address that `other` looks like. Scammers send small amounts from such addresses. */
+  readonly imitates: string | null;
+  readonly token: TokenView | null;
+  /** The real token that this one seems to imitate. */
+  readonly tokenImitates: string | null;
+  readonly amount: string;
+  readonly symbol: string;
+}
+
+export interface PaymentsView {
+  readonly payments: readonly PaymentView[];
+  /** Asks for older ones. */
+  readonly next: string | null;
+  /** Since when no payment is missing. `null` if the server does not look after this network. */
+  readonly since: number | null;
+}
+
+export interface HoldingView {
+  readonly chainId: number;
+  readonly network: string;
+  readonly isTest: boolean;
+  readonly token: string | null;
+  readonly symbol: string;
+  readonly amount: string;
+  /** In US dollars, or `null` if the price is not known. */
+  readonly usd: string | null;
+}
+
+export interface PortfolioView {
+  readonly holdings: readonly HoldingView[];
+  readonly totalUsd: string;
+  /** Whether something is missing in the total. */
+  readonly isComplete: boolean;
+  /** Chain IDs of networks that did not answer. */
+  readonly unreachable: readonly number[];
+}
+
+/** Somebody who may spend a token of the account. */
+export interface ApprovalView {
+  readonly chainId: number;
+  readonly network: string;
+  readonly token: TokenView;
+  readonly spender: string;
+  readonly amount: string;
+  readonly isUnlimited: boolean;
+  readonly approvedAt: number;
+}
+
+export interface ApprovalsView {
+  readonly approvals: readonly ApprovalView[];
+  readonly unreachable: readonly number[];
+  readonly since: number;
+}
+
+export interface ListedTokenView extends TokenView {
+  /** The list that has it, or `null` for Kiwi's own. */
+  readonly list: string | null;
+  readonly imitates: string | null;
 }
 
 /** All amounts are exact decimal numbers. */
@@ -186,7 +295,7 @@ export type ActivityEntry = Pick<
 export interface Review {
   /** Approves this one, once. */
   readonly id: string;
-  readonly kind: 'send' | 'speed-up' | 'cancel';
+  readonly kind: 'send' | 'speed-up' | 'cancel' | 'revoke';
   readonly chainId: number;
   readonly from: string;
   readonly recipient: string;
@@ -208,11 +317,28 @@ export type WalletState =
         /** The chain ID of the network in use. */
         readonly network: number;
         readonly networks: readonly Network[];
+        /** The optional server, if the user has chosen one. */
+        readonly services: ServicesView | null;
       });
+
+export interface ServicesView {
+  /** Its name, without anything that could be a key. */
+  readonly host: string;
+  /** Whether the account in use is connected. */
+  readonly isConnected: boolean;
+  /** How many accounts are connected. */
+  readonly accounts: number;
+  /**
+   * When this device last exchanged names and settings with the others: milliseconds since 1970, or 0 if it has not
+   * worked yet. `null` if the user does not want that.
+   */
+  readonly syncedAt: number | null;
+}
 
 export type ErrorCode =
   | WalletErrorCode
   | NetworkErrorCode
+  | ServicesErrorCode
   | TransferErrorCode
   | 'bad-request'
   | 'expired'

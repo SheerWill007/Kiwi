@@ -1,4 +1,4 @@
-import type { AddressInfo, Server } from 'node:net';
+import { type AddressInfo, createServer, type Server } from 'node:net';
 
 /** `fetch` and browsers refuse these on principle: https://fetch.spec.whatwg.org/#port-blocking */
 const REFUSED = new Set([
@@ -14,4 +14,12 @@ export async function listen(server: Server): Promise<number> {
     if (!REFUSED.has(port)) return port;
     await new Promise((resolve) => server.close(resolve));
   }
+}
+
+/** A port that nobody uses right now, for a program that opens it by itself. */
+export async function freePort(): Promise<number> {
+  const server = createServer();
+  const port = await listen(server);
+  await new Promise((resolve) => server.close(resolve));
+  return port;
 }

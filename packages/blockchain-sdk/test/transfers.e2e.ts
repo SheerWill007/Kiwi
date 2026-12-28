@@ -1,6 +1,7 @@
 // Transfers on a real node: real signatures, real blocks, and tokens that cheat. Run with `pnpm test:e2e`.
 
 import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
+import { encodeFunctionData, erc20Abi } from 'viem';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { parsePrivateKey, Signer } from '../../wallet-core/src/signer.ts';
@@ -10,11 +11,12 @@ import {
   broadcast,
   checkProgress,
   Connections,
-  describeTransfer,
+  describeTransaction,
   getBalances,
   inspectRecipient,
   lookUpToken,
   prepareReplacement,
+  prepareRevoke,
   prepareTransfer,
   type Token,
 } from '../src/index.ts';
@@ -94,7 +96,8 @@ describe('the currency of the network', () => {
     const to = someone();
     const before = (await balanceOf(ME)) ?? 0n;
     const { transaction, fee, highestFee, received, sent } = await send(to, '1.5');
-    expect(describeTransfer(transaction)).toEqual({
+    expect(describeTransaction(transaction)).toEqual({
+      kind: 'transfer',
       recipient: transaction.to,
       token: null,
       amount: (3n * ETHER) / 2n,
@@ -144,7 +147,7 @@ describe('tokens', () => {
       const { transaction, received, sent } = await send(to, '12.5', token);
       const amount = 125n * 10n ** BigInt(token.decimals - 1);
       expect(transaction.to).toBe(token.address);
-      expect(describeTransfer(transaction)).toMatchObject({ token: token.address, amount });
+      expect(describeTransaction(transaction)).toMatchObject({ token: token.address, amount });
       expect(received).toBe(amount);
       expect((await resultOf(sent)).status).toBe('confirmed');
       expect(await balanceOf(to, token)).toBe(amount);
@@ -263,7 +266,9 @@ describe('while a transaction is waiting', () => {
     const to = someone();
     const slowOne = await send(to, '1', null, slow);
     const faster = await prepareReplacement(slow, CHAIN, slowOne.transaction, 'speed-up');
-    expect(describeTransfer(faster.transaction)).toEqual(describeTransfer(slowOne.transaction));
+    expect(describeTransaction(faster.transaction)).toEqual(
+      describeTransaction(slowOne.transaction),
+    );
     const { sent } = await sign(faster.transaction, slow);
     await node.mine();
     expect((await checkProgress(slow, sent)).status).toBe('confirmed');
@@ -276,7 +281,8 @@ describe('while a transaction is waiting', () => {
     const to = someone();
     const { transaction } = await send(to, '1', null, slow);
     const nothing = await prepareReplacement(slow, CHAIN, transaction, 'cancel');
-    expect(describeTransfer(nothing.transaction)).toEqual({
+    expect(describeTransaction(nothing.transaction)).toEqual({
+      kind: 'transfer',
       recipient: ME,
       token: null,
       amount: 0n,
@@ -327,6 +333,43 @@ test('a transfer that fails in its block is not called confirmed', async () => {
   const progress = await resultOf(second.sent);
   expect(progress.status).toBe('failed');
   expect('fee' in progress && progress.fee > 0n).toBe(true);
+});
+
+test('a permission to spend a token is taken back, and nothing else happens', async () => {
+  const token = await deploy(tokens.Shared);
+  const spender = someone();
+  const allowance = async () => {
+    const data = encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'allowance',
+      args: [ME, spender],
+    });
+    return BigInt(await anvil.rpc<Hex>('eth_call', { to: token.address, data }, 'latest'));
+  };
+  const data = encodeFunctionData({
+    abi: erc20Abi,
+    functionName: 'approve',
+    args: [spender, 1000n],
+  });
+  await anvil.rpc('eth_sendTransaction', { from: ME, to: token.address, data });
+  await eventually(async () => ((await allowance()) === 1000n ? true : null));
+
+  const owned = await balanceOf(ME, token);
+  const permission = { from: ME, token: token.address, spender };
+  const { transaction } = await prepareRevoke(ask, CHAIN, permission, 0);
+  expect(describeTransaction(transaction)).toEqual({
+    kind: 'revoke',
+    recipient: spender,
+    token: token.address,
+    amount: 0n,
+  });
+  const { sent } = await sign(transaction);
+  expect((await resultOf(sent)).status).toBe('confirmed');
+  expect(await allowance()).toBe(0n);
+  expect(await balanceOf(ME, token)).toBe(owned);
+  // An account without money for the fee cannot even prepare it.
+  const poor = prepareRevoke(ask, CHAIN, { ...permission, from: someone() }, 0);
+  expect(await codeOf(poor)).toBe('not-enough-for-fee');
 });
 
 test('recipients are looked up on the network', async () => {

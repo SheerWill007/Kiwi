@@ -11,6 +11,7 @@ export type WalletErrorCode =
   | 'phrase-mismatch'
   | 'phrase-word'
   | 'private-key'
+  | 'sync-unreadable'
   | 'transaction'
   | 'typed-data'
   | 'vault-damaged'

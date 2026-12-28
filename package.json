@@ -14,6 +14,7 @@
     "build": "pnpm --filter \"./apps/*\" build",
     "format": "prettier --write .",
     "generate:api-types": "pnpm --filter @kiwi-wallet/shared-types generate",
+    "generate:lists": "node scripts/lists.ts",
     "check": "pnpm run --no-bail \"/^check:/\"",
     "check:format": "prettier --check .",
     "check:lint": "eslint . --max-warnings 0",
@@ -23,7 +24,8 @@
     "check:pins": "node scripts/check-pins.ts",
     "check:crate-ages": "node scripts/check-crate-ages.ts",
     "test:servers": "node scripts/test-servers.ts",
-    "test:e2e": "pnpm --filter @kiwi-wallet/extension build && vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "pnpm --filter @kiwi-wallet/extension build && vitest run --config vitest.e2e.config.ts",
+    "test:services": "pnpm --filter @kiwi-wallet/extension build && cd backend && cargo build --locked --bins && cd .. && node scripts/services.ts node node_modules/vitest/vitest.mjs run --config vitest.services.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

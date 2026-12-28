@@ -16,13 +16,16 @@ import { Home } from './screens/Home.tsx';
 import { ChooseImport, ImportKey, ImportPhrase, RestoreBackup } from './screens/ImportWallet.tsx';
 import { Kiwi3Accounts } from './screens/Kiwi3Accounts.tsx';
 import { NetworkDetails, Networks } from './screens/Networks.tsx';
+import { Permissions } from './screens/Permissions.tsx';
+import { Portfolio } from './screens/Portfolio.tsx';
 import { Receive } from './screens/Receive.tsx';
 import { ReviewTransfer, Send } from './screens/Send.tsx';
+import { Services } from './screens/Services.tsx';
 import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
 import { Tokens } from './screens/Tokens.tsx';
 import { Unlock } from './screens/Unlock.tsx';
 import { Welcome } from './screens/Welcome.tsx';
-import { refresh, useWallet, watchWallet } from './wallet.ts';
+import { refresh, useCatchUp, useWallet, watchWallet } from './wallet.ts';
 
 export function App() {
   useEffect(watchWallet, []);
@@ -79,6 +82,7 @@ const WhileLocked = () => (
 
 function WithWallet() {
   useConnectionCheck();
+  useCatchUp();
   const next = useWallet((store) => store.next);
   return (
     <Routes>
@@ -96,6 +100,8 @@ function WithWallet() {
       <Route path="/tokens" element={<Tokens />} />
       <Route path="/activity" element={<Activity />} />
       <Route path="/activity/:position" element={<ActivityDetails />} />
+      <Route path="/portfolio" element={<Portfolio />} />
+      <Route path="/permissions" element={<Permissions />} />
 
       <Route path="/accounts" element={<Accounts />} />
       <Route path="/accounts/add" element={<AddAccount />} />
@@ -110,6 +116,7 @@ function WithWallet() {
       <Route path="/networks/:position" element={<NetworkDetails />} />
       <Route path="/networks/:position/server" element={<OwnServer />} />
 
+      <Route path="/services" element={<Services />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/password" element={<ChangePassword />} />
       <Route path="/settings/phrase" element={<ShowPhrase />} />

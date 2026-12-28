@@ -472,7 +472,7 @@ describe('networks', () => {
     await user.click(button(/^Polygon/));
     await shows('Home');
     await connected('Polygon');
-    expect(browser.internet.asked.at(-1)).toBe('polygon-bor-rpc.publicnode.com eth_blockNumber');
+    expect(browser.internet.asked).toContain('polygon-bor-rpc.publicnode.com eth_blockNumber');
   });
 
   test('say when they cannot be reached, and try again', async () => {

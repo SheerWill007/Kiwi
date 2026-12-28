@@ -82,14 +82,46 @@ export async function prepareTransfer(
   // The fee of a transfer does not depend on the amount, so for "all" a little is enough to find it out.
   const costs = await estimateCosts(ask, draft(wanted ?? (token ? owned : 1n), 0n), price);
   const left = balances.native - costs.highestFee - (token ? 0n : (wanted ?? 0n));
-  if (left < 0n || (!token && wanted === undefined && left === 0n)) {
-    const missing = formatAmount(roundUp(-left), NATIVE_DECIMALS);
-    throw new TransferError(
-      'not-enough-for-fee',
-      `You need about ${missing} ${symbol} more to pay the fee of the network.`,
-    );
-  }
+  if (left < 0n || (!token && wanted === undefined && left === 0n)) throw needsMore(-left, symbol);
   return finish(ask, draft(wanted ?? (token ? owned : left), costs.gas), costs);
+}
+
+const needsMore = (missing: bigint, symbol: string) =>
+  new TransferError(
+    'not-enough-for-fee',
+    `You need about ${formatAmount(roundUp(missing), NATIVE_DECIMALS)} ${symbol} more to pay the fee of the network.`,
+  );
+
+/** Somebody, usually a contract, who may spend a token of an account. */
+export interface Permission {
+  readonly from: Address;
+  readonly token: Address;
+  readonly spender: Address;
+}
+
+/** Prepares a transaction that takes back a permission to spend a token. */
+export async function prepareRevoke(
+  ask: Ask,
+  { chainId, symbol }: Place,
+  { from, token, spender }: Permission,
+  nextNonce: number,
+): Promise<Prepared> {
+  const [balances, price, count] = await Promise.all([
+    getBalances(ask, from, []),
+    currentGasPrice(ask),
+    ask('eth_getTransactionCount', [from, 'pending'], readNumber),
+  ]);
+  const content: Content = {
+    to: token,
+    value: 0n,
+    data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, 0n] }),
+  };
+  const nonce = Math.max(count, nextNonce);
+  const draft = (gas: bigint) => withPrice({ chainId, from, nonce, gas, ...content }, price);
+  const costs = await estimateCosts(ask, draft(0n), price);
+  const left = balances.native - costs.highestFee;
+  if (left < 0n) throw needsMore(-left, symbol);
+  return finish(ask, draft(costs.gas), costs);
 }
 
 /** Two digits are enough to say how much is missing. */
@@ -133,17 +165,32 @@ export async function prepareReplacement(
   return finish(ask, next, { ...costs, fee, highestFee });
 }
 
+export interface Described {
+  /** `revoke` takes back a permission to spend a token. */
+  readonly kind: 'transfer' | 'revoke';
+  /** Who gets the money, or who loses the permission. */
+  readonly recipient: Address;
+  /** `null` for the currency of the network. */
+  readonly token: Address | null;
+  readonly amount: bigint;
+}
+
 /** What a transaction does, read from the transaction itself, so that the screen shows what gets signed. */
-export function describeTransfer({ to, value, data }: Transaction): {
-  recipient: Address;
-  token: Address | null;
-  amount: bigint;
-} {
-  if (to === null) throw new TypeError('This is no transfer.');
-  if (data === '0x') return { recipient: to, token: null, amount: value };
-  const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
-  if (functionName !== 'transfer' || value !== 0n) throw new TypeError('This is no transfer.');
-  return { recipient: args[0], token: to, amount: args[1] };
+export function describeTransaction({ to, value, data }: Transaction): Described {
+  if (to !== null && data === '0x') {
+    return { kind: 'transfer', recipient: to, token: null, amount: value };
+  }
+  if (to !== null && value === 0n) {
+    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
+    if (functionName === 'transfer') {
+      return { kind: 'transfer', recipient: args[0], token: to, amount: args[1] };
+    }
+    // Kiwi never gives such a permission by itself, it only takes one back.
+    if (functionName === 'approve' && args[1] === 0n) {
+      return { kind: 'revoke', recipient: args[0], token: to, amount: 0n };
+    }
+  }
+  throw new TypeError('Kiwi did not make this transaction.');
 }
 
 type Content = Pick<Transaction, 'to' | 'value' | 'data'>;
@@ -241,11 +288,11 @@ async function finish(
   transaction: Transaction,
   { fee, highestFee }: Costs,
 ): Promise<Prepared> {
-  const { recipient, token, amount } = describeTransfer(transaction);
+  const { kind, recipient, token, amount } = describeTransaction(transaction);
   const movements = await simulate(ask, transaction);
   const prepared = { transaction, fee, highestFee };
   // The currency of a network always arrives. A token does whatever its contract says.
-  if (token === null) return { ...prepared, received: amount };
+  if (kind === 'revoke' || token === null) return { ...prepared, received: amount };
   const received = movements
     ?.filter((movement) => movement.token === token && movement.to === recipient)
     .reduce((sum, movement) => sum + movement.amount, 0n);

@@ -22,6 +22,8 @@ questions about one block. They do not answer "what did this account ever receiv
 
 ## Moved to Phase 6
 
+All four exist since then. [0014](0014-the-optional-server.md) and [0016](0016-how-the-server-finds-payments.md) say how.
+
 | What                                | Why it waits                                                               |
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | Incoming payments in the history    | Free servers search only a few blocks at a time, or refuse. Needs an index |

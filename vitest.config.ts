@@ -27,8 +27,9 @@ export default defineConfig({
           name: 'repo',
           environment: 'node',
           include: ['scripts/**/*.test.ts'],
-          // These run the real ESLint and TypeScript, which take seconds to load on a busy machine.
+          // These run the real ESLint, TypeScript and Vite, which take seconds to load on a busy machine.
           testTimeout: 60_000,
+          hookTimeout: 60_000,
         },
       },
     ],

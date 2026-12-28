@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P5**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P6**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -91,7 +91,8 @@ A valid signature is used twice, or on another network.
 - Every transaction is signed for one chain ID (**P2**).
 - Typed data that names a different chain than the active one is refused (**P2**). Typed data that names none
   gets a warning (P7).
-- Sign-in uses single-use nonces that expire (P6).
+- Signing in to the optional server uses a code that works once and expires after five minutes. The signed text names
+  the server and the purpose, so it is worthless elsewhere (**P6**).
 - **Left over:** contracts that check signatures badly.
 
 ## T7. Signature confusion
@@ -126,8 +127,10 @@ An attacker sends dust from an address that looks like one the user knows, hopin
 - Offers the addresses of earlier transfers, so that nobody has to copy them from somewhere (**P5**).
 - Every account has a ring drawn from its address. An address with the same ends has a different ring (**P3**).
 - Shows full addresses at the approval step (**P5**).
-- The history shows only what the user sent, so nobody else can put an address there (**P5**). Once it shows incoming
-  payments, zero-value and unverified ones are marked (P6).
+- Without the optional server, the history shows only what the user sent, so nobody else can put an address there
+  (**P5**).
+- With it, transfers of nothing and tokens that Kiwi does not know never get into the history. A payment from an
+  address that looks like a known one is marked (**P6**).
 - **Left over:** the user ignores the warning.
 
 ## T10. Supply-chain attacks
@@ -142,8 +145,8 @@ A dependency, build tool, CI action or release is compromised.
 - A test lists everything the bundled `wallet-core` can reach, dependencies included (**P2**).
 - Dependency audits, licence checks and secret scanning run in CI (**P1**).
 - Reproducible extension builds and signed releases (P12).
-- The networking code is our own, around a single `fetch`. A test lists everything the service worker can reach
-  (**P4**).
+- The networking code is our own, around one `fetch` and one `WebSocket` in a single file. A test lists everything the
+  service worker can reach (**P4**, **P6**).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
   `wallet-core` beside networking code, so a bad dependency there could send out an unlocked key.
   Splitting the signer into its own isolated context is assessed in P7.
@@ -170,7 +173,7 @@ The browser stops the service worker mid-request.
 
 Someone links addresses to each other or to a person.
 
-- No analytics, and no addresses in logs (**P1** for the first, P6 for the second).
+- No analytics (**P1**), and no addresses in the logs of the server (**P6**).
 - Addresses and account names stay out of the browser history and off the disk (**P3**).
 - Users can choose their own RPC node, and Kiwi then asks no other (**P4**).
 - Usually one company sees which accounts belong together, not one per network (**P4**).
@@ -178,7 +181,29 @@ Someone links addresses to each other or to a person.
 - Only the account in use is asked about, not all of them (**P5**).
 - The lists of transfers and tokens are encrypted. A test in real Chrome searches the disk for a recipient (**P5**).
 - The addresses of a user's own nodes are encrypted, because they often contain a key (**P4**).
+- Every account connects to the optional server by itself, and the server stores no link between them (**P6**).
+- Leaving the server deletes everything there, and so do 90 days without a visit (**P6**).
 - Remote images are not loaded directly from token or NFT metadata (P8).
 - **Left over:** RPC nodes and the optional backend see the addresses they are asked about, and a recipient before
   the user approves. Accounts that are used one after the other come from the same IP address. Everything on a
   blockchain is public.
+
+## T14. A dishonest optional server
+
+Somebody runs a server to trick or watch its users, or breaks into one.
+
+- **Harmful signature:** the wallet signs only a text that it wrote itself, and takes nothing but a code and two times
+  from the server. A code that is anything else is refused (**P6**).
+- **False payments, prices and tokens:** they are only shown. Balances come from the user's own nodes, every amount is
+  shown next to its value, and whether a token is verified is decided in the wallet (**P6**).
+- **Reading names and settings:** they arrive encrypted. The server can neither read nor change them (**P6**).
+- **Bringing back old settings:** the version is part of the encryption, and nothing that a device knows gets lost if
+  the server returns an older one (**P6**).
+- **A stolen database:** contains no secret and no usable session, only which accounts connected, when, and what is
+  public about them (**P6**).
+- **A website that uses the session of a user:** sessions are no cookies, and changes are refused if they come from a
+  website that is not on the list (**P6**).
+- **Flooding:** limits for every client, for the size and for the time of a request (**P6**).
+- **No server at all:** the wallet works the same, and a test switches the server off in the middle (**P6**).
+- **Left over:** the server sees the IP address, which accounts connect, and when. From the times it can guess which
+  ones belong together. It can hide a payment or a permission from the list, or invent one.

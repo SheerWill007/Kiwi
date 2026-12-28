@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM users WHERE last_seen_on < current_date - 90",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "785d0ee489c5f344e8c920eff23814aea53d1aa8aad79e68dd38882e2457d454"
+}

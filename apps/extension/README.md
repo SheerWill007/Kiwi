@@ -1,15 +1,16 @@
 # Kiwi extension
 
 The wallet itself. It creates, imports, backs up and locks accounts, connects to networks, shows balances, and
-sends and receives. The history covers what was sent, not yet what came in.
+sends and receives. With the [optional server](../../backend/README.md) it also shows prices, payments that arrived, and
+who may spend a token.
 
-| Folder            | What it is                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `src/app`         | The pages. `popup.html` is the small window, `wallet.html` a full tab. Same screens in both |
-| `src/background`  | The service worker, the only part that opens the vault and asks servers                     |
-| `src/protocol.ts` | Every request a page can make, and the check that it is well formed                         |
-| `test`            | The screens and the service worker together, in a simulated browser                         |
-| `e2e`             | The built extension in real Chrome, with a real blockchain node on this computer            |
+| Folder            | What it is                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app`         | The pages. `popup.html` is the small window, `wallet.html` a full tab. Same screens in both                                             |
+| `src/background`  | The service worker, the only part that opens the vault and asks servers                                                                 |
+| `src/protocol.ts` | Every request a page can make, and the check that it is well formed                                                                     |
+| `test`            | The screens and the service worker together, in a simulated browser                                                                     |
+| `e2e`             | The built extension in real Chrome, with a real blockchain node on this computer. The test in `server.services.ts` adds the real server |
 
 [Decision 0008](../../docs/decisions/0008-how-the-extension-keeps-a-wallet-open.md) explains how the parts work
 together, and [decision 0012](../../docs/decisions/0012-from-a-wish-to-a-confirmed-transfer.md) how a transfer goes

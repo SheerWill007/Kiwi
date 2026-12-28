@@ -46,16 +46,21 @@ test('the package offers wallets, not keys', () => {
     'createWallet',
     'importPhrase',
     'importPrivateKey',
+    'openFromSync',
     'previewKiwi3Accounts',
     'renameAccount',
     'revealPhrase',
     'revealPrivateKey',
     'saveSettings',
+    'sealForSync',
     'selectAccount',
     'setAutoLock',
+    'signForSync',
     'signMessage',
     'signTransaction',
     'signTypedData',
+    'syncAddress',
+    'takeOverNames',
     'unlockWallet',
     'viewWallet',
   ]);
@@ -67,7 +72,7 @@ describe('a new wallet', () => {
     const view = await api.viewWallet(created);
     expect(words).toHaveLength(12);
     expect(view).toEqual({
-      accounts: [{ name: 'Account 1', kind: 'phrase', address: view.selected }],
+      accounts: [{ name: 'Account 1', kind: 'phrase', number: 0, address: view.selected }],
       selected: view.selected,
       hasPhrase: true,
       backedUp: false,
@@ -101,7 +106,7 @@ describe('importing', () => {
     const imported = await api.importPrivateKey(PASSWORD, KEY);
     const view = await api.viewWallet(imported);
     expect(view.accounts).toEqual([
-      { name: 'Imported account 1', kind: 'imported', address: foundry.address },
+      { name: 'Imported account 1', kind: 'imported', number: null, address: foundry.address },
     ]);
     expect(view.hasPhrase).toBe(false);
     for (const action of [
