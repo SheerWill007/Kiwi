@@ -3,6 +3,7 @@ import * as core from '@kiwi-wallet/wallet-core';
 
 import type { SiteMessage, SiteReply } from '../page/wire.ts';
 import type { RequestName, WalletState } from '../protocol.ts';
+import { nftRequests } from './nfts.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 import { type NewsSource, serviceRequests, viewServices } from './services.ts';
@@ -118,6 +119,7 @@ export function createWalletService({
     update((wallet) => changePart(wallet, 'networks', change));
 
   const services = serviceRequests({ openServices, now, requireOpen, update });
+  const { asAccount } = services;
   const transfers = transferRequests({
     storage,
     connections,
@@ -250,6 +252,7 @@ export function createWalletService({
 
     ...transfers.requests,
     ...services.requests,
+    ...nftRequests({ connections, requireOpen, update, asAccount }),
     ...sites.requests,
     afterwards: (name, inTurn) => services.afterwards(name, inTurn),
     news: () => services.news(),

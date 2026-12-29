@@ -140,14 +140,16 @@ export function serviceRequests(needs: Needs) {
   /**
    * Asks something about the account in use. If the time of its session is over, it signs in again by itself. If the
    * server has ended the session early, somebody wanted that, for example on another device, so it stays that way.
+   * With `who`, nobody gets asked if the user has chosen another account in the meantime.
    */
   async function asAccount<T>(
     inTurn: InTurn,
     ask: (services: sdk.Services, session: sdk.ServicesSession) => Promise<T>,
+    who?: string,
   ): Promise<T> {
     const { server, sessions, account } = await here();
     let session = sessions[account];
-    if (server === null || !session) throw notConnected();
+    if (server === null || !session || (who ?? account) !== account) throw notConnected();
     if (session.expiresAt - now() < SOON) {
       const next = await signIn(server, account);
       await inTurn(() => remember(server, account, next));
@@ -347,6 +349,7 @@ export function serviceRequests(needs: Needs) {
 
   return {
     requests,
+    asAccount,
     /**
      * Lets the server watch a transaction that was just sent. The wallet does not need that, so a problem here is
      * nobody's business. If the user has chosen another account in the meantime, the server must not hear about it from

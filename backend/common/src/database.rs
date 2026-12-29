@@ -186,8 +186,12 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        // Encrypted by the wallet, see docs/decisions/0015.
-        assert_eq!(open_ended, ["wallet_metadata.contents"]);
+        // The first is a picture that this server has drawn itself. The second is encrypted by the wallet, see
+        // docs/decisions/0015.
+        assert_eq!(
+            open_ended,
+            ["nft_metadata.picture", "wallet_metadata.contents"]
+        );
     }
 
     #[sqlx::test(migrator = "MIGRATIONS")]
@@ -203,7 +207,8 @@ mod tests {
               INSERT INTO transactions SELECT address, 1, decode(repeat('33', 32), 'hex'), 'pending' FROM users;
               INSERT INTO token_transfers SELECT address, 1, 5, now(), 0, NULL, NULL, NULL, address, 1 FROM users;
               INSERT INTO token_approvals SELECT address, 1, address, address, 5, now() FROM users;
-              INSERT INTO native_balances SELECT address, 1, 5, 1 FROM users;",
+              INSERT INTO native_balances SELECT address, 1, 5, 1 FROM users;
+              INSERT INTO nft_metadata SELECT address, 1, address, 1, 'erc721', '', '', '', '[]', true FROM users;",
         )
         .execute(&pool)
         .await
@@ -219,6 +224,7 @@ mod tests {
                     + (SELECT count(*) FROM wallet_metadata) + (SELECT count(*) FROM notification_preferences)
                     + (SELECT count(*) FROM transactions) + (SELECT count(*) FROM token_transfers)
                     + (SELECT count(*) FROM token_approvals) + (SELECT count(*) FROM native_balances)
+                    + (SELECT count(*) FROM nft_metadata)
                     + (SELECT count(*) FROM audit_events WHERE user_id IS NOT NULL) AS "left!""#
         )
         .fetch_one(&pool)

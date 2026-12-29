@@ -1,4 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::{
+    fmt,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+};
 
 use axum::http::HeaderName;
 use reqwest::Url;
@@ -7,6 +10,7 @@ use reqwest::Url;
 const DEFAULT_ADDRESS: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8080);
 /// The most used list of tokens. Its tokens can be found by name, and count as unverified.
 const DEFAULT_LIST: &str = "https://tokens.uniswap.org/";
+const DEFAULT_ALCHEMY: &str = "https://{network}.g.alchemy.com";
 
 /// What only the API needs. `common::settings` has the rest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +28,32 @@ pub struct Config {
     /// Whether anybody may ask the nodes through this API.
     pub forwards_questions: bool,
     pub token_lists: Vec<Url>,
+    /// Who finds NFTs. Without one, people add them by hand.
+    pub nft_provider: Option<NftProvider>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NftProvider {
+    /// With `{network}` where the name of the network belongs.
+    pub address: String,
+    pub key: Secret,
+}
+
+/// Something that must not end up in a log. Whoever prints it by accident gets nothing.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    #[must_use]
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Secret")
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -44,6 +74,13 @@ pub enum ConfigError {
     Proxy(String),
     #[error("KIWI_TOKEN_LISTS must be a list of addresses that start with https://, not {0:?}")]
     Lists(String),
+    /// It does not repeat the value, because most of it may be the real key.
+    #[error("KIWI_ALCHEMY_KEY has only letters, digits, - and _")]
+    AlchemyKey,
+    #[error(
+        "KIWI_ALCHEMY_URL must start with https://, or http:// on this computer, and have nothing after the server"
+    )]
+    AlchemyUrl,
 }
 
 impl Config {
@@ -88,6 +125,12 @@ impl Config {
                 _ => Err(ConfigError::Lists(text)),
             })
             .collect::<Result<_, _>>()?;
+        let nft_provider = read("KIWI_ALCHEMY_KEY")
+            .map(|key| {
+                let url = read("KIWI_ALCHEMY_URL").unwrap_or_else(|| DEFAULT_ALCHEMY.to_owned());
+                nft_provider(key.trim(), url.trim())
+            })
+            .transpose()?;
         Ok(Self {
             address,
             public_url,
@@ -95,8 +138,25 @@ impl Config {
             client_address_header,
             forwards_questions,
             token_lists,
+            nft_provider,
         })
     }
+}
+
+fn nft_provider(key: &str, address: &str) -> Result<NftProvider, ConfigError> {
+    let is_plain = |letter: u8| letter.is_ascii_alphanumeric() || matches!(letter, b'-' | b'_');
+    if !key.bytes().all(is_plain) {
+        return Err(ConfigError::AlchemyKey);
+    }
+    let url = origin(&address.replace("{network}", "network")).ok_or(ConfigError::AlchemyUrl)?;
+    let is_here = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if url.scheme() != "https" && !is_here {
+        return Err(ConfigError::AlchemyUrl);
+    }
+    Ok(NftProvider {
+        address: address.to_owned(),
+        key: Secret(key.to_owned()),
+    })
 }
 
 fn list(value: Option<String>) -> impl Iterator<Item = String> {
@@ -132,6 +192,51 @@ mod tests {
         assert_eq!(config.allowed_origins.len(), 0);
         assert_eq!(config.client_address_header, None);
         assert!(!config.forwards_questions);
+        assert_eq!(config.nft_provider, None);
+    }
+
+    #[test]
+    fn finds_nfts_only_with_a_key_and_never_prints_it() {
+        let config = with("KIWI_ALCHEMY_KEY", " my-Secret_1 ").unwrap();
+
+        let provider = config.nft_provider.clone().unwrap();
+        assert_eq!(provider.key.reveal(), "my-Secret_1");
+        assert_eq!(provider.address, "https://{network}.g.alchemy.com");
+        assert!(!format!("{config:?}").contains("my-Secret_1"));
+        // Without a key, the address alone means nothing.
+        assert_eq!(
+            with("KIWI_ALCHEMY_URL", "nonsense").unwrap().nft_provider,
+            None
+        );
+    }
+
+    #[test]
+    fn sends_the_key_only_over_an_encrypted_connection() {
+        let read = |url: &str| {
+            Config::read(|name| match name {
+                "KIWI_ALCHEMY_KEY" => Some("a-key".to_owned()),
+                "KIWI_ALCHEMY_URL" => Some(url.to_owned()),
+                _ => None,
+            })
+        };
+
+        for right in [
+            "https://{network}.example.org",
+            "https://nfts.example.org/",
+            "http://127.0.0.1:8545",
+        ] {
+            assert!(read(right).is_ok(), "{right}");
+        }
+        for wrong in [
+            "http://nfts.example.org",
+            "https://nfts.example.org/path",
+            "https://nfts.example.org?key=1",
+            "nfts.example.org",
+        ] {
+            assert_eq!(read(wrong), Err(ConfigError::AlchemyUrl), "{wrong}");
+        }
+        let error = with("KIWI_ALCHEMY_KEY", "half a secret").unwrap_err();
+        assert!(!error.to_string().contains("half a secret"));
     }
 
     #[test]

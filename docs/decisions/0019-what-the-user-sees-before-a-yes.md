@@ -21,7 +21,10 @@ machines, and what it is called says little about what it does.
 - Permissions to take something later are read from what tokens report, and from what Permit2 reports, a contract that
   spends tokens for many apps. If a token reports nothing, Kiwi goes by the transaction itself.
 - If nothing changes, and Kiwi cannot read what the transaction is for, it says so. That is no question, only a note.
-- What would fail cannot be approved. If nobody can try it out, Kiwi says so and asks for a second confirmation.
+- What would fail cannot be approved.
+- If nobody can try it out, the window shows what the transaction itself says: the money, the token or the NFT that goes
+  along. If Kiwi cannot read what the contract is asked to do, or if it is about an NFT, it also says that it does not
+  know the rest, and asks for a second confirmation.
 
 **Signatures can be worth as much as transactions**
 

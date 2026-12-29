@@ -13,10 +13,12 @@ export interface Change {
   readonly amount: bigint;
 }
 
-/** Something unique, such as an NFT. */
+/** An NFT that moves. */
 export interface Item {
   readonly collection: Address;
   readonly id: bigint;
+  /** Always 1 for a unique one. */
+  readonly amount: bigint;
   readonly isIncoming: boolean;
 }
 
@@ -112,8 +114,29 @@ export async function findEffects(
   return summarize(transaction, trial.logs, compared);
 }
 
-/** What a transaction itself says about permissions. This is all there is if nobody can try it out. */
-export function grantsOf(transaction: Transaction): Grant[] {
+/**
+ * What a transaction says about itself. This is all there is if nobody can try it out, and a contract could do anything
+ * else on the way.
+ */
+export function statedEffects(transaction: Transaction): Effects {
+  const { from, value } = transaction;
+  const meaning = meaningOf(transaction);
+  const grants = grantsOf(transaction);
+  // Whoever sends something to themselves still has it afterwards.
+  if ('recipient' in meaning && meaning.recipient === from)
+    return { changes: [], items: [], grants };
+  const changes: Change[] = value === 0n ? [] : [{ token: null, amount: -value }];
+  if (meaning.kind === 'transfer' && meaning.token !== null) {
+    changes.push({ token: meaning.token, amount: -meaning.amount });
+  }
+  if (meaning.kind !== 'transfer-item' || meaning.owner !== from)
+    return { changes, items: [], grants };
+  const { contract: collection, id, amount } = meaning;
+  return { changes, items: [{ collection, id, amount, isIncoming: false }], grants };
+}
+
+/** What a transaction itself says about permissions. */
+function grantsOf(transaction: Transaction): Grant[] {
   const meaning: Meaning = meaningOf(transaction);
   if (meaning.kind === 'approve' && meaning.amount > 0n) return [{ ...meaning, kind: 'token' }];
   if (meaning.kind === 'approve-all' && meaning.isAllowed) {
@@ -156,7 +179,7 @@ function summarize(
       if (!direction) continue;
       const isIncoming = direction === 'in';
       if (third) {
-        items.push({ collection: address, id: BigInt(third), isIncoming });
+        items.push({ collection: address, id: BigInt(third), amount: 1n, isIncoming });
       } else if (!compared.has(address)) {
         const amount = readAmount(data);
         changes.set(address, (changes.get(address) ?? 0n) + (isIncoming ? amount : -amount));
@@ -190,8 +213,8 @@ function summarize(
     } else if (third && (kind === TRANSFER_SINGLE || kind === TRANSFER_BATCH)) {
       const direction = directionOf(second, third);
       if (!direction) continue;
-      for (const id of readItems(kind, data)) {
-        items.push({ collection: address, id, isIncoming: direction === 'in' });
+      for (const [id, amount] of readItems(kind, data)) {
+        items.push({ collection: address, id, amount, isIncoming: direction === 'in' });
       }
     }
   }
@@ -204,15 +227,18 @@ function summarize(
   };
 }
 
-/** The items in an event of a collection where there can be several of the same (ERC-1155). */
+/** The items in an event of a collection where there can be several of the same (ERC-1155), and how many of each. */
 function readItems(
   kind: typeof TRANSFER_SINGLE | typeof TRANSFER_BATCH,
   data: Hex,
-): readonly bigint[] {
+): readonly (readonly [bigint, bigint])[] {
   try {
-    return kind === TRANSFER_SINGLE
-      ? [decodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], data)[0]]
-      : decodeAbiParameters([{ type: 'uint256[]' }, { type: 'uint256[]' }], data)[0];
+    if (kind === TRANSFER_SINGLE) {
+      return [decodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], data)];
+    }
+    const lists = [{ type: 'uint256[]' }, { type: 'uint256[]' }] as const;
+    const [ids, amounts] = decodeAbiParameters(lists, data);
+    return ids.map((id, at) => [id, amounts[at] ?? 0n]);
   } catch {
     // This only pretends to be such an event.
     return [];

@@ -21,6 +21,40 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/account/nfts": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The NFTs of the account */
+        readonly get: operations["getNfts"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/account/nfts/{chainId}/{contract}/{id}/picture": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** The picture of an NFT, drawn again */
+        readonly get: operations["getNftPicture"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/account/notifications": {
         readonly parameters: {
             readonly query?: never;
@@ -442,6 +476,27 @@ export interface components {
             /** Format: int64 */
             readonly version: number;
         };
+        /** @description An NFT, in the words of whoever made it. They can write anything. */
+        readonly Nft: {
+            readonly collection: string;
+            readonly contract: string;
+            readonly description: string;
+            readonly hasPicture: boolean;
+            /** @description A whole number with up to 78 digits. */
+            readonly id: string;
+            /** @description Whether a marketplace has approved the collection. Most others are advertising or traps. */
+            readonly isKnown: boolean;
+            readonly name: string;
+            readonly standard: components["schemas"]["Standard"];
+            readonly traits: readonly components["schemas"]["Trait"][];
+        };
+        readonly NftPage: {
+            /** @description Whether this is from now. Otherwise the provider does not answer, and this is what it said earlier. */
+            readonly isCurrent: boolean;
+            /** @description To be sent as `page` to get the next ones. Missing if there are none. */
+            readonly next?: string | null;
+            readonly nfts: readonly components["schemas"]["Nft"][];
+        };
         /** @description Which news somebody wants to be told about, even if they are not looking. */
         readonly Notifications: {
             /** @description Somebody may spend a token. */
@@ -500,6 +555,8 @@ export interface components {
             /** @description Of the whole text, made with `personal_sign`. */
             readonly signature: string;
         };
+        /** @enum {string} */
+        readonly Standard: "erc721" | "erc1155";
         readonly Token: {
             readonly address: string;
             /** Format: int32 */
@@ -508,6 +565,11 @@ export interface components {
             readonly isVerified: boolean;
             readonly name: string;
             readonly symbol: string;
+        };
+        /** @description Something that an NFT says about itself, such as "Fruit: Kiwi". */
+        readonly Trait: {
+            readonly name: string;
+            readonly value: string;
         };
         /** @description A payment to or from the account. */
         readonly Transfer: {
@@ -568,6 +630,119 @@ export interface operations {
             };
             /** @description Not signed in */
             readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getNfts: {
+        readonly parameters: {
+            readonly query: {
+                readonly chainId: number;
+                readonly page?: string;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Up to 100 NFTs on one network */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["NftPage"];
+                };
+            };
+            /** @description A page that cannot exist */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This server does not look for NFTs there */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The provider does not answer */
+            readonly 503: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readonly getNftPicture: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description 640 pixels instead of 256. */
+                readonly isLarge?: boolean;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly chainId: number;
+                readonly contract: string;
+                readonly id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Only pixels, always as a JPEG */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "image/jpeg": readonly number[];
+                };
+            };
+            /** @description Not signed in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It has no picture, or none that can be shown */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The provider does not answer */
+            readonly 503: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

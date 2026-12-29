@@ -5,13 +5,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { type Anvil, startAnvil } from '../../../packages/blockchain-sdk/test/anvil.ts';
 import tokens from '../../../packages/blockchain-sdk/test/contracts/test-tokens.json' with { type: 'json' };
 import { type FakeServer, fakeServer } from '../../../packages/blockchain-sdk/test/fake-server.ts';
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
-import { expectAccessible, POPUP } from './accessibility.ts';
+import { expectAccessible, expectNoProblems, POPUP } from './accessibility.ts';
 import { Browser, type Page, waitFor } from './browser.ts';
 
 const EXTENSION = fileURLToPath(new URL('../dist', import.meta.url));
@@ -21,6 +22,8 @@ const PHRASE = foundry.accounts[0]?.phrase ?? '';
 const FIRST = foundry.accounts[0]?.address ?? '';
 
 const ACCOUNT_NAME = 'Zebra holiday fund';
+/** What a contract of the tests calls its items. It has to stay text. */
+const NFT = 'Kiwi <b>card</b>';
 const SERVER_KEY = 'walrus-server-key-4711';
 /** Nobody has the key to this one, and it is only used on the node of this test. */
 const RECIPIENT = '0x7777777777777777777777777777777777001234';
@@ -422,6 +425,52 @@ describe('an imported wallet', () => {
       expect(BigInt(owned)).toBe(12_500_000n);
     });
 
+    test('adds an NFT by hand, and sends it', async () => {
+      const deployed = async (hash: string) => {
+        await node.mine();
+        const receipt = await node.rpc<{ contractAddress: string }>(
+          'eth_getTransactionReceipt',
+          hash,
+        );
+        return receipt.contractAddress;
+      };
+      const abi = parseAbi(['function make(uint256)', 'function ownerOf(uint256)']);
+      const cards = await deployed(
+        await node.rpc('eth_sendTransaction', { from: FIRST, data: tokens.Cards }),
+      );
+      const data = encodeFunctionData({ abi, functionName: 'make', args: [42n] });
+      await node.rpc('eth_sendTransaction', { from: FIRST, to: cards, data });
+      await node.mine();
+      secrets.set('the address of a collection', cards);
+      secrets.set('the name of an NFT', NFT);
+
+      await expectAccessible(browser, tab, ['/nfts', '/nfts/add']);
+      await tab.type('Collection', cards);
+      await tab.click('button', 'Look it up');
+      await says('Kiwi Cards');
+      await expectNoProblems(tab, 'a collection that was found');
+      await tab.click('button', 'Add it to the gallery');
+      await heading('NFTs on Real node');
+      await tab.click('link', `${NFT} Unverified`);
+      await heading(NFT);
+      await says('Real node confirms that this is yours.');
+      await says('Kiwi has no safe copy of the picture.');
+      await expectNoProblems(tab, 'an NFT');
+
+      await tab.click('link', 'Send');
+      await tab.type('To', RECIPIENT);
+      await tab.click('button', 'Continue');
+      await heading('Check this before you send');
+      await expectNoProblems(tab, 'an NFT to be sent');
+      await tab.click('button', 'Send now');
+      await heading(`Sent ${NFT}`);
+      const question = encodeFunctionData({ abi, functionName: 'ownerOf', args: [42n] });
+      const owner = await node.rpc<string>('eth_call', { to: cards, data: question }, 'latest');
+      expect(owner).toContain(RECIPIENT.slice(2));
+      await tab.go('/nfts');
+      await says('Nothing in your gallery yet.');
+    });
+
     test('sends once or not at all, whenever the browser stops the service worker', async () => {
       let expected = await received();
       for (const delay of [10, 40, 60, 80, 150]) {
@@ -518,6 +567,6 @@ test('nothing secret or private was ever written to disk, not even when Chrome c
 
   // This has to be there. Otherwise the search would be looking in the wrong place.
   expect(filesWith('changedAt')).not.toEqual([]);
-  expect(secrets.size).toBe(11);
+  expect(secrets.size).toBe(13);
   for (const [name, secret] of secrets) expect(filesWith(secret), name).toEqual([]);
 });

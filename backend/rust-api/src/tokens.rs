@@ -196,14 +196,18 @@ fn read(body: &[u8]) -> Option<List> {
 }
 
 /// Whoever writes a list can put anything into a name. Invisible characters and those that turn the direction of the
-/// text around have no place there.
-fn clean(text: &str, most: usize) -> String {
+/// text around have no place there. Line breaks become spaces, so that the words around them stay apart.
+pub fn clean(text: &str, most: usize) -> String {
     let is_hidden = |letter: &char| {
         letter.is_control()
             || matches!(*letter, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
                 | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
     };
-    let visible: String = text.chars().filter(|letter| !is_hidden(letter)).collect();
+    let visible: String = text
+        .chars()
+        .map(|letter| if letter.is_whitespace() { ' ' } else { letter })
+        .filter(|letter| !is_hidden(letter))
+        .collect();
     visible
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -284,7 +288,7 @@ mod tests {
             token(ONE, "\u{200b}"),
             token(ONE, "A VERY LONG SYMBOL")
         ]);
-        let body = json!({ "name": " A  list\n", "version": { "major": 1 }, "tokens": tokens })
+        let body = json!({ "name": " A \nlist\n", "version": { "major": 1 }, "tokens": tokens })
             .to_string();
 
         let list = read(body.as_bytes()).unwrap();

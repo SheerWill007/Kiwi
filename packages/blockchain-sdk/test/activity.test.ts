@@ -46,6 +46,7 @@ const sent = (digit: number, change: Partial<Sent> = {}): Sent => ({
   open: { raw: '0x02', transaction: packTransaction(TRANSACTION) },
   ...change,
 });
+const ITEM = { contract: ALICE, id: '7', amount: '1', name: 'Card', collection: 'Cards' };
 const statuses = (activity: Activity) => activity.map(({ status }) => status);
 const confirmed = { status: 'confirmed', block: 100, fee: 5n } as const;
 
@@ -117,11 +118,16 @@ test('somebody is only known after something really arrived there', () => {
   ];
   expect(recipientsOf(activity)).toEqual([]);
   expect(recipientsOf([...activity, sent(4, { status: 'confirmed' })])).toEqual([ALICE]);
+  // An NFT counts as well, but not if a website has chosen who gets it.
+  const item = sent(5, { status: 'confirmed', kind: 'send-item', item: ITEM });
+  expect(recipientsOf([item])).toEqual([ALICE]);
+  expect(recipientsOf([{ ...item, site: 'https://app.example' }])).toEqual([]);
 });
 
 describe('stored activity', () => {
   test('is read back exactly, also a transaction with numbers that are too large for JSON', () => {
-    const activity = [sent(1), ...settle([sent(2)], hash(2), confirmed)];
+    const nft = sent(3, { kind: 'send-item', item: { ...ITEM, id: '9'.repeat(77) } });
+    const activity = [sent(1), ...settle([sent(2)], hash(2), confirmed), nft];
     const read = readActivity(JSON.parse(JSON.stringify(activity)));
     expect(read).toEqual(activity);
     expect(unpackTransaction(read[0]?.open?.transaction ?? {})).toEqual(TRANSACTION);
@@ -137,6 +143,11 @@ describe('stored activity', () => {
       { ...sent(1), nonce: '7' },
       { ...sent(1), approval: 7 },
       { ...sent(1), token: { symbol: 'USDC' } },
+      { ...sent(1), kind: 'send-item' },
+      { ...sent(1), item: ITEM },
+      { ...sent(1), kind: 'send-item', item: { ...ITEM, id: '0x7' } },
+      { ...sent(1), kind: 'send-item', item: { ...ITEM, contract: 'Cards' } },
+      { ...sent(1), kind: 'send-item', item: { ...ITEM, name: 7 } },
       null,
     ];
     expect(readActivity([...broken, sent(2)])).toEqual([sent(2)]);

@@ -43,7 +43,7 @@ export function Home() {
   const recent = items?.slice(0, RECENT);
   // Whoever comes back here has finished a transfer or given it up.
   useEffect(() => {
-    useWallet.setState({ review: undefined, wish: undefined });
+    useWallet.setState({ review: undefined, wish: undefined, chosen: undefined });
   }, []);
 
   return (
@@ -135,6 +135,12 @@ export function Home() {
             {balances ? 'None of the tokens in your list.' : hasFailed ? 'Unknown' : '…'}
           </p>
         )}
+      </Section>
+
+      <Section title="NFTs" to="/nfts" action="Open the gallery" inTab>
+        <p className="text-sm text-moss">
+          Pictures, tickets, names and other things that are yours.
+        </p>
       </Section>
 
       <Section title="Activity" to="/activity" action="Show all">
@@ -296,16 +302,17 @@ interface SectionProps {
   readonly title: string;
   readonly to: string;
   readonly action: string;
+  readonly inTab?: boolean;
   readonly children: ReactNode;
 }
 
-const Section = ({ title, to, action, children }: SectionProps) => (
+const Section = ({ title, to, action, inTab = false, children }: SectionProps) => (
   <section aria-label={title} className="flex flex-col gap-2">
     <div className="flex items-baseline justify-between">
       <h2 className="font-medium">{title}</h2>
-      <Link to={to} className="text-sm text-moss hover:text-chalk">
+      <StepLink to={to} inTab={inTab} className="text-sm text-moss hover:text-chalk">
         {action}
-      </Link>
+      </StepLink>
     </div>
     {children}
   </section>

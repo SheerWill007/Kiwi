@@ -32,6 +32,8 @@ const FIELD_OF: Partial<Record<ErrorCode, string>> = {
   'network-exists': 'server',
   'network-name': 'name',
   'network-symbol': 'symbol',
+  nft: 'contract',
+  'nft-id': 'id',
   'no-server': 'server',
   'not-enough': 'amount',
   'not-enough-for-fee': 'amount',

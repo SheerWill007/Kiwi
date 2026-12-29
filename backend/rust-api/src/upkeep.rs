@@ -11,6 +11,8 @@ const HOUR: Duration = Duration::from_hours(1);
 const DAY: Duration = Duration::from_hours(24);
 /// A list that could not be read is tried again after this time.
 const SOON: Duration = Duration::from_mins(5);
+/// How many pictures of NFTs stay in the database. That is usually less than half a gigabyte.
+const MOST_PICTURES: i64 = 20_000;
 
 /// Starts everything that runs beside the requests.
 pub fn start(app: &App) {
@@ -53,5 +55,26 @@ pub async fn forget(pool: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query!("DELETE FROM transactions WHERE created_at < now() - interval '30 days'")
         .execute(pool)
         .await?;
+    // Usually sold or given away. The provider would still name it otherwise.
+    sqlx::query!("DELETE FROM nft_metadata WHERE seen_at < now() - interval '30 days'")
+        .execute(pool)
+        .await?;
+    make_room(pool, MOST_PICTURES).await
+}
+
+/// Lets go of the oldest pictures. Whoever wants to see one of them gets it drawn again.
+///
+/// # Errors
+///
+/// If the database does not answer.
+pub async fn make_room(pool: &PgPool, most: i64) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE nft_metadata SET picture = NULL WHERE picture IS NOT NULL AND seen_at <= (
+             SELECT seen_at FROM nft_metadata WHERE picture IS NOT NULL ORDER BY seen_at DESC OFFSET $1 LIMIT 1
+         )",
+        most
+    )
+    .execute(pool)
+    .await?;
     Ok(())
 }

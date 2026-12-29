@@ -246,9 +246,12 @@ function readText(answer: Hex, most: number): string {
   );
 }
 
-/** Characters that are invisible or reverse the text around them have no place in a name. */
+/**
+ * Characters that are invisible or reverse the text around them have no place in a name. Line breaks become spaces, so
+ * that the words around them stay apart.
+ */
 export function cleanText(text: string, most: number): string {
-  const clean = text.replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim();
+  const clean = text.replace(/\s/g, ' ').replace(/\p{C}/gu, '').replace(/ +/g, ' ').trim();
   return Array.from(clean).slice(0, most).join('');
 }
 

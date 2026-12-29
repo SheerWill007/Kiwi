@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE nft_metadata SET picture = $5\n             WHERE account = $1 AND chain_id = $2 AND contract = $3 AND item = $4 AND small_copy = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Numeric",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fb9ddf7e5bb0bc49a57047f74ca1d839d1adcc035dc2ba1da683c1ee3b04b13"
+}

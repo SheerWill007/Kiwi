@@ -387,7 +387,7 @@ export function siteRequests(needs: Needs) {
       const { chainId, call, account } = wish;
       return new Later(async () => {
         const nonce = sdk.nextNonce(activity, chainId, account);
-        const { priced, token, findings } = await examineTransaction(
+        const { priced, token, names, findings } = await examineTransaction(
           placeOn(chainId),
           sdk.readCall(call),
           nonce,
@@ -400,6 +400,7 @@ export function siteRequests(needs: Needs) {
             id: crypto.randomUUID(),
             transaction: sdk.packTransaction(priced.transaction),
             token: token && plainToken(token),
+            ...(names && { names }),
             site: page.origin,
             createdAt: now(),
           };

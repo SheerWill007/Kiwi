@@ -6,9 +6,12 @@ import type {
   Caution,
   Network,
   NetworkErrorCode,
+  Nft,
   NotificationChoice,
+  OwnWords,
   RefusalReason,
   Sent,
+  SentItem,
   ServerReport,
   ServicesErrorCode,
   TokenView,
@@ -27,6 +30,7 @@ export type {
   Network,
   NotificationChoice,
   RefusalReason,
+  SentItem,
   SentStatus,
   ServerReport,
   TokenView,
@@ -133,6 +137,20 @@ const REQUESTS = {
   approve: { id: 'text' },
   followActivity: {},
 
+  // NFTs. Whose they are, the blockchain says. What there is at all, only the optional server can find out.
+  /** An empty `page` stands for the first one. */
+  getNfts: { page: 'text' },
+  getNft: { contract: 'text', id: 'text' },
+  getNftPicture: { contract: 'text', id: 'text', isLarge: 'flag' },
+  /** Looks at a collection. An empty `id` stands for everything there that the user owns, if its contract can list it. */
+  findNfts: { contract: 'text', id: 'text' },
+  addNfts: { contract: 'text', id: 'text' },
+  removeNft: { contract: 'text', id: 'text' },
+  /** Shows a collection in the gallery, or keeps it apart. */
+  chooseCollection: { contract: 'text', isShown: 'flag' },
+  /** `name` is only for the activity. What gets signed is the number. */
+  prepareNftTransfer: { contract: 'text', id: 'text', name: 'text', to: 'text', amount: 'text' },
+
   // These need the optional server. Without one they only say that there is none.
   connectServices: { server: 'text' },
   connectAccount: {},
@@ -213,6 +231,13 @@ interface Answers {
   approve: string;
   /** The latest block of the network in use. */
   followActivity: number;
+
+  getNfts: NftsView;
+  getNft: NftNow;
+  /** A JPEG in Base64, or `null` if there is no picture. */
+  getNftPicture: string | null;
+  findNfts: FoundNfts;
+  prepareNftTransfer: Review;
 
   getPrices: PricesView;
   getPayments: PaymentsView;
@@ -304,6 +329,60 @@ export interface ListedTokenView extends TokenView {
   readonly imitates: string | null;
 }
 
+/** An NFT of the user. The words are from whoever made it, and can say anything. */
+export interface NftView extends Nft, OwnWords {
+  /** How many of them the user owns, according to the blockchain. */
+  readonly amount: string;
+  /** Whether others vouch for the collection. If not, there are no web addresses in the words. */
+  readonly isKnown: boolean;
+  readonly hasPicture: boolean;
+  /** Whether it is in the gallery only because the user has added it by hand. */
+  readonly isAdded: boolean;
+}
+
+/** A collection that is not in the gallery. Most of them are advertising or traps. */
+export interface OtherCollection {
+  readonly contract: string;
+  /** Without web addresses. */
+  readonly name: string;
+  /** How many of its items are on this page. */
+  readonly count: number;
+  /** Whether the user has hidden it. Otherwise nobody vouches for it. */
+  readonly isHidden: boolean;
+}
+
+export interface NftsView {
+  /** The gallery. */
+  readonly nfts: readonly NftView[];
+  readonly others: readonly OtherCollection[];
+  /** Asks for more. */
+  readonly next: string | null;
+  /**
+   * Who has found them. `earlier`: the server only knows what was there some time ago. `failed`: it does not answer.
+   * `unsupported`: it does not look for NFTs. `off`: this account is not connected to one. What the user has added is
+   * there in any case.
+   */
+  readonly source: 'server' | 'earlier' | 'failed' | 'unsupported' | 'off';
+}
+
+/** What the blockchain says about an NFT at this moment. */
+export interface NftNow {
+  /** How many of them the account in use owns. */
+  readonly amount: string;
+  /** How many items the collection has, if its contract says so. */
+  readonly total: string | null;
+  /** What the contract itself says about the item, if it does not only name a web address. */
+  readonly words: OwnWords | null;
+}
+
+/** Items of the user from one collection. */
+export interface FoundNfts {
+  readonly contract: string;
+  /** What the collection calls itself, or nothing. */
+  readonly collection: string;
+  readonly nfts: readonly Pick<NftView, 'id' | 'name' | 'amount'>[];
+}
+
 /** All amounts are exact decimal numbers. */
 export interface BalancesView {
   readonly native: string;
@@ -320,6 +399,8 @@ export type ActivityEntry = Pick<
   'hash' | 'from' | 'nonce' | 'kind' | 'recipient' | 'token' | 'amount' | 'sentAt' | 'status'
 > & {
   readonly symbol: string;
+  /** The NFT that was sent. */
+  readonly item: SentItem | null;
   readonly block: number | null;
   readonly fee: string | null;
   /** Why the network refused it. */
@@ -341,10 +422,12 @@ export interface Review {
   readonly token: TokenView | null;
   readonly amount: string;
   readonly symbol: string;
+  /** The NFT that is sent. */
+  readonly item: SentItem | null;
   /** In the currency of the network: what it will probably cost, and the most it may. */
   readonly fee: string;
   readonly highestFee: string;
-  readonly cautions: readonly Caution[];
+  readonly cautions: readonly SiteCaution[];
 }
 
 /** A website that may see an account. */
@@ -416,7 +499,10 @@ export interface SiteReview {
     /** What the contract gets to read. */
     readonly data: string;
   } | null;
-  /** What the account would have more or less. `null` if no server could try it out. */
+  /**
+   * What the account would have more or less. If no server could try it out, this is only what the transaction itself
+   * says, or `null` if that is nothing.
+   */
   readonly changes: readonly ChangeView[] | null;
   readonly items: readonly ItemView[];
   /** Who could take something later. */
@@ -437,8 +523,13 @@ export interface ChangeView {
 
 export interface ItemView {
   readonly isIncoming: boolean;
+  /** The contract of the collection. */
   readonly collection: string;
+  /** What the collection calls itself, or nothing. */
+  readonly name: string;
   readonly id: string;
+  /** How many of them. */
+  readonly amount: string;
 }
 
 export interface GrantView {
@@ -446,11 +537,13 @@ export interface GrantView {
   /** The contract of the token or the collection. */
   readonly address: string;
   readonly token: TokenView | null;
+  /** What a collection calls itself. Empty for a token, and for a collection without a name. */
+  readonly collection: string;
   /** How much, or which item. `null` if it is everything, now and later. */
   readonly limit: { readonly amount: string } | { readonly item: string } | null;
 }
 
-/** Something the user should know before they say yes to a website. The dangerous ones need an extra confirmation. */
+/** Something the user should know before they say yes. The dangerous ones need an extra confirmation. */
 export type SiteCaution =
   | Caution
   /** The name of the website has letters that can look like others. */
@@ -474,6 +567,8 @@ export type SiteCaution =
   | { readonly kind: 'unlimited'; readonly isDangerous: true; readonly symbol: string | null }
   /** Somebody could take everything in a collection, now and later. */
   | { readonly kind: 'whole-collection'; readonly isDangerous: true }
+  /** An NFT arrives, and nobody can say whether it is the real one. */
+  | { readonly kind: 'unknown-collection'; readonly isDangerous: false }
   /** Whoever gets a permission is no app, but somebody with a key. */
   | { readonly kind: 'person'; readonly isDangerous: true };
 

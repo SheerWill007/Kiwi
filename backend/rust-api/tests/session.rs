@@ -163,7 +163,7 @@ async fn nothing_personal_works_without_a_session(pool: PgPool) {
             checked += 1;
         }
     }
-    assert_eq!(checked, 12);
+    assert_eq!(checked, 14);
 }
 
 #[sqlx::test(migrator = "common::database::MIGRATIONS")]

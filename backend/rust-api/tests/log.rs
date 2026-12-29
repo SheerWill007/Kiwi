@@ -53,7 +53,13 @@ async fn the_log_never_says_who_did_something(pool: PgPool) {
 
     // A node that has nothing useful to say, so that there are errors as well.
     let (_, node) = FakeNode::start(1).await;
-    let api = Api::with(pool.clone(), on_node(&node, &[1]), |_| None).await;
+    let api = Api::with(pool.clone(), on_node(&node, &[1]), |name| match name {
+        "KIWI_ALCHEMY_KEY" => Some("a-key-of-the-operator".to_owned()),
+        // Nobody is there. The error that this causes would like to repeat the whole address.
+        "KIWI_ALCHEMY_URL" => Some("http://127.0.0.1:9".to_owned()),
+        _ => None,
+    })
+    .await;
     let challenge = api.challenge().await;
     let mut wallet = Wallet::new(1);
     let input = wallet.sign_in(&api.app.config.public_url, Purpose::Account, &challenge);
@@ -65,6 +71,12 @@ async fn the_log_never_says_who_did_something(pool: PgPool) {
     for (method, path, body) in [
         (Method::GET, "/account/transfers?limit=5", None),
         (Method::GET, "/account/portfolio", None),
+        (Method::GET, "/account/nfts?chainId=1", None),
+        (
+            Method::GET,
+            "/account/nfts/1/0x1111111111111111111111111111111111111111/4711/picture",
+            None,
+        ),
         (Method::GET, "/prices", None),
         (Method::GET, "/tokens?chainId=1&text=very+private", None),
         (
@@ -101,6 +113,15 @@ async fn the_log_never_says_who_did_something(pool: PgPool) {
     );
     assert!(own.iter().any(|line| line.contains("the database refused")));
     assert!(
+        own.iter()
+            .any(|line| line.contains("/api/v1/account/nfts/{chainid}/{contract}/{id}/picture"))
+    );
+    assert!(
+        own.iter()
+            .any(|line| line.contains("nft_provider") && line.contains("warn")),
+        "the operator hears that the company does not answer"
+    );
+    assert!(
         own.iter().any(|line| line.contains("127.0.0.1")),
         "the host of the node is named"
     );
@@ -114,6 +135,9 @@ async fn the_log_never_says_who_did_something(pool: PgPool) {
         "c0ffee".to_owned(),
         "very+private".to_owned(),
         "a-secret-key".to_owned(),
+        "a-key-of-the-operator".to_owned(),
+        "11111111".to_owned(),
+        "4711".to_owned(),
         "192.0.2.1".to_owned(),
         "somewhere".to_owned(),
     ];

@@ -1,7 +1,7 @@
 # The optional server
 
-Prices, payments that arrive, permissions to spend tokens, news, and a place for encrypted names. Kiwi creates, signs
-and sends without it. There is no public server yet, so whoever wants these services runs this one.
+Prices, payments that arrive, permissions to spend tokens, NFTs, news, and a place for encrypted names. Kiwi creates,
+signs and sends without it. There is no public server yet, so whoever wants these services runs this one.
 
 It has not been audited, and it is meant for a few people. [Decision 0014](../docs/decisions/0014-the-optional-server.md)
 says what it learns about them.
@@ -32,6 +32,14 @@ In the extension, open **Settings**, then **Optional server**, and enter `http:/
 computer it needs `https://`, so put a proxy such as nginx in front and set `KIWI_PUBLIC_URL`.
 
 `.env.example` explains every setting. Neither program reads the file by itself.
+
+### NFTs
+
+No node can say which NFTs an account owns, so the API asks [Alchemy](https://www.alchemy.com). Make a key there, set it
+as `KIWI_ALCHEMY_KEY`, and start the API again. Without a key, the API answers that it does not look for NFTs, and the
+rest works as before. The company then learns the addresses of the accounts that are connected to your server.
+[Decision 0022](../docs/decisions/0022-where-nfts-come-from.md) says more about that and about the limits of its free
+plan.
 
 ## Work on it
 
@@ -64,3 +72,4 @@ networks or tokens of the wallet,** run `pnpm generate:lists`.
 - No column may hold a secret of a wallet, and nothing about a user may stay behind when they leave.
 - Logs name a route and a status, never an address, a session or an address of a node.
 - An answer of a node is checked like one from a stranger. The second node is asked only when the first one fails.
+- Nothing is loaded from an address that somebody has written into an NFT. Pictures are drawn again before they leave.

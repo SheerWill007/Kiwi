@@ -4,6 +4,7 @@ import type { TypedData } from '@kiwi-wallet/wallet-core';
 
 import type { ChangeView, GrantView, SiteCaution, SiteReview } from '../protocol.ts';
 import { aboutFee, aboutToken, NATIVE_DECIMALS } from './cautions.ts';
+import type { ItemNames } from './storage.ts';
 
 /** Where a website wants something to happen, and what the user knows there. */
 export interface Place {
@@ -21,45 +22,61 @@ export async function examineTransaction(
   place: Place,
   call: sdk.Call,
   nextNonce: number,
-): Promise<{ priced: sdk.Priced; token: sdk.TokenView | null; findings: Findings }> {
+): Promise<{
+  priced: sdk.Priced;
+  token: sdk.TokenView | null;
+  names?: ItemNames;
+  findings: Findings;
+}> {
   const { ask, network, tokens, people } = place;
   const listed = tokens.map(({ address }) => address);
   const priced = await sdk.prepareCall(ask, network, call, nextNonce);
   const { transaction, fee, highestFee } = priced;
   const effects = await sdk.findEffects(ask, transaction, listed);
+  const isTried = effects !== null;
+  const { changes, items, grants } = effects ?? sdk.statedEffects(transaction);
 
-  const { kind, recipient, token } = sdk.describeTransaction(transaction);
+  const { kind, recipient, token, item } = sdk.describeTransaction(transaction);
   const meaning = sdk.meaningOf(transaction);
-  const grants = effects?.grants ?? sdk.grantsOf(transaction);
-  const changes = effects?.changes ?? null;
   const named = await nameTokens(place, [
     token,
-    ...[...(changes ?? []), ...grants].map((one) => one.token),
+    ...[...changes, ...grants].map((one) => one.token),
+  ]);
+  const collections = await nameCollections(place, [
+    ...(item ? [item.contract] : []),
+    ...items.map(({ collection }) => collection),
+    ...collectionsIn(grants),
   ]);
 
-  const isMystery = effects === null && (meaning.kind === 'call' || meaning.kind === 'create');
+  // Anybody can make a collection, so what it does when an item moves is as unknown as the rest.
+  const isMystery = !isTried && ['call', 'create', 'transfer-item'].includes(meaning.kind);
+  const isEmpty = changes.length + items.length === 0;
   // A contract can have permissions of its own kind, and then nothing here shows them.
-  const isSilent =
-    meaning.kind === 'call' &&
-    changes?.length === 0 &&
-    effects?.items.length === 0 &&
-    grants.length === 0;
+  const isSilent = isTried && meaning.kind === 'call' && isEmpty && grants.length === 0;
   const cautions: SiteCaution[] = [
     ...(isMystery ? [{ kind: 'untried', isDangerous: true } as const] : []),
     ...(isSilent ? [{ kind: 'no-change', isDangerous: false } as const] : []),
     ...(await aboutGrants(ask, grants, named)),
-    ...(meaning.kind === 'transfer'
+    ...(meaning.kind === 'transfer' || meaning.kind === 'transfer-item'
       ? [
-          ...sdk.compareRecipient(meaning.recipient, { people, tokens: listed }),
+          ...sdk.compareRecipient(meaning.recipient, {
+            people,
+            tokens: meaning.kind === 'transfer' ? listed : [...listed, meaning.contract],
+          }),
           ...(await sdk.inspectRecipient(ask, meaning.recipient)),
         ]
       : []),
     ...[...named.values()].flatMap((one) => aboutToken(one, network)),
+    ...(items.some(({ isIncoming }) => isIncoming)
+      ? [{ kind: 'unknown-collection', isDangerous: false } as const]
+      : []),
     ...aboutFee(priced, network),
   ];
   return {
     priced,
     token: token && (named.get(token) ?? null),
+    // Only the contract is asked. What an item calls itself would have to come from somewhere else.
+    ...(item && { names: { name: '', collection: collections.get(item.contract) ?? '' } }),
     findings: {
       transaction: {
         kind,
@@ -69,9 +86,19 @@ export async function examineTransaction(
         symbol: network.symbol,
         data: transaction.data,
       },
-      changes: changes?.map((change) => viewChange(change, named, network.symbol)) ?? null,
-      items: (effects?.items ?? []).map(({ id, ...item }) => ({ ...item, id: id.toString() })),
-      grants: grants.map((grant) => viewGrant(grant, named)),
+      // Without a trial, an empty list would sound as if nothing could happen.
+      changes:
+        !isTried && isEmpty
+          ? null
+          : changes.map((change) => viewChange(change, named, network.symbol)),
+      items: items.map(({ id, amount, collection, isIncoming }) => ({
+        isIncoming,
+        collection,
+        name: collections.get(collection) ?? '',
+        id: id.toString(),
+        amount: amount.toString(),
+      })),
+      grants: grants.map((grant) => viewGrant(grant, named, collections)),
       cautions: tidy(cautions),
     },
   };
@@ -86,6 +113,7 @@ export async function examinePermit(place: Place, data: TypedData): Promise<Find
     place,
     grants.map(({ token }) => token),
   );
+  const collections = await nameCollections(place, collectionsIn(grants));
   const cautions = [
     ...(await aboutGrants(place.ask, grants, named)),
     ...[...named.values()].flatMap((token) => aboutToken(token, place.network)),
@@ -94,7 +122,7 @@ export async function examinePermit(place: Place, data: TypedData): Promise<Find
     transaction: null,
     changes: [],
     items: [],
-    grants: grants.map((grant) => viewGrant(grant, named)),
+    grants: grants.map((grant) => viewGrant(grant, named, collections)),
     cautions: tidy(cautions),
   };
 }
@@ -115,6 +143,19 @@ async function nameTokens(
     }),
   );
   return new Map(found.flatMap((token) => (token ? [[token.address, token]] : [])));
+}
+
+const collectionsIn = (grants: readonly sdk.Grant[]) =>
+  grants.flatMap(({ kind, token }) => (kind === 'token' ? [] : [token]));
+
+/** What the collections call themselves. Nothing depends on it, so a problem there costs only the names. */
+async function nameCollections(
+  { ask }: Place,
+  contracts: readonly Address[],
+): Promise<Map<Address, string>> {
+  const wanted = [...new Set(contracts)].slice(0, MOST);
+  const names = await sdk.nameCollections(ask, wanted).catch(() => new Map<Address, string>());
+  return new Map([...names].map(([contract, name]) => [contract, sdk.hideWebAddresses(name)]));
 }
 
 async function aboutGrants(
@@ -163,7 +204,11 @@ function viewChange(
   };
 }
 
-function viewGrant(grant: sdk.Grant, named: ReadonlyMap<Address, sdk.TokenView>): GrantView {
+function viewGrant(
+  grant: sdk.Grant,
+  named: ReadonlyMap<Address, sdk.TokenView>,
+  collections: ReadonlyMap<Address, string>,
+): GrantView {
   const { spender, token: address } = grant;
   const token = named.get(address) ?? null;
   const limit =
@@ -172,5 +217,6 @@ function viewGrant(grant: sdk.Grant, named: ReadonlyMap<Address, sdk.TokenView>)
       : grant.kind === 'all' || sdk.isUnlimited(grant.amount)
         ? null
         : { amount: sdk.formatAmount(grant.amount, token?.decimals ?? 0) };
-  return { spender, address, token, limit };
+  const collection = grant.kind === 'token' ? '' : (collections.get(address) ?? '');
+  return { spender, address, token, collection, limit };
 }

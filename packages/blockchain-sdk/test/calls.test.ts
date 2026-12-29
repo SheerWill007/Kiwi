@@ -66,6 +66,52 @@ describe('what a transaction does', () => {
       { kind: 'call', recipient: CONTRACT, token: null, amount: 0n },
     ],
     [
+      'a unique item',
+      { data: encode('safeTransferFrom(address,address,uint256)', ME, ALICE, 9n) },
+      {
+        kind: 'send-item',
+        recipient: ALICE,
+        token: null,
+        amount: 0n,
+        item: { contract: CONTRACT, id: 9n, amount: 1n },
+      },
+    ],
+    [
+      'some of the same item',
+      {
+        data: encode(
+          'safeTransferFrom(address,address,uint256,uint256,bytes)',
+          ME,
+          ALICE,
+          9n,
+          3n,
+          '0x',
+        ),
+      },
+      {
+        kind: 'send-item',
+        recipient: ALICE,
+        token: null,
+        amount: 0n,
+        item: { contract: CONTRACT, id: 9n, amount: 3n },
+      },
+    ],
+    [
+      'an item with instructions for whoever gets it',
+      { data: encode('safeTransferFrom(address,address,uint256,bytes)', ME, ALICE, 9n, '0x01') },
+      { kind: 'call', recipient: CONTRACT, token: null, amount: 0n },
+    ],
+    [
+      'an item of somebody else',
+      { data: encode('safeTransferFrom(address,address,uint256)', ALICE, ME, 9n) },
+      { kind: 'call', recipient: CONTRACT, token: null, amount: 0n },
+    ],
+    [
+      'an item or a token, which nobody can tell apart',
+      { data: encode('transferFrom(address,address,uint256)', ME, ALICE, 9n) },
+      { kind: 'call', recipient: CONTRACT, token: null, amount: 0n },
+    ],
+    [
       'a new contract, at the address that it will have',
       { to: null, data: '0x6000', value: 3n, nonce: 0 },
       // The first contract of this account always gets this address.

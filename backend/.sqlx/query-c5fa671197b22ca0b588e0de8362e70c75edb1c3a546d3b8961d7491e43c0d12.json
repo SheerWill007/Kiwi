@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE nft_metadata SET picture = NULL WHERE picture IS NOT NULL AND seen_at <= (\n             SELECT seen_at FROM nft_metadata WHERE picture IS NOT NULL ORDER BY seen_at DESC OFFSET $1 LIMIT 1\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5fa671197b22ca0b588e0de8362e70c75edb1c3a546d3b8961d7491e43c0d12"
+}

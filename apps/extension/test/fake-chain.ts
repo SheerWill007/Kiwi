@@ -1,8 +1,11 @@
 import type { Token } from '@kiwi-wallet/blockchain-sdk';
 import {
   decodeFunctionData,
+  encodeAbiParameters,
   encodeFunctionResult,
+  erc1155Abi,
   erc20Abi,
+  erc721Abi,
   type Hex,
   keccak256,
   multicall3Abi,
@@ -29,6 +32,7 @@ interface Waiting {
 const GWEI = 1_000_000_000n;
 const GAS = 21_000n;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const TRANSFER_SINGLE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62';
 const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
 /** Kiwi puts this contract here while it tries something out. It answers with the balance of its caller. */
 const PROBE = '0x6b69776900000000000000000000000000000001';
@@ -45,10 +49,26 @@ interface Program {
   readonly logs?: readonly object[];
 }
 
+/** A collection of NFTs. */
+interface Collection {
+  readonly standard: 'erc721' | 'erc1155';
+  readonly name: string;
+  /** Whether it can say what somebody owns. */
+  readonly canList?: boolean;
+  /** Where it says that its metadata is. */
+  readonly uri?: string;
+  /** Whether it only says yes to a transfer, and does nothing of its own. */
+  readonly pretends?: boolean;
+}
+const INTERFACES = { erc721: '0x80ac58cd', erc1155: '0xd9b67a26', list: '0x780e9d63' } as const;
+const text = (value: string) => encodeAbiParameters([{ type: 'string' }], [value]);
+
 /** Just enough of a blockchain, in memory: balances, tokens, and blocks that are made when a test says so. */
 export function fakeChain(chainId: number) {
   const money = new Map<string, bigint>();
   const tokens = new Map<string, Token & { owned: Map<string, bigint> }>();
+  /** For each item, how many of it somebody owns. */
+  const collections = new Map<string, Collection & { items: Map<bigint, Map<string, bigint>> }>();
   const used = new Map<string, number>();
   const contracts = new Set<string>();
   const programs = new Map<string, Program>();
@@ -79,6 +99,21 @@ export function fakeChain(chainId: number) {
       : undefined;
   };
 
+  const readNftData = (data: Hex = '0x') => {
+    try {
+      return decodeFunctionData({ abi: [...erc721Abi, ...erc1155Abi], data });
+    } catch {
+      return undefined;
+    }
+  };
+  /** An item that a call would move. */
+  const itemIn = (data?: Hex) => {
+    const call = readNftData(data);
+    if (call?.functionName !== 'safeTransferFrom') return undefined;
+    const [from, to, id, amount] = call.args;
+    return { from, to, id, amount: typeof amount === 'bigint' ? amount : 1n };
+  };
+
   /** Runs calls one after the other, on a copy of the balances. */
   function simulate(calls: readonly CallTo[]): object[] {
     const changes = new Map<string, bigint>();
@@ -105,6 +140,20 @@ export function fakeChain(chainId: number) {
       for (const [address, amount] of Object.entries(program?.tokens ?? {})) {
         add(`${same(address)} ${me}`, amount);
       }
+      const collection = collections.get(target);
+      const item = collection && itemIn(data);
+      if (collection?.pretends) return answer('0x', program?.logs);
+      if (item) {
+        const people = [item.from, item.to].map((one) => padHex(one));
+        const isUnique = collection.standard === 'erc721';
+        const log = isUnique
+          ? { topics: [TRANSFER, ...people, word(item.id)], data: '0x' }
+          : {
+              topics: [TRANSFER_SINGLE, padHex(from as Hex), ...people],
+              data: `${word(item.id)}${word(item.amount).slice(2)}`,
+            };
+        return answer('0x', [{ address: to, ...log }, ...(program?.logs ?? [])]);
+      }
       if (program) return answer('0x', program.logs);
       if (token && call?.functionName === 'approve') {
         const topics = [APPROVAL, padHex(from as Hex), padHex(call.args[0])];
@@ -118,11 +167,56 @@ export function fakeChain(chainId: number) {
     });
   }
 
+  /** What a collection answers. Like a real one, it says nothing about an item that does not exist. */
+  function askCollection(address: string, data: Hex): Hex {
+    const collection = collections.get(address);
+    const call = readNftData(data);
+    if (!collection || !call) return '0x';
+    const { standard, name, canList = false, uri = '', items } = collection;
+    const ownedBy = (owner: string) =>
+      [...items].filter(([, owners]) => (owners.get(same(owner)) ?? 0n) > 0n).map(([id]) => id);
+    switch (call.functionName) {
+      case 'supportsInterface': {
+        const known: string[] = [INTERFACES[standard], ...(canList ? [INTERFACES.list] : [])];
+        return word(known.includes(call.args[0]) ? 1n : 0n);
+      }
+      case 'name':
+        return text(name);
+      case 'totalSupply':
+        return word(BigInt(items.size));
+      case 'tokenURI':
+      case 'uri':
+        return text(uri);
+      case 'ownerOf': {
+        const owners = [...(items.get(call.args[0]) ?? [])].filter(([, amount]) => amount > 0n);
+        return owners[0] ? padHex(owners[0][0] as Hex) : '0x';
+      }
+      case 'balanceOf': {
+        const [owner, id] = call.args as readonly [string, bigint?];
+        seen.add(same(owner));
+        return word(
+          id === undefined
+            ? BigInt(ownedBy(owner).length)
+            : (items.get(id)?.get(same(owner)) ?? 0n),
+        );
+      }
+      case 'tokenOfOwnerByIndex': {
+        const id = ownedBy(call.args[0])[Number(call.args[1])];
+        return id === undefined ? '0x' : word(id);
+      }
+      default:
+        return '0x';
+    }
+  }
+
   /** What a contract answers to a question that changes nothing. */
   function ask(to: string, data: Hex): Hex {
+    if (collections.has(same(to))) return askCollection(same(to), data);
     const token = tokens.get(same(to));
     if (token) {
-      const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
+      const question = readData(data);
+      if (!question) return '0x';
+      const { functionName, args } = question;
       const answers: Record<string, unknown> = { ...token, totalSupply: 10n ** 30n };
       if (functionName === 'balanceOf') {
         seen.add(same(args[0]));
@@ -204,6 +298,19 @@ export function fakeChain(chainId: number) {
       tokens.set(same(token.address), { ...token, owned: new Map(entries) });
       contracts.add(same(token.address));
     },
+    /** `owned` says for each item who has how many of it. */
+    addCollection: (
+      address: string,
+      collection: Collection,
+      owned: Readonly<Record<string, Readonly<Record<string, bigint>>>> = {},
+    ) => {
+      const items = Object.entries(owned).map(([id, owners]) => {
+        const amounts = Object.entries(owners).map(([who, amount]) => [same(who), amount] as const);
+        return [BigInt(id), new Map(amounts)] as const;
+      });
+      collections.set(same(address), { ...collection, items: new Map(items) });
+      contracts.add(same(address));
+    },
     balance,
     /** Makes a block out of everything that is waiting, and some empty ones after it. */
     mine: (more = 0) => {
@@ -211,7 +318,10 @@ export function fakeChain(chainId: number) {
       for (const { hash, from, nonce, call } of waiting) {
         const token = tokens.get(same(call.to));
         const transfer = transferIn(call.data);
-        if (token && transfer) move(token.owned, transfer.to, from, transfer.amount);
+        const item = itemIn(call.data);
+        const owners = item && collections.get(same(call.to))?.items.get(item.id);
+        if (owners) move(owners, item.to, from, item.amount);
+        else if (token && transfer) move(token.owned, transfer.to, from, transfer.amount);
         else move(money, call.to, from, BigInt(call.value ?? 0));
         money.set(from, balance(from) - GAS * GWEI);
         used.set(from, nonce + 1);

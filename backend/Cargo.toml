@@ -17,6 +17,8 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4.4"
 http-body-util = "0.1.5"
+# Pictures of NFTs. Only the two formats that the provider's copies have, because every other one is one more way in.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 k256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 redis = { version = "1.8.5", default-features = false, features = ["connection-manager", "tokio-comp"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls"] }
@@ -55,6 +57,16 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Reading a picture without this takes seconds.
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.zune-jpeg]
+opt-level = 2
 
 [profile.release]
 lto = "thin"

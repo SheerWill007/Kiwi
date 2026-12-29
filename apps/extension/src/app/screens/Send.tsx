@@ -1,5 +1,5 @@
 import { Button, Checkbox, Field, Input, Select, shortAddress, shortAmount } from '@kiwi-wallet/ui';
-import { useState } from 'react';
+import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 
 import type { Review } from '../../protocol.ts';
@@ -13,7 +13,7 @@ import { useNetwork } from '../network.tsx';
 import { about } from '../numbers.ts';
 import { Value } from '../value.tsx';
 import { request, useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, Person } from './parts.tsx';
+import { Fact, ItemFacts, nameItems, Person } from './parts.tsx';
 
 const ALL = 'all';
 
@@ -68,40 +68,62 @@ export function Send() {
             </Select>
           )}
         </Field>
-        <div className="flex flex-col gap-2">
-          <TextField
-            name="to"
-            label="To"
-            hint="The address of the recipient. It starts with 0x."
-            value={to}
-            onChange={({ target }) => {
-              setTo(target.value);
-            }}
-            spellCheck={false}
-            autoCapitalize="none"
-            className="font-mono text-sm"
-          />
-          <Recent onChoose={setTo} />
-        </div>
-        <AmountField value={amount} onChange={setAmount} />
+        <RecipientField value={to} onChange={setTo} />
+        <AmountInput
+          label="Amount"
+          hint="“All” leaves only what the fee needs."
+          all={ALL}
+          value={amount}
+          onChange={setAmount}
+        />
         <Submit busy="Checking…">Continue</Submit>
       </Form>
     </Screen>
   );
 }
 
-interface AmountFieldProps {
+interface ControlledProps {
   readonly value: string;
   readonly onChange: (value: string) => void;
 }
 
-function AmountField({ value, onChange }: AmountFieldProps) {
+/** Who gets it. */
+export const RecipientField = ({ value, onChange }: ControlledProps) => (
+  <div className="flex flex-col gap-2">
+    <TextField
+      name="to"
+      label="To"
+      hint="The address of the recipient. It starts with 0x."
+      value={value}
+      onChange={({ target }) => {
+        onChange(target.value);
+      }}
+      spellCheck={false}
+      autoCapitalize="none"
+      className="font-mono text-sm"
+    />
+    <Recent onChoose={onChange} />
+  </div>
+);
+
+interface AmountInputProps extends ControlledProps {
+  readonly label: string;
+  readonly hint: ReactNode;
+  /** What "All" fills in. */
+  readonly all: string;
+  readonly inputMode?: ComponentProps<'input'>['inputMode'];
+}
+
+export function AmountInput({
+  label,
+  hint,
+  all,
+  inputMode = 'decimal',
+  value,
+  onChange,
+}: AmountInputProps) {
   return (
-    <Field
-      label="Amount"
-      hint="“All” leaves only what the fee needs."
-      error={useFieldError('amount')}
-    >
+    <Field label={label} hint={hint} error={useFieldError('amount')}>
       {(control) => (
         <span className="relative block">
           <Input
@@ -110,7 +132,7 @@ function AmountField({ value, onChange }: AmountFieldProps) {
             onChange={({ target }) => {
               onChange(target.value);
             }}
-            inputMode="decimal"
+            inputMode={inputMode}
             autoComplete="off"
             spellCheck={false}
             className="pr-16"
@@ -119,7 +141,7 @@ function AmountField({ value, onChange }: AmountFieldProps) {
           <button
             type="button"
             onClick={() => {
-              onChange(ALL);
+              onChange(all);
             }}
             className="absolute inset-y-0 right-0 cursor-pointer px-4 text-sm font-medium text-moss hover:text-chalk"
           >
@@ -141,7 +163,8 @@ function Recent({ onChoose }: { readonly onChoose: (address: string) => void }) 
   const known = new Set<string>(accounts.map(({ address }) => address));
   const recipients = entries
     .filter(({ kind, status, recipient }) => {
-      const isNew = kind === 'send' && status === 'confirmed' && !known.has(recipient);
+      const isTransfer = kind === 'send' || kind === 'send-item';
+      const isNew = isTransfer && status === 'confirmed' && !known.has(recipient);
       if (isNew) known.add(recipient);
       return isNew;
     })
@@ -205,17 +228,30 @@ export function ReviewTransfer() {
   const network = useNetwork();
   if (review?.chainId !== network.chainId) return <Navigate to="/send" replace />;
 
-  const { id, kind, does, from, recipient, token, amount, symbol, fee, highestFee, cautions } =
-    review;
+  const {
+    id,
+    kind,
+    does,
+    from,
+    recipient,
+    token,
+    amount,
+    symbol,
+    item,
+    fee,
+    highestFee,
+    cautions,
+  } = review;
   const nameOf = (address: string) => accounts.find((account) => account.address === address)?.name;
   const isDangerous = cautions.some((caution) => caution.isDangerous);
   return (
     <Screen
       title={TITLE[kind]}
       windowTitle="Check a transfer"
-      back={BACK[kind]}
+      back={item && kind === 'send' ? '/nfts/send' : BACK[kind]}
       intro={EXPLANATION[kind]}
     >
+      {item && <p className="text-3xl font-medium tracking-tight break-words">{nameItems(item)}</p>}
       {(kind === 'send' || kind === 'speed-up') && (does === 'send' || amount !== '0') && (
         <p className="text-3xl font-medium tracking-tight break-words">
           {amount} <span className="text-moss">{symbol}</span>
@@ -231,6 +267,7 @@ export function ReviewTransfer() {
         <Person title={whoIs(does, symbol)} address={recipient} name={nameOf(recipient)} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
+        {item && <ItemFacts item={item} />}
         <Fact title="Network">{network.name}</Fact>
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Fee">

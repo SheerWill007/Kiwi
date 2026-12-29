@@ -176,7 +176,7 @@ test('nothing that takes more than there is gets prepared either, and Kiwi says 
 test('unique items are named when they leave or arrive', async () => {
   const collection = items;
   expect((await send(call(items, 'make', [42n]))).effects?.items).toEqual([
-    { collection, id: 42n, isIncoming: true },
+    { collection, id: 42n, amount: 1n, isIncoming: true },
   ]);
   expect((await prepare(call(items, 'approve', [app, 42n]))).effects?.grants).toEqual([
     { kind: 'item', token: items, spender: app, id: 42n },
@@ -185,7 +185,7 @@ test('unique items are named when they leave or arrive', async () => {
     { kind: 'all', token: items, spender: app },
   ]);
   expect((await send(call(items, 'give', [SOMEONE, 42n]))).effects?.items).toEqual([
-    { collection, id: 42n, isIncoming: false },
+    { collection, id: 42n, amount: 1n, isIncoming: false },
   ]);
 });
 

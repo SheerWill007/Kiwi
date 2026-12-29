@@ -26,7 +26,9 @@ export type Caution =
   /** The fee is higher than the amount. */
   | { readonly kind: 'high-fee'; readonly isDangerous: false }
   /** Far more than usual on this network. The server may be lying about it. */
-  | { readonly kind: 'unusual-fee'; readonly isDangerous: true };
+  | { readonly kind: 'unusual-fee'; readonly isDangerous: true }
+  /** The contract does far more than a transfer needs, and the user would pay for that. */
+  | { readonly kind: 'much-work'; readonly isDangerous: boolean };
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const BURNS: readonly string[] = [

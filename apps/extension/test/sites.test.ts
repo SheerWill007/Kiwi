@@ -4,6 +4,7 @@ import {
   erc20Abi,
   type Hex,
   padHex,
+  parseAbi,
   parseTransaction,
   recoverMessageAddress,
   recoverTransactionAddress,
@@ -892,16 +893,116 @@ describe('a transaction', () => {
     const { changes, items, cautions } = await examine();
     expect({ changes, items }).toEqual({
       changes: [],
-      items: [{ isIncoming: true, collection: ROUTER, id: '42' }],
+      items: [{ isIncoming: true, collection: ROUTER, name: '', id: '42', amount: '1' }],
     });
-    expect(cautions).toEqual([]);
+    // Whether it is the one that the user wanted, only they can find out.
+    expect(cautions).toEqual([{ kind: 'unknown-collection', isDangerous: false }]);
+  });
+
+  describe('with an NFT of the user', () => {
+    const CARDS = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
+    const NFT = parseAbi([
+      'function safeTransferFrom(address from, address to, uint256 id)',
+      'function setApprovalForAll(address spender, bool isAllowed)',
+    ]);
+    const give = (to: string) =>
+      encodeFunctionData({ abi: NFT, functionName: 'safeTransferFrom', args: [ME, to as Hex, 7n] });
+    beforeEach(() => {
+      kiwi.internet
+        .chain(1)
+        .addCollection(
+          CARDS,
+          { standard: 'erc721', name: 'Cards of kiwi.example' },
+          { 7: { [ME]: 1n } },
+        );
+    });
+
+    test('says which one goes to whom, and remembers it', async () => {
+      const id = await start({ from: ME, to: CARDS, data: give(ALICE) });
+      const review = await examine();
+      const collection = 'Cards of (web address)';
+      expect(review).toMatchObject({
+        transaction: { kind: 'send-item', recipient: ALICE },
+        changes: [],
+        items: [{ isIncoming: false, collection: CARDS, name: collection, id: '7', amount: '1' }],
+        cautions: [{ kind: 'first-time' }, { kind: 'unused' }],
+      });
+      await accept(review.id);
+      expect(site.answerTo(id)).toMatchObject({ result: expect.any(String) as unknown });
+      expect(await activity()).toMatchObject([
+        {
+          kind: 'send-item',
+          recipient: ALICE,
+          site: APP,
+          item: { contract: CARDS, id: '7', name: '', collection, amount: '1' },
+        },
+      ]);
+    });
+
+    test('says so if nobody can try it out, and still shows which one leaves', async () => {
+      kiwi.internet.chain(1).answers['eth_simulateV1'] = undefined;
+      await start({ from: ME, to: CARDS, data: give(ALICE) });
+      const { changes, items, cautions } = await examine();
+      expect(changes).toEqual([]);
+      expect(items).toMatchObject([{ isIncoming: false, collection: CARDS, id: '7', amount: '1' }]);
+      expect(cautions[0]).toEqual({ kind: 'untried', isDangerous: true });
+    });
+
+    test('warns if it goes to its own collection', async () => {
+      await start({ from: ME, to: CARDS, data: give(CARDS) });
+      expect((await examine()).cautions[0]).toEqual({ kind: 'token-contract', isDangerous: true });
+    });
+
+    test('names the collection that somebody could take', async () => {
+      const args = [ROUTER, true] as const;
+      const data = encodeFunctionData({ abi: NFT, functionName: 'setApprovalForAll', args });
+      kiwi.internet.chain(1).answers['eth_simulateV1'] = undefined;
+      await start({ from: ME, to: CARDS, data });
+      expect(await examine()).toMatchObject({
+        grants: [{ address: CARDS, collection: 'Cards of (web address)', limit: null }],
+        cautions: [{ kind: 'whole-collection' }],
+      });
+    });
+  });
+
+  const quarter = toHex(ETHER / 4n);
+  const fiveCoins = [ALICE, 5_000_000n] as const;
+  test.each([
+    ['money', { to: ALICE, value: quarter }, ['0.25 ETH'], false],
+    [
+      'a token',
+      {
+        to: USDC,
+        data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: fiveCoins }),
+      },
+      ['5 USDC'],
+      false,
+    ],
+    // What a contract does with it is unknown, but not that it gets it.
+    [
+      'money for a contract',
+      { to: ROUTER, data: '0x12345678', value: quarter },
+      ['0.25 ETH'],
+      true,
+    ],
+    ['nothing that Kiwi can see', { to: ROUTER, data: '0x12345678' }, null, true],
+    ['money for oneself', { to: ME, value: quarter }, null, false],
+  ])('that nobody can try out still says what leaves: %s', async (_, wish, amounts, isMystery) => {
+    kiwi.internet.chain(1).answers['eth_simulateV1'] = undefined;
+    await start({ from: ME, ...wish });
+    const { changes, cautions } = await examine();
+    const shown = changes?.map(({ amount, symbol }) => `${String(amount)} ${symbol}`) ?? null;
+    expect(shown).toEqual(amounts);
+    expect(changes?.every(({ isIncoming }) => !isIncoming) ?? true).toBe(true);
+    expect(cautions.some(({ kind }) => kind === 'untried')).toBe(isMystery);
   });
 
   test('that nobody can try out is called dangerous, unless Kiwi can read it', async () => {
     kiwi.internet.chain(1).answers['eth_simulateV1'] = undefined;
     const id = await start();
     const mystery = await examine();
-    expect(mystery.changes).toBeNull();
+    // It takes one ether along, and nobody knows what it does with it.
+    expect(mystery.changes).toMatchObject([{ isIncoming: false, amount: '1', symbol: 'ETH' }]);
     expect(mystery.cautions).toEqual([{ kind: 'untried', isDangerous: true }]);
     await kiwi.tell('rejectSiteRequest', { id, isIgnored: false });
     await start({ from: ME, to: USDC, data: approve(MOST) });

@@ -138,7 +138,7 @@ export function Screen({
         ref={heading}
         tabIndex={-1}
         className={cn(
-          'font-medium tracking-tight text-pretty outline-none',
+          'font-medium tracking-tight text-pretty break-words outline-none',
           popup ? 'text-2xl leading-tight' : 'text-4xl leading-[1.1]',
           isTitleHidden && 'sr-only',
         )}
