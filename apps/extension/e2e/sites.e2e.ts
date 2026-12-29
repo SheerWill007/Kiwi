@@ -216,6 +216,21 @@ describe('a signature', () => {
     expect(await recoverMessageAddress({ message, signature: value as Hex })).toBe(ME);
   });
 
+  // A few milliseconds after the question, Kiwi has stored it, but its window is not there yet.
+  test.each([0, 3, 6, 9, 12, 20, 40])(
+    'is asked for even if Chrome stops Kiwi %d ms after the question',
+    async (milliseconds) => {
+      await noWindow();
+      const text = `${message}, asked ${String(milliseconds)}`;
+      await site.start('personal_sign', [toHex(text), ME]);
+      await pause(milliseconds);
+      await browser.stopServiceWorker();
+      await accept(await request('Sign this message?'), 'Sign');
+      const { value } = await decided(site);
+      expect(await recoverMessageAddress({ message: text, signature: value as Hex })).toBe(ME);
+    },
+  );
+
   // Whatever Kiwi was doing at that moment, the website gets exactly one right answer.
   test.each([0, 2, 5, 10, 20, 40, 80])(
     'arrives even if Chrome stops Kiwi %d ms after the yes',

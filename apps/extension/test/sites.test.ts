@@ -311,6 +311,9 @@ describe('connecting', () => {
     const { id, reply } = await site.ask('eth_requestAccounts');
     expect(reply).toEqual({ isWaiting: true });
     expect(kiwi.windows.notes).toMatchObject({ shown: 3, waiting: 1 });
+    // Not even by pretending that the user has come back to the page.
+    await site.say({ from: 'site', kind: 'remind', id, isInUse: true });
+    expect(kiwi.windows.notes.shown).toBe(3);
     expect(await site.get('personal_sign', ['0x00', ME])).toEqual(refusal(CODES.unauthorized));
     // The user can still find it, and say no once more.
     await kiwi.tell('showSiteRequest', {});
@@ -1193,6 +1196,27 @@ describe('if the browser stops Kiwi', () => {
     expect(await waiting()).toMatchObject({ id, more: 0 });
     await accept();
     expect(site.answerTo(id)).toMatchObject({ result: expect.stringMatching(/^0x/) as unknown });
+  });
+
+  test('a question still gets its window, if there was none yet', async () => {
+    const open = vi.spyOn(kiwi.windows, 'show').mockReturnValue(new Promise(() => undefined));
+    const id = crypto.randomUUID();
+    void site.ask('personal_sign', ['Hello', ME], { id });
+    await kiwi.rest();
+    kiwi.restart();
+    open.mockRestore();
+    const { shown } = kiwi.windows.notes;
+    // The page got no answer, so it asks again.
+    const again = await site.ask('personal_sign', ['Hello', ME], { id });
+    expect(again.reply).toEqual({ isWaiting: true });
+    expect(kiwi.windows.notes.shown).toBe(shown + 1);
+    expect(await waiting()).toMatchObject({ id, more: 0 });
+
+    // A page that nobody has used does not get a window like this either.
+    const quiet = kiwi.visit('https://quiet.example');
+    const first = await quiet.ask('eth_requestAccounts', [], { isInUse: false });
+    await quiet.ask('eth_requestAccounts', [], { isInUse: false, id: first.id });
+    expect(kiwi.windows.notes.shown).toBe(shown + 1);
   });
 
   test('an answer that did not arrive is there when the page asks for it', async () => {

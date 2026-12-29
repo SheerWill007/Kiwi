@@ -142,9 +142,10 @@ export function siteRequests(needs: Needs) {
 
   async function answer(page: SitePage, asked: Asked): Promise<SiteReply | Later<SiteReply>> {
     const { id, method } = asked;
-    // The relay asks again if it got no answer.
+    // The relay asks again if it got no answer. Kiwi may have been stopped before its window was there.
     const known = await findOwn(page, id);
-    if (known) return known.decided?.answer ?? WAITING;
+    if (known?.decided) return known.decided.answer;
+    if (known) return (await mayOpen(page, asked.isInUse)) ? show(known, WAITING) : WAITING;
 
     const here = await lookIfOpen();
     const site = here && siteAt(here, page.origin);
@@ -192,6 +193,16 @@ export function siteRequests(needs: Needs) {
       ({ ids, page }) => page.document === document && ids.includes(id),
     );
 
+  /**
+   * Whether a page may open the window by itself: only if somebody has used it, and not if its website has been refused
+   * again and again. A page can pretend that the user has just come back to it, so that needs the same check.
+   */
+  async function mayOpen({ origin }: SitePage, isInUse: boolean): Promise<boolean> {
+    const refusal = (await storage.recall('refusals'))?.[origin];
+    const isTiring = refusal && now() - refusal.at < INSISTENT && refusal.count >= PATIENCE;
+    return isInUse && !isTiring;
+  }
+
   /** Keeps a request until the user has decided, and opens the window for that. */
   async function wait(page: SitePage, { id, isInUse }: Asked, wish: Wish) {
     const { origin, document } = page;
@@ -200,8 +211,7 @@ export function siteRequests(needs: Needs) {
     if (JSON.stringify(wish).length > MAX_WISH) {
       return refused(CODES.invalidParams, 'This is too long for anybody to read.');
     }
-    const isTiring = refusal && now() - refusal.at < INSISTENT && refusal.count >= PATIENCE;
-    const mayShow = isInUse && !isTiring;
+    const mayShow = await mayOpen(page, isInUse);
 
     const all = await recallRequests();
     const own = all.find((request) => request.page.origin === origin && isWaiting(request));
@@ -635,7 +645,8 @@ export function siteRequests(needs: Needs) {
       if (!request) return refused(CODES.failed, 'Kiwi no longer knows this. Please try again.');
       if (request.decided) return request.decided.answer;
       // The user has come back to a page that was waiting quietly.
-      return message.isInUse && !request.isInFront ? show(request, WAITING) : WAITING;
+      const isNew = !request.isInFront && (await mayOpen(page, message.isInUse));
+      return isNew ? show(request, WAITING) : WAITING;
     },
     /** The website that has been waiting longest. */
     async waitingSite(): Promise<string | null> {

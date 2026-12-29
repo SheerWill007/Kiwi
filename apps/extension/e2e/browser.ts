@@ -16,6 +16,8 @@ const CHROME = [
 
 /** Opening a vault takes seconds on a slow computer, on purpose. */
 const TIMEOUT = 30_000;
+/** Sometimes Chrome loses a question about a page that is just appearing. Then the next one gets the answer. */
+const ONE_LOOK = 10_000;
 
 type Params = Record<string, unknown>;
 interface Message {
@@ -31,17 +33,30 @@ interface Message {
 async function waitFor<T>(what: string, look: () => Promise<T | undefined>): Promise<T> {
   const end = Date.now() + TIMEOUT;
   for (;;) {
-    const found = await look();
+    const looking = look();
+    // Nobody listens any more if this one took too long.
+    looking.catch(() => undefined);
+    const found = await Promise.race([looking, pause(ONE_LOOK)]);
     if (found !== undefined) return found;
     if (Date.now() > end) throw new Error(`Waited in vain for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await pause(50);
   }
+}
+
+const pause = (milliseconds: number): Promise<undefined> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, milliseconds, undefined);
+  });
+
+interface Waiting {
+  readonly sessionId: string | undefined;
+  readonly settle: (message: Pick<Message, 'result' | 'error'>) => void;
 }
 
 export class Browser {
   readonly #process: ChildProcess;
   readonly #input: Writable;
-  readonly #waiting = new Map<number, (message: Message) => void>();
+  readonly #waiting = new Map<number, Waiting>();
   readonly #listeners = new Set<(message: Message) => void>();
   #nextId = 1;
 
@@ -91,12 +106,23 @@ export class Browser {
   }
 
   #receive(message: Message): void {
-    if (message.id === undefined) {
-      for (const listener of this.#listeners) listener(message);
-    } else {
-      this.#waiting.get(message.id)?.(message);
-      this.#waiting.delete(message.id);
+    if (message.id !== undefined) {
+      this.#settle(message.id, message);
+      return;
     }
+    for (const listener of this.#listeners) listener(message);
+    if (message.method !== 'Target.detachedFromTarget') return;
+    // Chrome does not answer what somebody asked about a page that has closed since.
+    for (const [id, { sessionId }] of this.#waiting) {
+      if (sessionId !== undefined && sessionId === message.params?.['sessionId']) {
+        this.#settle(id, { error: { message: 'The page is gone' } });
+      }
+    }
+  }
+
+  #settle(id: number, answer: Pick<Message, 'result' | 'error'>): void {
+    this.#waiting.get(id)?.settle(answer);
+    this.#waiting.delete(id);
   }
 
   send<T>(method: string, params: Params = {}, sessionId?: string): Promise<T> {
@@ -105,11 +131,12 @@ export class Browser {
       const timer = setTimeout(() => {
         reject(new Error(`${method}: Chrome did not answer`));
       }, TIMEOUT);
-      this.#waiting.set(id, ({ result, error }) => {
+      const settle: Waiting['settle'] = ({ result, error }) => {
         clearTimeout(timer);
         if (error) reject(new Error(`${method}: ${error.message}`));
         else resolve(result as T);
-      });
+      };
+      this.#waiting.set(id, { sessionId, settle });
       this.#input.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });
   }

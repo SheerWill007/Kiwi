@@ -51,10 +51,11 @@ stop the service worker while a question is still open.
 - A decision is stored before the page hears about it. Kiwi's window closes only when the page has the answer. If it closed
   earlier and the browser stopped Kiwi right then, nobody would be left who starts it again.
 - If a page cannot take its answer, Kiwi tries again when it starts, and the page asks when it gets the focus.
+- If Kiwi is stopped before its window is there, the page asks again and gets one.
 - A transaction is stored before it is sent, as in [decision 0012](0012-from-a-wish-to-a-confirmed-transfer.md). Asked
   again, Kiwi sends the same one. If it was stopped before that, it asks the user again and assumes nothing.
-- A test in real Chrome stops Kiwi at 15 different moments after a yes. Each time, the website gets one answer, and the
-  network one transaction.
+- Tests in real Chrome stop Kiwi at 7 moments after a question and at 15 after a yes. Each time there is a window, the
+  website gets one answer, and the network one transaction.
 
 ## Cost
 
