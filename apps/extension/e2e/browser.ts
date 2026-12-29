@@ -119,24 +119,49 @@ export class Browser {
   }
 
   /** Opens a page of the extension, such as `popup.html`. */
-  async open(path: string, size = { width: 1280, height: 800 }): Promise<Page> {
+  open(path: string, size = { width: 1280, height: 800 }): Promise<Page> {
+    return this.visit(`chrome-extension://${this.extensionId}/${path}`, size);
+  }
+
+  /** Opens any page. */
+  async visit(url: string, size = { width: 1280, height: 800 }): Promise<Page> {
     // Chrome does not draw tabs in the background, so every page gets its own window.
     const { targetId } = await this.send<{ targetId: string }>('Target.createTarget', {
       url: 'about:blank',
       newWindow: true,
     });
-    return Page.attach(this, targetId, path, size);
+    const page = await Page.attach(this, targetId, size);
+    await page.send('Page.navigate', { url });
+    return page;
+  }
+
+  async #targets(type: string, part: string): Promise<string[]> {
+    const { targetInfos } = await this.send<{
+      targetInfos: { targetId: string; type: string; url: string }[];
+    }>('Target.getTargets');
+    return targetInfos
+      .filter((target) => target.type === type && target.url.includes(part))
+      .map(({ targetId }) => targetId);
+  }
+
+  /** How many windows of the extension show this page. */
+  async count(path: string): Promise<number> {
+    return (await this.#targets('page', `${this.extensionId}/${path}`)).length;
+  }
+
+  /** Waits for a window that the extension opens by itself. */
+  async window(path: string): Promise<Page> {
+    const targetId = await waitFor(`the window ${path}`, async () => {
+      const [found] = await this.#targets('page', `${this.extensionId}/${path}`);
+      return found;
+    });
+    return Page.attach(this, targetId);
   }
 
   /** Stops the service worker, as Chrome does whenever it likes. */
   async stopServiceWorker(): Promise<void> {
-    const { targetInfos } = await this.send<{
-      targetInfos: { targetId: string; type: string; url: string }[];
-    }>('Target.getTargets');
-    const worker = targetInfos.find(
-      ({ type, url }) => type === 'service_worker' && url.includes(this.extensionId),
-    );
-    if (worker) await this.send('Target.closeTarget', { targetId: worker.targetId });
+    const [worker] = await this.#targets('service_worker', this.extensionId);
+    if (worker !== undefined) await this.send('Target.closeTarget', { targetId: worker });
   }
 
   /** Closes Chrome the normal way, so that it writes everything it wants to keep. */
@@ -153,7 +178,15 @@ export class Browser {
 }
 
 type Role =
-  'alert' | 'button' | 'checkbox' | 'combobox' | 'heading' | 'link' | 'status' | 'textbox';
+  | 'alert'
+  | 'button'
+  | 'checkbox'
+  | 'combobox'
+  | 'heading'
+  | 'link'
+  | 'radio'
+  | 'status'
+  | 'textbox';
 
 export class Page {
   /** Everything the page or the content security policy complained about. */
@@ -161,6 +194,8 @@ export class Page {
   readonly #browser: Browser;
   readonly #targetId: string;
   readonly #sessionId: string;
+  /** Where a script of the extension runs beside the page, once there is one. */
+  #besideId: number | undefined;
 
   private constructor(browser: Browser, targetId: string, sessionId: string) {
     this.#browser = browser;
@@ -169,6 +204,10 @@ export class Page {
     browser.onEvent(({ method, params = {}, sessionId: from }) => {
       if (from !== sessionId) return;
       if (method === 'Runtime.exceptionThrown') this.complaints.push(JSON.stringify(params));
+      const { context } = params as { context?: { id: number; origin: string } };
+      if (context?.origin === `chrome-extension://${browser.extensionId}`) {
+        this.#besideId = context.id;
+      }
       const { entry } = params as { entry?: { level: string; text: string } };
       if (method === 'Log.entryAdded' && entry && entry.level !== 'verbose') {
         this.complaints.push(entry.text);
@@ -183,8 +222,7 @@ export class Page {
   static async attach(
     browser: Browser,
     targetId: string,
-    path: string,
-    size: { width: number; height: number },
+    size?: { width: number; height: number },
   ): Promise<Page> {
     const { sessionId } = await browser.send<{ sessionId: string }>('Target.attachToTarget', {
       targetId,
@@ -194,12 +232,12 @@ export class Page {
     for (const domain of ['Page', 'Runtime', 'Log', 'DOM', 'Accessibility']) {
       await page.send(`${domain}.enable`);
     }
-    await page.send('Emulation.setDeviceMetricsOverride', {
-      ...size,
-      deviceScaleFactor: 2,
-      mobile: false,
-    });
-    await page.send('Page.navigate', { url: `chrome-extension://${browser.extensionId}/${path}` });
+    // Only one window has the focus, but a test looks at several at once.
+    await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    if (size) {
+      const view = { ...size, deviceScaleFactor: 2, mobile: false };
+      await page.send('Emulation.setDeviceMetricsOverride', view);
+    }
     return page;
   }
 
@@ -207,12 +245,27 @@ export class Page {
     return this.#browser.send<T>(method, params, this.#sessionId);
   }
 
+  /** From a page of the extension: opens the popup over another page, as a click on the icon does there. */
+  async openPopup(over: Page): Promise<Page> {
+    const { windowId } = await over.send<{ windowId: number }>('Browser.getWindowForTarget');
+    await this.evaluate(`chrome.windows
+      .update(${String(windowId)}, { focused: true })
+      .then(({ id }) => chrome.action.openPopup({ windowId: id }))`);
+    return this.#browser.window('popup.html');
+  }
+
+  /** Runs code beside the page, with the rights that the extension's own script has there. */
+  evaluateBeside<T>(expression: string): Promise<T> {
+    if (this.#besideId === undefined) throw new Error('No script of the extension runs here.');
+    return this.evaluate<T>(expression, { contextId: this.#besideId });
+  }
+
   /** Runs code in the page and returns its result. */
-  async evaluate<T>(expression: string): Promise<T> {
+  async evaluate<T>(expression: string, where: { contextId?: number } = {}): Promise<T> {
     const { result, exceptionDetails } = await this.send<{
       result: { value: T };
       exceptionDetails?: { text: string; exception?: { description?: string } };
-    }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, ...where });
     if (exceptionDetails) {
       throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     }

@@ -1,6 +1,7 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
+import { readSites, type Sites } from './site-settings.ts';
 import { readSync, type SyncSettings } from './sync-settings.ts';
 
 /** What Kiwi keeps in the encrypted wallet besides accounts. */
@@ -11,6 +12,8 @@ interface Parts {
   readonly services: sdk.ServicesSettings;
   /** `null` while this device exchanges nothing with others. */
   readonly sync: SyncSettings | null;
+  /** The websites that may see an account. */
+  readonly sites: Sites;
 }
 
 const USUAL: Parts = {
@@ -19,6 +22,7 @@ const USUAL: Parts = {
   activity: [],
   services: sdk.DEFAULT_SERVICES,
   sync: null,
+  sites: {},
 };
 const READ: { [P in keyof Parts]: (stored: unknown) => Parts[P] } = {
   networks: sdk.readSettings,
@@ -26,6 +30,7 @@ const READ: { [P in keyof Parts]: (stored: unknown) => Parts[P] } = {
   activity: sdk.readActivity,
   services: sdk.readServicesSettings,
   sync: readSync,
+  sites: readSites,
 };
 
 /**

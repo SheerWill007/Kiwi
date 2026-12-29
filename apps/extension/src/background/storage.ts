@@ -1,5 +1,7 @@
 import type { PackedTransaction, Token } from '@kiwi-wallet/blockchain-sdk';
 
+import type { SiteMemory } from './site-memory.ts';
+
 /** An unlocked wallet, and when it locks itself. Chrome keeps this in memory and never writes it to disk. */
 export interface Session {
   readonly sessionKey: string;
@@ -11,12 +13,24 @@ export interface Session {
 /** A transaction that waits for the user's approval. It is ready to sign, and in memory like the session. */
 export interface Draft {
   readonly id: string;
-  readonly kind: 'send' | 'speed-up' | 'cancel' | 'revoke';
   readonly transaction: PackedTransaction;
   /** The token that was shown, or `null` for the currency of the network. */
   readonly token: Token | null;
+  /** The website that wants this, or `null` if it is the user's own idea. */
+  readonly site: string | null;
   /** Milliseconds since 1970. */
   readonly createdAt: number;
+}
+
+/**
+ * What is kept in memory besides the session. It survives when the browser stops the service worker, and is gone when
+ * the browser closes. Nothing in here ever reaches the disk.
+ */
+export interface Memory extends SiteMemory {
+  /** What the user is about to send. */
+  readonly draft: Draft;
+  /** What a website wants the user to send. It has its own place, so that neither takes the other's. */
+  readonly siteDraft: Draft;
 }
 
 /** The parts of the browser that the wallet service needs. Tests use one that lives in memory. */
@@ -27,17 +41,19 @@ export interface WalletStorage {
   loadSession(): Promise<Session | undefined>;
   /** Also wakes the service worker when it is time to lock. */
   saveSession(session: Session): Promise<void>;
-  /** Also forgets the draft. */
+  /** Also forgets the drafts. */
   clearSession(): Promise<void>;
-  loadDraft(): Promise<Draft | undefined>;
-  saveDraft(draft: Draft): Promise<void>;
-  clearDraft(): Promise<void>;
+  recall<N extends keyof Memory>(name: N): Promise<Memory[N] | undefined>;
+  remember<N extends keyof Memory>(name: N, value: Memory[N]): Promise<void>;
+  forget(name: keyof Memory): Promise<void>;
+  /** Tells open pages that something is new, although the vault is still the same. */
+  markChange(): Promise<void>;
 }
 
 export const AUTO_LOCK = 'auto-lock';
 
-/** Tells open pages that something is new, although the vault is still the same. */
-export const markChange = (): Promise<void> => chrome.storage.local.set({ changedAt: Date.now() });
+/** What must not outlive the session. */
+const OF_THE_SESSION = ['session', 'draft', 'siteDraft'];
 
 /**
  * `chrome.storage.local` holds the encrypted vault, and `chrome.storage.session` the key to it. Pages watch
@@ -61,7 +77,7 @@ export function browserStorage(): WalletStorage {
     async eraseVault() {
       // "remove" would leave earlier versions of the vault in Chrome's files. "clear" deletes the files.
       await storage.local.clear();
-      await markChange();
+      await this.markChange();
     },
     async loadSession() {
       const { session } = await storage.session.get('session');
@@ -71,18 +87,19 @@ export function browserStorage(): WalletStorage {
       const isNew = (await this.loadSession()) === undefined;
       await storage.session.set({ session });
       await alarms.create(AUTO_LOCK, { when: session.lockAt });
-      if (isNew) await markChange();
+      if (isNew) await this.markChange();
     },
     async clearSession() {
-      await storage.session.remove(['session', 'draft']);
+      await storage.session.remove(OF_THE_SESSION);
       await alarms.clear(AUTO_LOCK);
-      await markChange();
+      await this.markChange();
     },
-    async loadDraft() {
-      const { draft } = await storage.session.get('draft');
-      return draft as Draft | undefined;
+    async recall<N extends keyof Memory>(name: N) {
+      const found = await storage.session.get(name);
+      return found[name] as Memory[N] | undefined;
     },
-    saveDraft: (draft) => storage.session.set({ draft }),
-    clearDraft: () => storage.session.remove('draft'),
+    remember: (name, value) => storage.session.set({ [name]: value }),
+    forget: (name) => storage.session.remove(name),
+    markChange: () => storage.local.set({ changedAt: Date.now() }),
   };
 }

@@ -1,8 +1,7 @@
-import { AccountRing, buttonVariants, cn } from '@kiwi-wallet/ui';
+import { AccountRing, buttonVariants, cn, shortAddress } from '@kiwi-wallet/ui';
 import { ChevronRightIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 
-import { shortAddress } from '../address.tsx';
 import { Screen } from '../layout.tsx';
 import { ask, useOpenWallet } from '../wallet.ts';
 

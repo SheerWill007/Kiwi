@@ -1,8 +1,7 @@
-import { cn, Notice, SeedMark } from '@kiwi-wallet/ui';
+import { cn, Notice, SeedMark, shortAddress, shortAmount } from '@kiwi-wallet/ui';
 
 import type { PaymentView } from '../../protocol.ts';
-import { CopyButton, shortAddress } from '../address.tsx';
-import { short } from '../numbers.ts';
+import { CopyButton } from '../address.tsx';
 import { useOpenWallet } from '../wallet.ts';
 import { Fact, Person } from './parts.tsx';
 
@@ -20,7 +19,7 @@ export function PaymentRow({ payment }: { readonly payment: PaymentView }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium group-hover:text-kiwi">
               {isIncoming ? '+' : '−'}
-              {short(amount)} {symbol}
+              {shortAmount(amount)} {symbol}
             </span>
             <span className="block truncate text-sm text-moss">
               {other === null

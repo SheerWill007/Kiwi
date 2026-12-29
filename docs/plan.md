@@ -10,8 +10,8 @@ one starts. A feature stays out of the interface until it works.
 | 3     | Create, import, encrypt, lock, manage accounts | A wallet can be created, backed up, locked and restored in the extension              | Done        |
 | 4     | RPC connections and networks                   | Seven networks work, a wrong chain ID is refused, fallbacks take over                 | Done        |
 | 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Almost done |
-| 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | In review   |
-| 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Not started |
+| 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Done        |
+| 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | In review   |
 | 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | Not started |
 | 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | Not started |
 | 10    | Smart contracts and account abstraction        | Unit, fuzz and invariant tests pass, Sepolia deployment only                          | Not started |
@@ -26,8 +26,10 @@ sent on the live ones.
 dApp permissions in Phase 9. A public server of Kiwi, and a container image to run one, belong to deployment in
 Phase 12. Until then, whoever wants the optional services runs [their own server](../backend/README.md).
 
-The extension has wallet screens since Phase 3. Phase 7 adds what dApps need: the provider, the content
-script and the approval windows. From then on the web app can connect to the extension as well.
+**Not part of Phase 7:** a list of dangerous websites, tokens that a website adds to the wallet, several transactions in one
+question, and wallets inside frames. [Decision 0018](decisions/0018-what-a-website-may-do.md) and
+[0019](decisions/0019-what-the-user-sees-before-a-yes.md) say what that means. The proof on public networks waits for the
+same test money as Phase 5.
 
 ## Rules for every phase
 
@@ -44,8 +46,8 @@ script and the approval windows. From then on the web app can connect to the ext
 ### The live site
 
 kiwiwallet.vercel.app still shows Kiwi 3.0. `vercel.json` switches off deployments from `main`, so a merge
-does not replace it with an app that has no wallet features yet. Other branches still get a preview. To put
-the new web app live, remove the `git` setting from `vercel.json`.
+does not replace it. The new web app needs the extension, and that is not in a store yet. Other branches still
+get a preview. To put the new web app live, remove the `git` setting from `vercel.json`.
 
 ### Accounts made by Kiwi 3.0
 

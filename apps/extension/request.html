@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en" data-view="request">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Only the service worker talks to servers. This page may ask for the password, so it stays offline. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Kiwi Wallet</title>
+  </head>
+  <body class="h-dvh">
+    <div id="root" class="h-full"></div>
+    <script type="module" src="/src/app/main.tsx"></script>
+  </body>
+</html>

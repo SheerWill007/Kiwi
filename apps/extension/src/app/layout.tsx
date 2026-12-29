@@ -6,7 +6,21 @@ import { Link } from 'react-router';
 import { NetworkLink } from './network.tsx';
 import { ask, useWallet } from './wallet.ts';
 
-export const isPopup = () => document.documentElement.dataset['view'] === 'popup';
+const view = () => document.documentElement.dataset['view'];
+/** The window that opens when a website wants something. */
+export const isRequestWindow = () => view() === 'request';
+/** Whether there is as little room as in the popup. */
+export const isPopup = () => view() === 'popup' || isRequestWindow();
+
+/**
+ * Chrome makes the popup as large as its page. If the screen has less room than that, it puts a scrollbar around
+ * everything. Then the page takes only the room that there is, and each screen scrolls by itself.
+ */
+export function fitPopup(): void {
+  const { body, documentElement } = document;
+  const hasScrollbar = window.innerWidth > documentElement.clientWidth;
+  if (view() === 'popup' && hasScrollbar) body.style.height = `${String(window.innerHeight)}px`;
+}
 
 /** The frame around every screen. */
 export function Frame({ children }: { readonly children: ReactNode }) {
@@ -34,9 +48,9 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         )}
       >
         <Link to="/" aria-label="Kiwi Wallet, start page" className="flex shrink-0 rounded-sm">
-          <Logo isShort={popup && isOpen} />
+          <Logo isShort={popup && isOpen && !isRequestWindow()} />
         </Link>
-        {isOpen && (
+        {isOpen && !isRequestWindow() && (
           <nav aria-label="Wallet" className="flex min-w-0 gap-1">
             <NetworkLink />
             <Link

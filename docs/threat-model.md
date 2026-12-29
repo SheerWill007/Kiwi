@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P6**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P7**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -28,8 +28,8 @@ An attacker obtains the recovery phrase, a private key or the unlocked data key.
 - **Secrets left behind by the browser:** no spell check, no saved form text. A test in real Chrome searches the
   disk for them (**P3**).
 - **An erased wallet that is still there:** erasing deletes Chrome's storage files, not just the entry (**P3**).
-- **A page that asks for too much:** pages cannot open the vault, and the service worker answers only Kiwi's own
-  pages (**P3**).
+- **A page that asks for too much:** pages cannot open the vault, and the service worker lets only Kiwi's own pages ask
+  about it (**P3**). Websites have a door of their own, and nothing about the vault is behind it (**P7**).
 - **Left over:** malware on an unlocked device, a weak password, and memory JavaScript cannot erase. Someone who
   can write to the device can put back an older vault, and Kiwi cannot tell. The Argon2id library has had no
   independent audit.
@@ -38,21 +38,33 @@ An attacker obtains the recovery phrase, a private key or the unlocked data key.
 
 A website tries to read accounts, get a harmful signature, or wear the user down with requests.
 
-- No accounts are visible until the user connects that exact origin (P7).
-- Every request needs its own approval, in Kiwi's window, not the page (P7).
-- Unlimited token approvals and unreadable data are called out (P7).
-- Only a fixed list of methods is accepted, and every message is validated (P7).
-- One pending request per origin at a time, so a page cannot flood the user (P7).
-- **Left over:** the user approves a harmful request that looks reasonable.
+- No accounts are visible until the user connects that exact origin, and then only one (**P7**).
+- Every request needs its own approval, in Kiwi's window, not the page (**P7**).
+- **A button that says one thing and does another:** Kiwi tries every transaction out and shows what would leave, what
+  would arrive and who could take something later. The website's words do not appear there (**P7**).
+- Unlimited token approvals, whole collections, permissions for somebody who is no app, and unreadable data need a second
+  confirmation (**P7**).
+- Only a fixed list of methods is accepted, and every message is validated (**P7**).
+- **Wearing the user down:** one pending request per origin at a time. The user can silence a website, and after the
+  third no, it cannot open the window any more for a while (**P7**).
+- **A click that the user did not mean:** the button for yes works only after a moment in a window with the focus
+  (**P7**).
+- **A page in the background that slips in its question:** it waits until the user comes back to it (**P7**).
+- **Another script or a frame in the page:** cannot listen to the line between Kiwi's scripts, nor use it (**P7**).
+- **Left over:** the user approves a harmful request that looks reasonable. A contract can notice that it is only being
+  tried out, and behave differently later. Kiwi has no list of dangerous websites.
 
 ## T3. Phishing
 
 A fake Kiwi site or prompt asks for the recovery phrase, or a fake dApp copies a real one.
 
-- Approvals show the origin reported by the browser, including lookalike characters (P7).
+- Approvals show the origin reported by the browser. Names with letters of other alphabets are shown in the way that
+  nobody can mistake, with a warning (**P7**).
+- A message that signs in to another website than the one that asks is called dangerous (**P7**).
 - Kiwi never asks for the recovery phrase except on the import screen, and says so (**P3**).
 - The website never asks for any secret, and says so (**P3**).
-- **Left over:** a user who types the phrase into a fake site. No wallet can undo that.
+- **Left over:** a user who types the phrase into a fake site. No wallet can undo that. A website can draw a window that
+  looks like Kiwi's inside its page.
 
 ## T4. Dishonest RPC nodes
 
@@ -90,7 +102,7 @@ A valid signature is used twice, or on another network.
 
 - Every transaction is signed for one chain ID (**P2**).
 - Typed data that names a different chain than the active one is refused (**P2**). Typed data that names none
-  gets a warning (P7).
+  gets a warning (**P7**).
 - Signing in to the optional server uses a code that works once and expires after five minutes. The signed text names
   the server and the purpose, so it is worthless elsewhere (**P6**).
 - **Left over:** contracts that check signatures badly.
@@ -99,13 +111,16 @@ A valid signature is used twice, or on another network.
 
 The user thinks they are signing one thing and signs another.
 
-- `eth_sign` is refused, because it can hide a transaction (P7).
+- `eth_sign` is refused, because it can hide a transaction (**P7**).
 - Nothing in `wallet-core` signs a bare hash (**P2**).
 - `personal_sign` always adds the standard prefix, so it cannot be a transaction (**P2**).
 - Typed data must match its types exactly, so nothing on screen can be left out of the signature (**P2**).
-- Typed data is decoded and shown field by field. Permits are shown as token approvals (P7).
-- EIP-7702 delegation requests from dApps are refused (P7).
-- Data Kiwi cannot decode is labelled as unreadable, never shown as harmless (P7).
+- Typed data is decoded and shown field by field, from the same data that gets signed. Permits are shown as token
+  approvals (**P7**).
+- Fields that the signature does not cover are dropped before anybody sees them (**P7**).
+- Characters that nobody would see, or that turn the text around, are written out (**P7**).
+- EIP-7702 delegation requests from dApps are refused (**P7**).
+- Data Kiwi cannot decode is labelled as unreadable, never shown as harmless (**P7**).
 - **Left over:** typed data that is readable but misleading.
 
 ## T8. Transaction tampering
@@ -115,6 +130,8 @@ Something changes the transaction between approval and signing.
 - The summary is read from the finished transaction. Exactly that one gets signed, and only once (**P5**).
 - `wallet-core` checks sender and chain ID again before signing (**P2**).
 - An unknown or missing field stops the signature. It could turn a transaction into something else (**P2**).
+- A website decides neither the fee, nor the number, nor the network of a transaction. A field that Kiwi does not know is
+  refused (**P7**).
 - Copied addresses are checked for a valid checksum (**P5**).
 - **Left over:** a compromised build of the extension, and clipboard malware the user does not notice.
 
@@ -147,26 +164,33 @@ A dependency, build tool, CI action or release is compromised.
 - Reproducible extension builds and signed releases (P12).
 - The networking code is our own, around one `fetch` and one `WebSocket` in a single file. A test lists everything the
   service worker can reach (**P4**, **P6**).
+- The two scripts that run inside websites import nothing. A test lists what they can reach, and that nothing else runs
+  there (**P7**).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
   `wallet-core` beside networking code, so a bad dependency there could send out an unlocked key.
-  Splitting the signer into its own isolated context is assessed in P7.
+  [Decision 0020](decisions/0020-one-service-worker-for-keys-and-websites.md) explains why a separate place for signing
+  would not change that.
 
 ## T11. Compromised web host
 
 Whoever controls the web app's server serves code that steals keys.
 
 - The web app has no keys and never asks for any, so there is nothing to steal there (**P3**).
+- The extension treats it like every other website. Whoever controls it can only ask, as any website can (**P7**).
 - **Left over:** the host can still show a fake form. Only the user can refuse to fill it in.
 
 ## T12. Service worker shutdown
 
 The browser stops the service worker mid-request.
 
-- The unlocked data key lives in `storage.session`, never on disk (**P3**). Pending requests will too (P7).
+- The unlocked data key lives in `storage.session`, never on disk (**P3**), and so do the requests of websites
+  (**P7**).
 - A stop between two writes leaves the wallet saved, and at worst locked (**P3**).
 - A transfer is stored before it is sent, and a page that asks twice gets the same transaction. A stop at any moment
   cannot make anybody pay twice (**P5**).
-- A request that was not approved before a restart is asked again, never assumed (P7).
+- A request that was not approved before a restart is asked again, never assumed (**P7**).
+- An answer that did not reach its page is delivered when Kiwi runs again. A test in real Chrome stops it at many moments
+  after a yes (**P7**).
 - **Left over:** closing the browser drops pending requests, which is the safe outcome.
 
 ## T13. Privacy leaks
@@ -183,9 +207,13 @@ Someone links addresses to each other or to a person.
 - The addresses of a user's own nodes are encrypted, because they often contain a key (**P4**).
 - Every account connects to the optional server by itself, and the server stores no link between them (**P6**).
 - Leaving the server deletes everything there, and so do 90 days without a visit (**P6**).
+- A website sees one account, never several that belong together, and always the same network until it is connected
+  (**P7**).
+- It hears only about its own changes, not that something else has happened in the wallet (**P7**).
+- The list of connected websites is encrypted (**P7**).
 - Remote images are not loaded directly from token or NFT metadata (P8).
-- **Left over:** RPC nodes and the optional backend see the addresses they are asked about, and a recipient before
-  the user approves. Accounts that are used one after the other come from the same IP address. Everything on a
+- **Left over:** every website can see that Kiwi is installed. RPC nodes and the optional backend see the addresses they
+  are asked about, and a recipient or a transaction before the user approves. Accounts that are used one after the other come from the same IP address. Everything on a
   blockchain is public.
 
 ## T14. A dishonest optional server

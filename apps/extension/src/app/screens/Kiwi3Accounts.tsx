@@ -1,13 +1,18 @@
-import { AccountRing, Button, buttonVariants, Checkbox } from '@kiwi-wallet/ui';
+import {
+  AccountRing,
+  Button,
+  buttonVariants,
+  Checkbox,
+  shortAddress,
+  shortAmount,
+} from '@kiwi-wallet/ui';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { type Kiwi3Account, LIMITS } from '../../protocol.ts';
-import { shortAddress } from '../address.tsx';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
-import { short } from '../numbers.ts';
 import { request } from '../wallet.ts';
 
 const PAGE = 5;
@@ -95,7 +100,7 @@ export function Kiwi3Accounts() {
                     <span className="min-w-0">
                       <span className="block font-medium">
                         Ethereum {number}
-                        {money.has(number) && `, ${short(money.get(number) ?? '0')} ETH`}
+                        {money.has(number) && `, ${shortAmount(money.get(number) ?? '0')} ETH`}
                       </span>
                       <span className="block font-mono text-sm text-moss" title={address}>
                         {shortAddress(address)}

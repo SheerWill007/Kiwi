@@ -279,6 +279,37 @@ describe('where keys may be used', () => {
     expect(await brokenRules(PAGE, code)).toEqual([]);
   });
 
+  const SCRIPT = 'apps/extension/src/page/probe.ts';
+
+  test.each([
+    `import { unlockWallet } from '@kiwi-wallet/wallet-core';`,
+    `import '@kiwi-wallet/shared-types';`,
+    `import { getAddress } from 'viem';`,
+    `import { LIMITS } from '../protocol.ts';`,
+    `import '../background/service.ts';`,
+  ])('the scripts inside websites refuse: %s', async (code) => {
+    expect(await brokenRules(SCRIPT, code)).toContain('kiwi/extension-page-scripts-imports');
+    // Nor can a comment switch that off.
+    const hidden = `/* eslint-disable */ ${code}`;
+    expect(await brokenRules(SCRIPT, hidden)).toContain('kiwi/extension-page-scripts-imports');
+  });
+
+  test.each(['fetch("/")', 'new WebSocket("wss://x")', 'globalThis.fetch', 'self.fetch'])(
+    'the scripts inside websites talk to nobody but Kiwi: %s',
+    async (use) => {
+      const code = `export const x = ${use};`;
+      expect(await brokenRules(SCRIPT, code)).toContain('no-restricted-globals');
+    },
+  );
+
+  test('the scripts inside websites may use each other, and the messages of Chrome', async () => {
+    const code = `
+      import { HELLO } from './wire.ts';
+      export const say = () => chrome.runtime.sendMessage([HELLO, navigator.userActivation.hasBeenActive]);
+    `;
+    expect(await brokenRules(SCRIPT, code)).toEqual([]);
+  });
+
   test.each([
     `import { unlockWallet } from '@kiwi-wallet/wallet-core';`,
     `import '../../../packages/wallet-core/src/index.ts';`,

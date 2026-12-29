@@ -72,9 +72,9 @@ its memory: the encrypted vault in `storage.local`, and the unlocked data key an
 ### Web app (secondary)
 
 Static files, without any keys. Whoever controls the web server can change the code it sends, so nobody
-should type a phrase or a password there. From Phase 7 the web app connects to the extension like any other
-site, shows balances and history, and asks for signatures in the extension's approval window. See
-[decision 0007](decisions/0007-keys-only-in-the-extension.md).
+should type a phrase or a password there. The web app connects to the extension like any other site, shows balances,
+and asks for transactions in the extension's approval window. It cannot connect to anything else. See decisions
+[0007](decisions/0007-keys-only-in-the-extension.md) and [0021](decisions/0021-the-web-app-is-an-ordinary-website.md).
 
 ## Data flow
 
@@ -134,21 +134,28 @@ change it, and `wallet-core` checks the chain ID and sender again before it sign
 ```mermaid
 sequenceDiagram
   participant Page as Web page
-  participant CS as Content script
+  participant CS as Relay beside the page
   participant SW as Service worker
+  participant RPC as RPC node
   actor User
-  Page->>CS: Request
-  CS->>SW: Relay
+  Page->>CS: Request, through the provider
+  CS->>SW: The same, with an ID
   SW->>SW: Read the origin from the browser, validate, check permission
-  SW->>SW: Save to the pending queue
-  SW->>User: Approval window: site, account, network, effect
-  User->>SW: Approve or reject
-  SW-->>CS: Result
-  CS-->>Page: Result
+  SW->>SW: Keep it in memory
+  SW-->>CS: Somebody has to decide
+  SW->>User: Kiwi's own window: site, account, network
+  SW->>RPC: Try the transaction out
+  SW->>User: What leaves, what arrives, who may take something later
+  User->>SW: Yes or no
+  SW->>SW: Sign, keep the answer until it has arrived
+  SW-->>CS: Answer
+  CS-->>Page: Answer
 ```
 
 The page can claim to be any site it likes. The service worker ignores that claim and uses the origin
-the browser reports.
+the browser reports. Questions that only read something get their answer at once, without a window.
+Decisions [0017](decisions/0017-how-websites-talk-to-kiwi.md), [0018](decisions/0018-what-a-website-may-do.md) and
+[0019](decisions/0019-what-the-user-sees-before-a-yes.md) have the details.
 
 ### Optional backend
 

@@ -29,7 +29,21 @@ interface Waiting {
 const GWEI = 1_000_000_000n;
 const GAS = 21_000n;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
+/** Kiwi puts this contract here while it tries something out. It answers with the balance of its caller. */
+const PROBE = '0x6b69776900000000000000000000000000000001';
 const same = (address: string) => address.toLowerCase();
+const word = (amount: bigint) => padHex(toHex(amount), { size: 32 });
+
+/** What a contract does to its caller. Whoever writes the test decides. */
+interface Program {
+  readonly fails?: boolean;
+  /** The change of the currency of the network, besides what was sent along. */
+  readonly native?: bigint;
+  /** The change of each token, by its address. */
+  readonly tokens?: Readonly<Record<string, bigint>>;
+  readonly logs?: readonly object[];
+}
 
 /** Just enough of a blockchain, in memory: balances, tokens, and blocks that are made when a test says so. */
 export function fakeChain(chainId: number) {
@@ -37,6 +51,7 @@ export function fakeChain(chainId: number) {
   const tokens = new Map<string, Token & { owned: Map<string, bigint> }>();
   const used = new Map<string, number>();
   const contracts = new Set<string>();
+  const programs = new Map<string, Program>();
   const receipts = new Map<Hex, object>();
   let waiting: Waiting[] = [];
   let block = 1000;
@@ -50,11 +65,58 @@ export function fakeChain(chainId: number) {
     from.set(same(by), (from.get(same(by)) ?? 0n) - amount);
     from.set(same(to), (from.get(same(to)) ?? 0n) + amount);
   };
-  const transferIn = (data: Hex = '0x') => {
-    if (data === '0x') return undefined;
-    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
-    return functionName === 'transfer' ? { to: args[0], amount: args[1] } : undefined;
+  const readData = (data: Hex = '0x') => {
+    try {
+      return decodeFunctionData({ abi: erc20Abi, data });
+    } catch {
+      return undefined;
+    }
   };
+  const transferIn = (data?: Hex) => {
+    const found = readData(data);
+    return found?.functionName === 'transfer'
+      ? { to: found.args[0], amount: found.args[1] }
+      : undefined;
+  };
+
+  /** Runs calls one after the other, on a copy of the balances. */
+  function simulate(calls: readonly CallTo[]): object[] {
+    const changes = new Map<string, bigint>();
+    const add = (key: string, amount: bigint) =>
+      changes.set(key, (changes.get(key) ?? 0n) + amount);
+    return calls.map(({ from = '', to, data, value = '0x0' }) => {
+      const [me, target] = [same(from), same(to)];
+      const answer = (returnData: Hex, logs: readonly object[] = []) => ({
+        status: '0x1',
+        returnData,
+        logs,
+      });
+      if (target === PROBE) return answer(word(balance(me) + (changes.get(me) ?? 0n)));
+
+      const call = readData(data);
+      const token = tokens.get(target);
+      if (token && call?.functionName === 'balanceOf') {
+        const owned = token.owned.get(same(call.args[0])) ?? 0n;
+        return answer(word(owned + (changes.get(`${target} ${me}`) ?? 0n)));
+      }
+      const program = programs.get(target);
+      if (program?.fails) return { status: '0x0', returnData: '0x', logs: [] };
+      add(me, (program?.native ?? 0n) - BigInt(value));
+      for (const [address, amount] of Object.entries(program?.tokens ?? {})) {
+        add(`${same(address)} ${me}`, amount);
+      }
+      if (program) return answer('0x', program.logs);
+      if (token && call?.functionName === 'approve') {
+        const topics = [APPROVAL, padHex(from as Hex), padHex(call.args[0])];
+        return answer(word(1n), [{ address: to, topics, data: word(call.args[1]) }]);
+      }
+      const transfer = transferIn(data) ?? { to, amount: BigInt(value) };
+      const address = token ? to : `0x${'e'.repeat(40)}`;
+      if (token) add(`${target} ${me}`, -transfer.amount);
+      const topics = [TRANSFER, padHex(from as Hex), padHex(transfer.to as Hex)];
+      return answer('0x', [{ address, topics, data: word(transfer.amount) }]);
+    });
+  }
 
   /** What a contract answers to a question that changes nothing. */
   function ask(to: string, data: Hex): Hex {
@@ -100,18 +162,9 @@ export function fakeChain(chainId: number) {
       return toHex((used.get(from) ?? 0) + pending);
     },
     eth_call: ([{ to, data }]: [CallTo]) => ask(to, data ?? '0x'),
-    eth_simulateV1: ([{ blockStateCalls }]: [
-      { blockStateCalls: { calls: Required<CallTo>[] }[] },
-    ]) => {
-      const [call] = blockStateCalls.flatMap(({ calls }) => calls);
-      if (!call) return [];
-      const { from, to, data, value } = call;
-      const transfer = transferIn(data) ?? { to, amount: BigInt(value) };
-      const address = data === '0x' ? `0x${'e'.repeat(40)}` : to;
-      const topics = [TRANSFER, padHex(from as Hex), padHex(transfer.to as Hex)];
-      const logs = [{ address, topics, data: padHex(toHex(transfer.amount)) }];
-      return [{ calls: [{ status: '0x1', logs }] }];
-    },
+    eth_simulateV1: ([{ blockStateCalls }]: [{ blockStateCalls: { calls: CallTo[] }[] }]) => [
+      { calls: simulate(blockStateCalls.flatMap(({ calls }) => calls)) },
+    ],
     eth_sendRawTransaction: async ([raw]: [Hex]) => {
       if (refusal.message !== undefined) return new Error(refusal.message);
       const { to, value, data, nonce } = parseTransaction(raw);
@@ -135,6 +188,11 @@ export function fakeChain(chainId: number) {
     seen,
     refusal,
     contracts,
+    /** Puts a program at an address. */
+    install: (address: string, program: Program) => {
+      programs.set(same(address), program);
+      contracts.add(same(address));
+    },
     /** The hashes of what waits for a block. */
     waiting: () => waiting.map(({ hash }) => hash),
     forget: () => {

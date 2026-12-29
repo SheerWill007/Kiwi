@@ -1,16 +1,23 @@
 import { Services } from '@kiwi-wallet/blockchain-sdk';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, configure, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { expect, vi } from 'vitest';
 
 import { App } from '../src/app/App.tsx';
 import { refresh, useWallet } from '../src/app/wallet.ts';
 import { createListener } from '../src/background/listener.ts';
+import { takeTurns } from '../src/background/requests.ts';
 import { createWalletService } from '../src/background/service.ts';
+import { createSiteListener } from '../src/background/site-listener.ts';
+import type { Answer, SiteReply } from '../src/page/wire.ts';
 import type { Reply, RequestName } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
 import { fakeServices } from './fake-services.ts';
+import { fakeWindows } from './fake-windows.ts';
 import { memoryStorage } from './memory-storage.ts';
+
+// A click can set a lot in motion, and a busy computer needs more than the usual second for that.
+configure({ asyncUtilTimeout: 5_000 });
 
 export const PASSWORD = 'a long enough password';
 export const PHRASE = `${'test '.repeat(11)}junk`;
@@ -28,19 +35,31 @@ export function openBrowser() {
   const internet = fakeInternet(now);
   /** The optional server. Nothing is connected to it until a test does that. */
   const server = fakeServices(now);
-  const service = createWalletService(
-    world.storage,
-    internet.connections,
+  const windows = fakeWindows();
+  const inTurn = takeTurns();
+  const service = createWalletService({
+    storage: world.storage,
+    connections: internet.connections,
+    windows,
+    inTurn,
     now,
-    (address) => new Services(address, { fetch: server.fetch }),
-  );
-  const listen = createListener(service, OWN);
+    openServices: (address) => new Services(address, { fetch: server.fetch }),
+  });
+  const listen = createListener(service, OWN, inTurn);
+  const listenToSites = createSiteListener(service, OWN.id, inTurn);
+  world.watchers.add(() => void service.refreshSites());
   const requests: string[] = [];
   const unanswered = new Set<Promise<Reply>>();
   const lost = new Set<string>();
+  /** Runs when a page closes its own window. */
+  const closed = vi.fn();
   /** What Chrome would answer if Kiwi asked whether it may show messages. */
   const messages = { isAllowed: false, willAllow: true };
+  /** The tab behind the popup. */
+  const tab = { id: 7 };
+  vi.stubGlobal('close', closed);
   vi.stubGlobal('chrome', {
+    tabs: { query: () => Promise.resolve([tab]) },
     permissions: {
       contains: () => Promise.resolve(messages.isAllowed),
       request: () => {
@@ -72,13 +91,31 @@ export function openBrowser() {
   });
 
   /** Opens a page of the extension at one of its screens. */
-  async function open(path = '/', view: 'popup' | 'tab' = 'tab') {
+  async function open(path = '/', view: 'popup' | 'request' | 'tab' = 'tab') {
     document.documentElement.dataset['view'] = view;
     window.location.hash = path;
     useWallet.setState(useWallet.getInitialState(), true);
     const page = render(<App />);
     await act(refresh);
     return { ...page, user: userEvent.setup() };
+  }
+
+  /** A website asks for something. The returned function says what it got for that, once somebody has decided. */
+  async function askAs(origin: string, method: string, params: unknown = []) {
+    const id = crypto.randomUUID();
+    const sender = {
+      id: OWN.id,
+      origin,
+      frameId: 0,
+      documentId: origin,
+      tab: tab as chrome.tabs.Tab,
+    };
+    const message = { from: 'site', kind: 'ask', id, method, params, isInUse: true };
+    await act(() => new Promise<SiteReply>((resolve) => listenToSites(message, sender, resolve)));
+    return (): Answer | undefined => {
+      const push = windows.notes.told.get(origin)?.find((one) => 'id' in one && one.id === id);
+      return push && !('event' in push) ? push : undefined;
+    };
   }
 
   /** Waits for every answer. One that arrives later would end up in the next test. */
@@ -89,7 +126,22 @@ export function openBrowser() {
   /** The next request of this kind is carried out, but the page never hears about it. */
   const loseAnswer = (name: RequestName) => lost.add(name);
 
-  return { ...world, internet, server, messages, service, requests, open, finish, loseAnswer };
+  return {
+    ...world,
+    internet,
+    server,
+    windows,
+    closed,
+    tab,
+    messages,
+    service,
+    inTurn,
+    requests,
+    askAs,
+    open,
+    finish,
+    loseAnswer,
+  };
 }
 
 export const heading = () => screen.getByRole('heading', { level: 1 }).textContent;

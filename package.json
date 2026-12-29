@@ -24,7 +24,7 @@
     "check:pins": "node scripts/check-pins.ts",
     "check:crate-ages": "node scripts/check-crate-ages.ts",
     "test:servers": "node scripts/test-servers.ts",
-    "test:e2e": "pnpm --filter @kiwi-wallet/extension build && vitest run --config vitest.e2e.config.ts",
+    "test:e2e": "pnpm --filter @kiwi-wallet/extension --filter @kiwi-wallet/web build && vitest run --config vitest.e2e.config.ts",
     "test:services": "pnpm --filter @kiwi-wallet/extension build && cd backend && cargo build --locked --bins && cd .. && node scripts/services.ts node node_modules/vitest/vitest.mjs run --config vitest.services.config.ts"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { hashTypedData, isAddress } from 'viem';
+import { getAddress, hashTypedData, isAddress } from 'viem';
 
 import type { Bytes } from './bytes.ts';
 import { WalletError } from './errors.ts';
@@ -17,6 +17,21 @@ export interface TypedData {
   readonly primaryType: string;
   readonly domain: Readonly<Record<string, unknown>>;
   readonly message: Readonly<Record<string, unknown>>;
+}
+
+/** One field, as the user has to read it before signing. */
+export interface TypedDataField {
+  readonly name: string;
+  readonly type: string;
+  /** Whole numbers are decimal. A structure or a list has fields of its own, and those of a list have no name. */
+  readonly value: string | readonly TypedDataField[];
+}
+
+/** Typed data without anything that the signature does not cover, and the same for a screen. */
+export interface ReadableTypedData {
+  readonly data: TypedData;
+  readonly domain: readonly TypedDataField[];
+  readonly message: readonly TypedDataField[];
 }
 
 /** The only fields EIP-712 defines for the domain, which says who will use the signature. */
@@ -71,6 +86,73 @@ export function hashStrictTypedData(input: TypedData, chainId: number): Bytes {
     throw invalid('it cannot be encoded.');
   }
   return hexToBytes(hash.slice(2));
+}
+
+/**
+ * Reads what a website wants to have signed. Some send more than the types mention. That is not part of the signature,
+ * so it is dropped here, and the user sees exactly what is left. Everything that remains has to be right, or it is
+ * refused like in `hashStrictTypedData`.
+ */
+export function readTypedData(input: unknown, chainId: number): ReadableTypedData {
+  const { types: definitions, primaryType, domain, message } = asObject(input);
+  const types = readTypes(definitions);
+  const name = String(primaryType);
+  const data = {
+    types: Object.fromEntries(types),
+    primaryType: name,
+    domain: dropUnknown(types, DOMAIN, domain, 0),
+    message: dropUnknown(types, name, message, 0),
+  } as TypedData;
+  // Whatever cannot be signed does not get as far as a screen.
+  hashStrictTypedData(data, chainId);
+  return {
+    data,
+    domain: describeStruct(types, DOMAIN, data.domain),
+    message: describeStruct(types, name, data.message),
+  };
+}
+
+/** A copy without the fields that the types do not mention. It checks nothing else. */
+function dropUnknown(types: Types, type: string, value: unknown, depth: number): unknown {
+  if (depth > MAX_DEPTH) throw invalid('it is nested too deeply.');
+  const item = ARRAY.exec(type)?.[1];
+  if (item !== undefined && Array.isArray(value)) {
+    return Array.from(value, (one: unknown) => dropUnknown(types, item, one, depth + 1));
+  }
+  const fields = types.get(type);
+  if (!fields || typeof value !== 'object' || value === null) return value;
+  const given = new Map(Object.entries(value));
+  return Object.fromEntries(
+    fields
+      .filter((field) => given.has(field.name))
+      .map((field) => [
+        field.name,
+        dropUnknown(types, field.type, given.get(field.name), depth + 1),
+      ]),
+  );
+}
+
+/** Only for data that `hashStrictTypedData` has accepted. */
+function describeStruct(types: Types, name: string, value: unknown): TypedDataField[] {
+  const given = new Map(Object.entries(asObject(value)));
+  return (types.get(name) ?? []).map((field) => ({
+    ...field,
+    value: describeValue(types, field.type, given.get(field.name)),
+  }));
+}
+
+function describeValue(types: Types, type: string, value: unknown): TypedDataField['value'] {
+  const item = ARRAY.exec(type)?.[1];
+  if (item !== undefined) {
+    return (value as unknown[]).map((one) => ({
+      name: '',
+      type: item,
+      value: describeValue(types, item, one),
+    }));
+  }
+  if (types.has(type)) return describeStruct(types, type, value);
+  if (INTEGER.test(type)) return BigInt(value as bigint | number | string).toString();
+  return type === 'address' ? getAddress(value as string) : String(value);
 }
 
 /** Copies the type definitions. Odd names are refused: `a,uint256 b` would pass for two fields. */

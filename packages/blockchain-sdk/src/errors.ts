@@ -28,6 +28,7 @@ export type TransferErrorCode =
   | 'not-enough'
   | 'not-enough-for-fee'
   | 'recipient'
+  | 'request'
   | 'token'
   | 'would-fail';
 
@@ -86,4 +87,13 @@ export class ServerProblem extends Error {
 /** A contract said no. Every other server would say the same. */
 export class Reverted extends Error {
   override readonly name = 'Reverted';
+  /** The reason in the words of the server and of the contract. Only for websites that asked, never shown. */
+  readonly said: string;
+  readonly data: string | undefined;
+
+  constructor(said = '', data?: string) {
+    super('Reverted');
+    this.said = said;
+    this.data = data;
+  }
 }

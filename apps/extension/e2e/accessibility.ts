@@ -9,20 +9,29 @@ export const POPUP = { width: 360, height: 600 };
 
 const AXE = readFileSync(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'utf8');
 
-/** Checks screens in the popup and in a tab. Unlike the simulated browser, Chrome can measure colours. */
+/** Checks what a page shows right now. Unlike the simulated browser, Chrome can measure colours. */
+export async function expectNoProblems(page: Page, what?: string) {
+  // Halfway through a change of colour, text has too little contrast. Without motion, nothing is ever halfway.
+  const setMedia = (features: object[]) => page.send('Emulation.setEmulatedMedia', { features });
+  await setMedia([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  // Until the screen has what it wants to show.
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await page.evaluate(`${AXE}; undefined`);
+  const problems = await page.evaluate<string[]>(
+    `axe.run().then(({ violations }) => violations.map(({ id, nodes }) => id + ' at ' + nodes[0].target))`,
+  );
+  await setMedia([]);
+  expect(problems, what).toEqual([]);
+}
+
+/** Checks screens in the popup and in a tab. */
 export async function expectAccessible(browser: Browser, tab: Page, paths: readonly string[]) {
   const popup = await browser.open('popup.html', POPUP);
   await popup.see('link', 'Kiwi Wallet, start page');
   const check = async (page: Page) => {
-    await page.evaluate(`${AXE}; undefined`);
     for (const path of paths) {
       await page.go(path);
-      // Screens fade in, and half-faded text has too little contrast.
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      const problems = await page.evaluate<string[]>(
-        `axe.run().then(({ violations }) => violations.map(({ id, nodes }) => id + ' at ' + nodes[0].target))`,
-      );
-      expect(problems, path).toEqual([]);
+      await expectNoProblems(page, path);
     }
   };
   await Promise.all([check(tab), check(popup)]);

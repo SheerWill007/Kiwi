@@ -12,7 +12,7 @@ const manifest = JSON.parse(readFileSync(publicFile('manifest.json'), 'utf8')) a
 >;
 
 test('asks the browser for no more than it needs', () => {
-  // Phase 7 adds what dApp connections need. Each addition must be justified here.
+  // Each addition must be justified here.
   expect(manifest['permissions']).toEqual([
     'alarms', // Locks the wallet when its time is up, also while the service worker is stopped.
     'storage', // Keeps the encrypted vault, and the key to it in memory.
@@ -20,10 +20,11 @@ test('asks the browser for no more than it needs', () => {
   expect(manifest['optional_permissions']).toEqual([
     'notifications', // Says that a payment has arrived. Chrome asks when somebody turns that on.
   ]);
-  // No access to websites, no code in web pages, and nobody else can send messages.
+  // No access to what websites load or store, and no website can send messages to Kiwi directly.
   expect(Object.keys(manifest).sort()).toEqual([
     'action',
     'background',
+    'content_scripts',
     'content_security_policy',
     'description',
     'icons',
@@ -34,6 +35,17 @@ test('asks the browser for no more than it needs', () => {
     'permissions',
     'short_name',
     'version',
+  ]);
+});
+
+test('runs two scripts in web pages, before the page itself, and only in the page itself', () => {
+  // Websites can only find a wallet that is there before they are. With HTTPS, or on this computer, nobody on the way
+  // can change what a website asks for. Frames inside a page get nothing, because "all_frames" is missing.
+  const matches = ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'];
+  expect(manifest['content_scripts']).toEqual([
+    { matches, js: ['relay.js'], run_at: 'document_start' },
+    // The world of the page, where websites look for wallets. This one can do nothing that the page cannot do.
+    { matches, js: ['provider.js'], run_at: 'document_start', world: 'MAIN' },
   ]);
 });
 

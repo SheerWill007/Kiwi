@@ -1,13 +1,11 @@
-import { cn, Notice } from '@kiwi-wallet/ui';
+import { cn, Exact, Notice, shortAmount } from '@kiwi-wallet/ui';
 import { useNavigate } from 'react-router';
 
 import type { ApprovalView } from '../../protocol.ts';
-import { Exact } from '../address.tsx';
 import { useAnswer } from '../answers.ts';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
-import { short } from '../numbers.ts';
 import { useOpenWallet, useWallet } from '../wallet.ts';
 import { NeedsServer, SwitchTo } from './Services.tsx';
 
@@ -63,7 +61,7 @@ function Row({ approval }: { readonly approval: ApprovalView }) {
         <span className={cn('block text-sm', isUnlimited ? 'text-amber' : 'text-moss')}>
           {isUnlimited
             ? 'All of it, now and later'
-            : `Up to ${short(amount)} ${token.symbol} in total`}
+            : `Up to ${shortAmount(amount)} ${token.symbol} in total`}
           {`, since ${new Date(approvedAt).toLocaleDateString('en-GB')}`}
         </span>
       </p>

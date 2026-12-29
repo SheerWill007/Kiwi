@@ -1,10 +1,14 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
+import type { SiteMessage, SiteReply } from '../page/wire.ts';
 import type { RequestName, WalletState } from '../protocol.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 import { type NewsSource, serviceRequests, viewServices } from './services.ts';
+import type { SitePage } from './site-memory.ts';
+import type { SiteWindows } from './site-windows.ts';
+import { siteRequests } from './sites.ts';
 import type { Session, WalletStorage } from './storage.ts';
 import { transferRequests } from './transfers.ts';
 
@@ -15,7 +19,23 @@ export type WalletService = Handlers & {
   afterwards(name: RequestName, inTurn: InTurn): Promise<void>;
   /** How to hear about news for the account in use. `null` while there is nothing to listen to. */
   news(): Promise<NewsSource | null>;
+  /** Answers a website, or keeps its request until the user has decided. */
+  answerSite(page: SitePage, message: SiteMessage): Promise<SiteReply | Later<SiteReply>>;
+  /** Runs when something may have changed for websites. */
+  refreshSites(): Promise<void>;
+  /** Runs when a window was closed. */
+  windowClosed(window: number): Promise<void>;
 };
+
+interface Parts {
+  readonly storage: WalletStorage;
+  readonly connections: sdk.Connections;
+  readonly windows: SiteWindows;
+  /** The same for everything that changes the wallet. */
+  readonly inTurn: InTurn;
+  readonly now?: () => number;
+  readonly openServices?: (server: string) => sdk.Services;
+}
 
 const MINUTE = 60_000;
 /** Clocks are corrected by a little all the time. */
@@ -25,12 +45,14 @@ const CLOCK_CORRECTION = MINUTE;
  * Carries out what the pages ask for. The browser can stop the service worker at any moment, so nothing is
  * remembered here: every request reads the storage, and writes it once.
  */
-export function createWalletService(
-  storage: WalletStorage,
-  connections: sdk.Connections,
-  now: () => number = Date.now,
-  openServices = (server: string) => new sdk.Services(server),
-): WalletService {
+export function createWalletService({
+  storage,
+  connections,
+  windows,
+  inTurn,
+  now = Date.now,
+  openServices = (server) => new sdk.Services(server),
+}: Parts): WalletService {
   /**
    * The session, unless its time is up. Computers sleep through alarms, so this does not rely on one. If more
    * time is left than there ever was, somebody set the clock back, and the session ends as well.
@@ -96,19 +118,32 @@ export function createWalletService(
     update((wallet) => changePart(wallet, 'networks', change));
 
   const services = serviceRequests({ openServices, now, requireOpen, update });
+  const transfers = transferRequests({
+    storage,
+    connections,
+    now,
+    requireOpen,
+    update,
+    follow: (inTurn, sent) => services.follow(inTurn, sent),
+  });
+  const { sendDraft } = transfers;
+  const needs = { storage, connections, windows, inTurn, now, requireOpen, update, sendDraft };
+  const sites = siteRequests(needs);
 
   return {
     async getState(): Promise<WalletState> {
+      const waiting = await sites.waitingSite();
       const vault = await storage.loadVault();
-      if (vault === undefined) return { status: 'empty' };
+      if (vault === undefined) return { status: 'empty', waiting };
       const session = await activeSession();
-      if (!session) return { status: 'locked' };
+      if (!session) return { status: 'locked', waiting };
       try {
         const view = await core.viewWallet({ vault, sessionKey: session.sessionKey });
         const { accounts, selected, hasPhrase, backedUp, autoLockMinutes } = view;
         const networks = readPart(view, 'networks');
         return {
           status: 'unlocked',
+          waiting,
           accounts,
           selected,
           hasPhrase,
@@ -121,7 +156,7 @@ export function createWalletService(
       } catch {
         // The key is for an older vault, so the browser stopped in the middle of a password change.
         await storage.clearSession();
-        return { status: 'locked' };
+        return { status: 'locked', waiting };
       }
     },
 
@@ -213,17 +248,14 @@ export function createWalletService(
       return new Later(() => sdk.transferFee(connections, network));
     },
 
-    ...transferRequests({
-      storage,
-      connections,
-      now,
-      requireOpen,
-      update,
-      follow: (inTurn, sent) => services.follow(inTurn, sent),
-    }),
+    ...transfers.requests,
     ...services.requests,
+    ...sites.requests,
     afterwards: (name, inTurn) => services.afterwards(name, inTurn),
     news: () => services.news(),
+    answerSite: (page, message) => sites.answerSite(page, message),
+    refreshSites: () => sites.refreshSites(),
+    windowClosed: (window) => sites.windowClosed(window),
 
     // These need the password even while the wallet is open.
     revealPhrase: async ({ password }) => core.revealPhrase((await requireOpen()).vault, password),

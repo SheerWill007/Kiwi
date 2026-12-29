@@ -1,0 +1,45 @@
+// @vitest-environment node
+import { BUILT_IN, parseAmount, type Priced } from '@kiwi-wallet/blockchain-sdk';
+import { expect, test } from 'vitest';
+
+import { aboutFee, aboutToken } from '../src/background/cautions.ts';
+
+const [ethereum] = BUILT_IN;
+if (!ethereum) throw new Error('There is no network.');
+const network = { ...ethereum, hasOwnServer: false, isBuiltIn: true };
+
+const priced = (gas: bigint, fee: string) =>
+  ({ fee: parseAmount(fee, 18), transaction: { gas } }) as Priced;
+
+test.each([
+  ['a transfer for the usual fee', 21_000n, '0.0099', false],
+  ['a transfer for far more', 21_000n, '0.0101', true],
+  // Making a contract takes about forty times as much work, so it may cost that much more.
+  ['a new contract for forty times as much', 2_600_000n, '0.39', false],
+  ['a new contract for far more', 2_600_000n, '0.41', true],
+])('%s: is the fee unusual?', (_, gas, fee, isUnusual) => {
+  const expected = isUnusual ? [{ kind: 'unusual-fee', isDangerous: true }] : [];
+  expect(aboutFee(priced(gas, fee), network)).toEqual(expected);
+});
+
+test('nobody knows what is usual on a network that the user added', () => {
+  const { highFee, ...added } = network;
+  expect(highFee).toBe('0.01');
+  expect(aboutFee(priced(21_000n, '5'), added)).toEqual([]);
+});
+
+test('a token that nobody has checked is called that, and one that imitates another more so', () => {
+  const token = {
+    address: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
+    name: 'Something',
+    decimals: 18,
+    isHidden: false,
+  } as const;
+  expect(aboutToken({ ...token, symbol: 'USDC', isVerified: true }, network)).toEqual([]);
+  expect(aboutToken({ ...token, symbol: 'NEW', isVerified: false }, network)).toEqual([
+    { kind: 'unverified', isDangerous: false },
+  ]);
+  expect(aboutToken({ ...token, symbol: 'U5DC', isVerified: false }, network)).toEqual([
+    { kind: 'imitation', isDangerous: true, of: 'USDC' },
+  ]);
+});

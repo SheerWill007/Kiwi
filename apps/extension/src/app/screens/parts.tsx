@@ -1,7 +1,5 @@
-import { AccountRing } from '@kiwi-wallet/ui';
+import { AccountRing, Exact } from '@kiwi-wallet/ui';
 import type { ReactNode } from 'react';
-
-import { Exact } from '../address.tsx';
 
 export const Fact = ({
   title,

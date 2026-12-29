@@ -1,7 +1,8 @@
+import { shortAmount } from '@kiwi-wallet/ui';
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 
-import { about, dollars, short, worth } from '../src/app/numbers.ts';
+import { about, dollars, worth } from '../src/app/numbers.ts';
 
 describe('a short amount', () => {
   test.each([
@@ -16,12 +17,12 @@ describe('a short amount', () => {
     ['1000', '1,000'],
     ['1.00001', '1'],
   ])('%s becomes %s', (exact, shown) => {
-    expect(short(exact)).toBe(shown);
+    expect(shortAmount(exact)).toBe(shown);
   });
 
   test('is never more than there is', () => {
     for (const exact of ['0.99999', '1.99999', '0.0000199999', '999.99999']) {
-      expect(Number(short(exact).replaceAll(',', ''))).toBeLessThanOrEqual(Number(exact));
+      expect(Number(shortAmount(exact).replaceAll(',', ''))).toBeLessThanOrEqual(Number(exact));
     }
   });
 });

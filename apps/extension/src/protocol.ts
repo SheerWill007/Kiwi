@@ -2,6 +2,7 @@
 // wallet-core itself: only the service worker opens the vault.
 
 import type {
+  AddedNetwork,
   Caution,
   Network,
   NetworkErrorCode,
@@ -16,6 +17,7 @@ import type {
 import type {
   Kiwi3Account,
   PhraseAnswer,
+  TypedDataField,
   WalletErrorCode,
   WalletView,
 } from '@kiwi-wallet/wallet-core';
@@ -29,7 +31,13 @@ export type {
   ServerReport,
   TokenView,
 } from '@kiwi-wallet/blockchain-sdk';
-export type { AccountView, Kiwi3Account, PhraseAnswer, WalletView } from '@kiwi-wallet/wallet-core';
+export type {
+  AccountView,
+  Kiwi3Account,
+  PhraseAnswer,
+  TypedDataField,
+  WalletView,
+} from '@kiwi-wallet/wallet-core';
 
 /** The same numbers as in the packages, for hints on screen. A test compares them. */
 export const LIMITS = {
@@ -144,6 +152,27 @@ const REQUESTS = {
   /** Stops on this device, or on every one and deletes what is on the server. */
   stopSync: { isEverywhere: 'flag' },
   syncNow: {},
+
+  // Websites. What they want comes from them, but only these requests of Kiwi's own pages can decide about it.
+  /** What a website is waiting for, the oldest first. */
+  getSiteRequest: {},
+  /** Finds out what a transaction or a permit would do. A transaction can only be approved after that. */
+  examineSiteRequest: { id: 'text' },
+  /**
+   * Says yes. `choice` is the account that a website gets to see, or the ID of the transaction that was shown. It is
+   * empty for everything else.
+   */
+  acceptSiteRequest: { id: 'text', choice: 'text' },
+  /** Says no. The website can also be ignored for a while. */
+  rejectSiteRequest: { id: 'text', isIgnored: 'flag' },
+  /** Opens the window where the user decides, or brings it to the front. */
+  showSiteRequest: {},
+  getSites: {},
+  /** Which website is in a tab. Kiwi only knows those that have asked it something. */
+  getSiteInTab: { tab: 'number' },
+  setSiteAccount: { origin: 'text', address: 'text' },
+  disconnectSite: { origin: 'text' },
+  disconnectAllSites: {},
 } as const satisfies Record<string, Record<string, keyof Kinds>>;
 
 export type RequestName = keyof typeof REQUESTS;
@@ -191,6 +220,12 @@ interface Answers {
   getApprovals: ApprovalsView;
   findListedTokens: ListedTokenView[];
   getNotifications: NotificationChoice;
+
+  /** `null` if nobody is waiting. */
+  getSiteRequest: SiteRequestView | null;
+  examineSiteRequest: SiteReview;
+  getSites: SiteView[];
+  getSiteInTab: { readonly origin: string; readonly site: SiteView | null } | null;
 }
 
 /**
@@ -289,6 +324,8 @@ export type ActivityEntry = Pick<
   readonly fee: string | null;
   /** Why the network refused it. */
   readonly reason: RefusalReason | null;
+  /** The website that wanted this, as its origin. */
+  readonly site: string | null;
 };
 
 /** What the user has to see before they approve. It describes the transaction that will be signed. */
@@ -296,6 +333,8 @@ export interface Review {
   /** Approves this one, once. */
   readonly id: string;
   readonly kind: 'send' | 'speed-up' | 'cancel' | 'revoke';
+  /** What the transaction does, whatever the reason for it. */
+  readonly does: Sent['kind'];
   readonly chainId: number;
   readonly from: string;
   readonly recipient: string;
@@ -308,9 +347,140 @@ export interface Review {
   readonly cautions: readonly Caution[];
 }
 
+/** A website that may see an account. */
+export interface SiteView {
+  readonly origin: string;
+  readonly account: string;
+  readonly chainId: number;
+  readonly network: string;
+  /** Milliseconds since 1970. */
+  readonly connectedAt: number;
+}
+
+/** What a website is waiting for. The browser says which website it is. */
+export interface SiteRequestView {
+  readonly id: string;
+  readonly origin: string;
+  /** How many others are waiting after this one. */
+  readonly more: number;
+  /** Whether the user has said no to this website a moment ago. */
+  readonly isInsistent: boolean;
+  /** The account that this is about. For a new connection, the one in use. */
+  readonly account: string;
+  /** The network that this is about. */
+  readonly network: { readonly chainId: number; readonly name: string };
+  readonly wish: SiteWish;
+}
+
+export type SiteWish =
+  | { readonly kind: 'connect'; readonly cautions: readonly SiteCaution[] }
+  | {
+      readonly kind: 'message';
+      /** `null` if it is no text. */
+      readonly text: string | null;
+      /** Exactly what gets signed. */
+      readonly bytes: string;
+      readonly cautions: readonly SiteCaution[];
+    }
+  | {
+      readonly kind: 'typed-data';
+      readonly title: string;
+      /** Who will use the signature, in their own words. */
+      readonly domain: readonly TypedDataField[];
+      readonly message: readonly TypedDataField[];
+      /** Whether it lets somebody spend a token. `examineSiteRequest` says more. */
+      readonly isPermit: boolean;
+      readonly cautions: readonly SiteCaution[];
+    }
+  /** `examineSiteRequest` says what it would do. */
+  | { readonly kind: 'transaction' }
+  | {
+      readonly kind: 'switch-network';
+      readonly to: { readonly chainId: number; readonly name: string; readonly isTest: boolean };
+    }
+  | { readonly kind: 'add-network'; readonly network: AddedNetwork };
+
+/** What Kiwi has found out about a transaction or a permit. All amounts are exact decimal numbers. */
+export interface SiteReview {
+  /** Approves this one, once. */
+  readonly id: string;
+  /** Absent for a permit, because nothing is sent. */
+  readonly transaction: {
+    readonly kind: Sent['kind'];
+    /** Who gets it, or the contract. */
+    readonly recipient: string;
+    /** In the currency of the network: what it will probably cost, and the most it may. */
+    readonly fee: string;
+    readonly highestFee: string;
+    readonly symbol: string;
+    /** What the contract gets to read. */
+    readonly data: string;
+  } | null;
+  /** What the account would have more or less. `null` if no server could try it out. */
+  readonly changes: readonly ChangeView[] | null;
+  readonly items: readonly ItemView[];
+  /** Who could take something later. */
+  readonly grants: readonly GrantView[];
+  readonly cautions: readonly SiteCaution[];
+}
+
+export interface ChangeView {
+  readonly isIncoming: boolean;
+  /** `null` if the token does not say how it counts. */
+  readonly amount: string | null;
+  readonly symbol: string;
+  /** `null` for the currency of the network, and for a token that does not say what it is. */
+  readonly token: TokenView | null;
+  /** The contract of the token. */
+  readonly address: string | null;
+}
+
+export interface ItemView {
+  readonly isIncoming: boolean;
+  readonly collection: string;
+  readonly id: string;
+}
+
+export interface GrantView {
+  readonly spender: string;
+  /** The contract of the token or the collection. */
+  readonly address: string;
+  readonly token: TokenView | null;
+  /** How much, or which item. `null` if it is everything, now and later. */
+  readonly limit: { readonly amount: string } | { readonly item: string } | null;
+}
+
+/** Something the user should know before they say yes to a website. The dangerous ones need an extra confirmation. */
+export type SiteCaution =
+  | Caution
+  /** The name of the website has letters that can look like others. */
+  | { readonly kind: 'foreign-letters'; readonly isDangerous: false }
+  /** The data is no text, so nobody can say what it means. */
+  | { readonly kind: 'unreadable'; readonly isDangerous: true }
+  /** The text has characters that nobody would see. */
+  | { readonly kind: 'hidden-characters'; readonly isDangerous: false }
+  /** It signs the user in to another website. */
+  | { readonly kind: 'other-site'; readonly isDangerous: true; readonly of: string }
+  | { readonly kind: 'other-account'; readonly isDangerous: true }
+  /** The signature is good on every network. */
+  | { readonly kind: 'every-network'; readonly isDangerous: false }
+  /** Typed data that Kiwi can read but not explain. */
+  | { readonly kind: 'unknown-purpose'; readonly isDangerous: false }
+  /** Nobody could try it out, so Kiwi does not know what it would do. */
+  | { readonly kind: 'untried'; readonly isDangerous: true }
+  /** Somebody could take all of a token, now and later. `null` if the token does not say what it is called. */
+  | { readonly kind: 'unlimited'; readonly isDangerous: true; readonly symbol: string | null }
+  /** Somebody could take everything in a collection, now and later. */
+  | { readonly kind: 'whole-collection'; readonly isDangerous: true }
+  /** Whoever gets a permission is no app, but somebody with a key. */
+  | { readonly kind: 'person'; readonly isDangerous: true };
+
 export type Answer<N extends RequestName> = N extends keyof Answers ? Answers[N] : null;
 
-export type WalletState =
+export type WalletState = {
+  /** The origin of the website that has been waiting longest for a decision. */
+  readonly waiting: string | null;
+} & (
   | { readonly status: 'empty' }
   | { readonly status: 'locked' }
   | ({ readonly status: 'unlocked' } & Omit<WalletView, 'settings'> & {
@@ -319,7 +489,8 @@ export type WalletState =
         readonly networks: readonly Network[];
         /** The optional server, if the user has chosen one. */
         readonly services: ServicesView | null;
-      });
+      })
+);
 
 export interface ServicesView {
   /** Its name, without anything that could be a key. */

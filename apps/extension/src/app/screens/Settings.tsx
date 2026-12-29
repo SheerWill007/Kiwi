@@ -33,6 +33,7 @@ export function Settings() {
             ? `${services.host}${services.isConnected ? '' : ', not for this account'}`
             : 'Prices, incoming payments and more. Off.'}
         </Choice>
+        <Choice to="/sites" title="Connected websites" />
         {services?.isConnected && <Choice to="/permissions" title="Who may spend your tokens" />}
         <Choice to="/settings/erase" title="Erase this wallet" />
       </ul>

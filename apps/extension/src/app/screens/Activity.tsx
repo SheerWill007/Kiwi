@@ -1,15 +1,15 @@
-import { buttonVariants, cn, Notice, SeedMark } from '@kiwi-wallet/ui';
+import { buttonVariants, cn, Notice, SeedMark, shortAddress, shortAmount } from '@kiwi-wallet/ui';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 
 import type { ActivityEntry, RefusalReason, SentStatus } from '../../protocol.ts';
-import { CopyButton, shortAddress } from '../address.tsx';
+import { CopyButton } from '../address.tsx';
 import { useActivity } from '../answers.ts';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { type HistoryItem, useHistory } from '../history.ts';
 import { useNetwork } from '../network.tsx';
-import { short } from '../numbers.ts';
+import { siteName } from '../sites.tsx';
 import { useOpenWallet, useWallet } from '../wallet.ts';
 import { Fact, Person } from './parts.tsx';
 import { PaymentRow } from './Payments.tsx';
@@ -22,18 +22,39 @@ const STATUS: Record<SentStatus, { text: string; className: string }> = {
   refused: { text: 'Not sent', className: 'text-amber' },
 };
 
-const titleOf = ({ kind, amount, symbol }: ActivityEntry) =>
-  ({
-    send: `${short(amount)} ${symbol}`,
-    cancel: 'Cancellation',
-    revoke: `Permission for ${symbol}`,
-  })[kind];
+function titleOf({ kind, amount, symbol, site }: ActivityEntry): string {
+  switch (kind) {
+    case 'send':
+      return `${shortAmount(amount)} ${symbol}`;
+    case 'cancel':
+      return 'Cancellation';
+    case 'approve':
+    case 'revoke':
+      return `Permission for ${symbol}`;
+    case 'create':
+      return 'New contract';
+    case 'call':
+      return site === null ? 'Contract' : siteName(site);
+  }
+}
 
 /** What comes before the name or the address in a list. */
 const WHOM: Record<ActivityEntry['kind'], string> = {
   send: 'To ',
-  cancel: 'Of a waiting transfer',
+  cancel: 'Of something that was waiting',
   revoke: 'Taken back from ',
+  approve: 'Given to ',
+  call: 'Contract ',
+  create: 'At ',
+};
+
+/** The same above a complete address. */
+const WHO: Record<Exclude<ActivityEntry['kind'], 'cancel'>, string> = {
+  send: 'To',
+  revoke: 'Taken back from',
+  approve: 'May spend it',
+  call: 'The contract that did this',
+  create: 'Where the contract is',
 };
 
 const HAPPENED: Record<SentStatus, string> = {
@@ -167,7 +188,7 @@ function Details({
 }) {
   const nameOf = useNameOf();
   const network = useNetwork();
-  const { hash, kind, from, recipient, status, block, fee, reason, sentAt } = entry;
+  const { hash, kind, from, recipient, status, block, fee, reason, sentAt, site } = entry;
   return (
     <Screen
       title={
@@ -193,15 +214,17 @@ function Details({
       )}
 
       {kind !== 'cancel' && (
-        <Person
-          title={kind === 'send' ? 'To' : 'Taken back from'}
-          address={recipient}
-          name={nameOf(recipient)}
-        />
+        <Person title={WHO[kind]} address={recipient} name={nameOf(recipient)} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Network">{network.name}</Fact>
+        {site !== null && <Fact title="Website">{siteName(site)}</Fact>}
+        {(kind === 'call' || kind === 'create') && entry.amount !== '0' && (
+          <Fact title="Sent along">
+            {entry.amount} {entry.symbol}
+          </Fact>
+        )}
         {fee !== null && (
           <Fact title="Fee paid">
             {fee} {network.symbol}

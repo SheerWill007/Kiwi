@@ -162,8 +162,16 @@ describe('a server with a problem', () => {
   });
 });
 
-test('when a contract says no, no other server is asked', async () => {
-  const answers = { ...GOOD, eth_call: error(3, 'execution reverted: too late') };
+test.each([
+  [3, 'anything at all'],
+  [-32000, 'execution reverted: too late'],
+  // The same from other programs for servers.
+  [-32000, 'invalid opcode: INVALID'],
+  [-32015, 'VM execution error'],
+  [-32603, 'EVM error InvalidFEOpcode'],
+  [-32000, 'gas required exceeds allowance (50000000)'],
+])('when a contract says no, no other server is asked: %d, %s', async (code, message) => {
+  const answers = { ...GOOD, eth_call: error(code, message) };
   const [first, second] = [await start(answers), await start(GOOD)];
   const call = connect().ask(network(first, second), 'eth_call', [], String);
   await expect(call).rejects.toBeInstanceOf(Reverted);

@@ -1,17 +1,25 @@
-import { AccountRing, Button, buttonVariants, cn, Notice } from '@kiwi-wallet/ui';
+import {
+  AccountRing,
+  Button,
+  buttonVariants,
+  cn,
+  Notice,
+  shortAddress,
+  shortAmount,
+} from '@kiwi-wallet/ui';
 import { ChevronDownIcon } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
-import type { Answer, PricesView } from '../../protocol.ts';
-import { shortAddress } from '../address.tsx';
+import type { Answer, PricesView, SiteView } from '../../protocol.ts';
 import { useAnswer, usePrices } from '../answers.ts';
 import { useHistory } from '../history.ts';
-import { Screen, StepLink } from '../layout.tsx';
+import { isPopup, Screen, StepLink } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
-import { dollars, short, worth } from '../numbers.ts';
+import { dollars, worth } from '../numbers.ts';
+import { siteName } from '../sites.tsx';
 import { Value } from '../value.tsx';
-import { checkConnection, useOpenWallet, useWallet } from '../wallet.ts';
+import { ask, checkConnection, request, useOpenWallet, useWallet } from '../wallet.ts';
 import { History } from './Activity.tsx';
 
 const REFRESH_EVERY = 15_000;
@@ -40,6 +48,8 @@ export function Home() {
 
   return (
     <Screen title="Home" isTitleHidden>
+      <Waiting />
+      {isPopup() && <SiteInTab />}
       <div className="flex flex-col gap-4">
         <Link
           to="/accounts"
@@ -58,7 +68,7 @@ export function Home() {
         <div>
           <p className="text-4xl font-medium tracking-tight" title={balances?.native}>
             {balances ? (
-              short(balances.native)
+              shortAmount(balances.native)
             ) : (
               <span className="text-edge">{hasFailed ? 'Unknown' : '…'}</span>
             )}{' '}
@@ -111,7 +121,7 @@ export function Home() {
                 </span>
                 <span className="shrink-0 text-right">
                   <span title={balance ?? undefined}>
-                    {balance === null ? 'Unknown' : short(balance)}
+                    {balance === null ? 'Unknown' : shortAmount(balance)}
                   </span>
                   {balance !== null && (
                     <Value prices={prices} amount={balance} token={token.address} />
@@ -141,6 +151,89 @@ export function Home() {
     </Screen>
   );
 }
+
+/** A website that waits for an answer, although no window is open. For example, because nobody has used it yet. */
+function Waiting() {
+  const { waiting } = useOpenWallet();
+  if (waiting === null) return null;
+  return (
+    <Notice>
+      <p>
+        <span className="break-all">{siteName(waiting)}</span> is waiting for your answer.
+      </p>
+      <Button
+        variant="quiet"
+        size="small"
+        className="mt-1 -ml-3"
+        onClick={() => {
+          request('showSiteRequest', {}).then(
+            () => {
+              if (isPopup()) window.close();
+            },
+            () => undefined,
+          );
+        }}
+      >
+        See what it wants
+      </Button>
+    </Notice>
+  );
+}
+
+/** What the website behind the popup may see. Kiwi knows only websites that have asked it something. */
+function SiteInTab() {
+  const { accounts, selected } = useOpenWallet();
+  const [tab, setTab] = useState<number>();
+  useEffect(() => {
+    chrome.tabs.query({ active: true, currentWindow: true }).then(
+      ([active]) => {
+        setTab(active?.id);
+      },
+      () => undefined,
+    );
+  }, []);
+  const { answer } = useAnswer(
+    'getSiteInTab',
+    { tab: tab ?? 0 },
+    { followsWallet: true, isOn: tab !== undefined },
+  );
+  if (!answer) return null;
+  const { origin, site } = answer;
+  const nameOf = (address: string) => accounts.find((one) => one.address === address)?.name ?? '';
+  return (
+    <section aria-label="This website" className="border-l-2 border-line pl-3.5 text-sm">
+      <p className="font-medium break-all">{siteName(origin)}</p>
+      <p className="text-moss">
+        {site ? `Sees ${nameOf(site.account)}, on ${site.network}` : 'Sees no account of yours'}
+      </p>
+      {site && site.account !== selected && (
+        <Switch site={site} name={nameOf(selected)} account={selected} />
+      )}
+    </section>
+  );
+}
+
+/** A website keeps its account when the user looks at another one here. This offers to change that. */
+const Switch = ({
+  site: { origin },
+  account,
+  name,
+}: {
+  readonly site: SiteView;
+  readonly account: string;
+  readonly name: string;
+}) => (
+  <Button
+    variant="quiet"
+    size="small"
+    className="-ml-3"
+    onClick={() => {
+      ask('setSiteAccount', { origin, address: account });
+    }}
+  >
+    Show it {name} instead
+  </Button>
+);
 
 interface TotalProps {
   readonly balances: Answer<'getBalances'> | undefined;

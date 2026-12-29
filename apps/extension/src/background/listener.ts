@@ -9,21 +9,14 @@ type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin'>;
 
 /**
  * Answers messages from Kiwi's own pages and ignores everyone else. The browser fills in who the sender is,
- * so a web page cannot pretend. Requests wait for each other: two windows that change the wallet at the same
- * time would otherwise undo each other's changes. Only the part that waits for a server holds up nobody. If
- * something has to be stored afterwards, that waits for its turn again.
+ * so a web page cannot pretend. Only the part of a request that waits for a server holds up nobody. If something has
+ * to be stored afterwards, that waits for its turn again.
  */
 export function createListener(
   service: WalletService,
   own: Required<Sender>,
+  inTurn: InTurn,
 ): (message: unknown, sender: Sender, answer: (reply: Reply) => void) => boolean {
-  let last: Promise<unknown> = Promise.resolve();
-  const inTurn: InTurn = (action) => {
-    const result = last.then(action);
-    last = result.catch(() => undefined);
-    return result;
-  };
-
   return (message, sender, answer) => {
     if (sender.id !== own.id || sender.origin !== own.origin) return false;
 

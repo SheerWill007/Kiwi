@@ -97,7 +97,7 @@ describe('the currency of the network', () => {
     const before = (await balanceOf(ME)) ?? 0n;
     const { transaction, fee, highestFee, received, sent } = await send(to, '1.5');
     expect(describeTransaction(transaction)).toEqual({
-      kind: 'transfer',
+      kind: 'send',
       recipient: transaction.to,
       token: null,
       amount: (3n * ETHER) / 2n,
@@ -282,7 +282,7 @@ describe('while a transaction is waiting', () => {
     const { transaction } = await send(to, '1', null, slow);
     const nothing = await prepareReplacement(slow, CHAIN, transaction, 'cancel');
     expect(describeTransaction(nothing.transaction)).toEqual({
-      kind: 'transfer',
+      kind: 'cancel',
       recipient: ME,
       token: null,
       amount: 0n,

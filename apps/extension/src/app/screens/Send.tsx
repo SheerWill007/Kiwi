@@ -1,16 +1,16 @@
-import { Button, Checkbox, Field, Input, Notice, Select } from '@kiwi-wallet/ui';
+import { Button, Checkbox, Field, Input, Select, shortAddress, shortAmount } from '@kiwi-wallet/ui';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 
-import type { Caution, Review } from '../../protocol.ts';
-import { Exact, shortAddress } from '../address.tsx';
+import type { Review } from '../../protocol.ts';
 import { useActivity, useAnswer, usePrices } from '../answers.ts';
+import { Cautions } from '../cautions.tsx';
 import { send } from '../client.ts';
 import { TextField } from '../fields.tsx';
 import { Form, Submit, useFieldError } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
-import { about, short } from '../numbers.ts';
+import { about } from '../numbers.ts';
 import { Value } from '../value.tsx';
 import { request, useOpenWallet, useWallet } from '../wallet.ts';
 import { Fact, Person } from './parts.tsx';
@@ -55,13 +55,13 @@ export function Send() {
             >
               <option value="" className="bg-panel">
                 {symbol}
-                {balances && `, you have ${short(balances.native)}`}
+                {balances && `, you have ${shortAmount(balances.native)}`}
               </option>
               {balances?.tokens
                 .filter(({ balance }) => balance !== '0' && balance !== null)
                 .map(({ token: { address, symbol: name, isVerified }, balance }) => (
                   <option key={address} value={address} className="bg-panel">
-                    {name}, you have {short(balance ?? '0')}
+                    {name}, you have {shortAmount(balance ?? '0')}
                     {!isVerified && ' (unverified)'}
                   </option>
                 ))}
@@ -171,13 +171,14 @@ function Recent({ onChoose }: { readonly onChoose: (address: string) => void }) 
 const TITLE: Record<Review['kind'], string> = {
   send: 'Check this before you send',
   'speed-up': 'Send it again, faster',
-  cancel: 'Cancel this transfer',
+  cancel: 'Cancel this',
   revoke: 'Take back this permission',
 };
 const EXPLANATION: Partial<Record<Review['kind'], string>> = {
-  'speed-up': 'This is the same transfer with a higher fee. The network takes only one of the two.',
+  'speed-up':
+    'This does the same as before, for a higher fee. The network takes only one of the two.',
   cancel:
-    'This takes the place of the transfer and does nothing. If the network is faster, the transfer still happens.',
+    'This takes the place of the first one and does nothing. If the network is faster, the first one still happens.',
   revoke:
     'This address can then no longer spend the token. What it has already taken does not come back.',
 };
@@ -191,7 +192,7 @@ const BACK: Record<Review['kind'], string> = {
 const ACTION: Record<Review['kind'], string> = {
   send: 'Send now',
   'speed-up': 'Send with the higher fee',
-  cancel: 'Cancel the transfer',
+  cancel: 'Cancel it now',
   revoke: 'Take it back',
 };
 
@@ -204,7 +205,8 @@ export function ReviewTransfer() {
   const network = useNetwork();
   if (review?.chainId !== network.chainId) return <Navigate to="/send" replace />;
 
-  const { id, kind, from, recipient, token, amount, symbol, fee, highestFee, cautions } = review;
+  const { id, kind, does, from, recipient, token, amount, symbol, fee, highestFee, cautions } =
+    review;
   const nameOf = (address: string) => accounts.find((account) => account.address === address)?.name;
   const isDangerous = cautions.some((caution) => caution.isDangerous);
   return (
@@ -214,7 +216,7 @@ export function ReviewTransfer() {
       back={BACK[kind]}
       intro={EXPLANATION[kind]}
     >
-      {(kind === 'send' || kind === 'speed-up') && (
+      {(kind === 'send' || kind === 'speed-up') && (does === 'send' || amount !== '0') && (
         <p className="text-3xl font-medium tracking-tight break-words">
           {amount} <span className="text-moss">{symbol}</span>
           <Value
@@ -226,11 +228,7 @@ export function ReviewTransfer() {
         </p>
       )}
       {kind !== 'cancel' && (
-        <Person
-          title={kind === 'revoke' ? `May no longer spend your ${symbol}` : 'To'}
-          address={recipient}
-          name={nameOf(recipient)}
-        />
+        <Person title={whoIs(does, symbol)} address={recipient} name={nameOf(recipient)} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         <Fact title="Network">{network.name}</Fact>
@@ -260,59 +258,9 @@ export function ReviewTransfer() {
   );
 }
 
-interface CautionsProps {
-  readonly cautions: readonly Caution[];
-  readonly symbol: string;
-  readonly network: string;
-  readonly nameOf: (address: string) => string | undefined;
-}
-
-function Cautions({ cautions, symbol, network, nameOf }: CautionsProps) {
-  const lookalike = cautions.find((caution) => caution.kind === 'lookalike');
-  if (cautions.length === 0) return null;
-  return (
-    <Notice>
-      <ul className="flex flex-col gap-2">
-        {cautions.map((caution) => (
-          <li key={caution.kind}>{describe(caution, symbol, network)}</li>
-        ))}
-      </ul>
-      {lookalike && (
-        <div className="mt-3">
-          <p className="text-moss">
-            The one you know
-            {nameOf(lookalike.of) !== undefined && `, ${String(nameOf(lookalike.of))}`}:
-          </p>
-          <Exact text={lookalike.of} perLine={5} />
-        </div>
-      )}
-    </Notice>
-  );
-}
-
-function describe(caution: Caution, symbol: string, network: string): string {
-  switch (caution.kind) {
-    case 'token-contract':
-      return 'This is the address of a token itself, not of a person. Tokens sent there are lost.';
-    case 'burn':
-      return 'Nobody has the key to this address. Whatever you send there is gone.';
-    case 'lookalike':
-      return 'This address looks like one you know, but it is another one. Scammers make such addresses on purpose. Compare every character.';
-    case 'imitation':
-      return `This token calls itself ${symbol}, but it is not the real ${caution.of}.`;
-    case 'contract':
-      return 'The recipient is a program, not a person. Make sure that it can handle what you send.';
-    case 'unused':
-      return `Nobody has used this address on ${network} yet. Make sure that the recipient expects it on this network.`;
-    case 'first-time':
-      return 'You have not sent anything to this address before. Compare it with the one you were given.';
-    case 'less':
-      return `The recipient gets only ${caution.received} ${symbol}, because this token keeps a part.`;
-    case 'unverified':
-      return 'Kiwi does not know this token. Its name can be made up.';
-    case 'high-fee':
-      return 'The fee is higher than the amount.';
-    case 'unusual-fee':
-      return `This fee is far higher than usual. Either ${network} is very busy, or the server that Kiwi asked is lying.`;
-  }
+/** Who somebody is for a transaction. One that a website wanted can be sped up as well, so all of them occur here. */
+function whoIs(does: Review['does'], symbol: string): string {
+  if (does === 'revoke') return `May no longer spend your ${symbol}`;
+  if (does === 'approve') return `May spend your ${symbol}`;
+  return does === 'call' || does === 'create' ? 'The contract' : 'To';
 }

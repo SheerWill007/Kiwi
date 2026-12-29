@@ -21,9 +21,12 @@ export interface Sent {
   readonly chainId: number;
   readonly from: Address;
   readonly nonce: number;
-  /** `revoke` takes back a permission to spend a token. */
-  readonly kind: 'send' | 'cancel' | 'revoke';
-  /** Who gets it, not the contract of the token. For `revoke`, who loses the permission. */
+  /**
+   * `approve` lets somebody spend a token, and `revoke` takes that back. `call` is anything else that a contract does,
+   * and `create` makes a new one.
+   */
+  readonly kind: 'send' | 'cancel' | 'revoke' | 'approve' | 'call' | 'create';
+  /** Who gets it, not the contract of the token. For a permission, who may spend. Otherwise the contract. */
   readonly recipient: Address;
   /** `null` for the currency of the network. */
   readonly token: Token | null;
@@ -37,6 +40,8 @@ export interface Sent {
   /** What it cost, once that is known. */
   readonly fee?: string;
   readonly reason?: RefusalReason;
+  /** The website that wanted this, as its origin. Absent if it was the user's own idea. */
+  readonly site?: string;
   /** Only while it is pending: to send it again, or to make another one that pays more. */
   readonly open?: { readonly raw: Hex; readonly transaction: PackedTransaction };
 }
@@ -97,11 +102,13 @@ export const nextNonce = (activity: Activity, chainId: number, from: Address): n
       .map(({ nonce }) => nonce),
   ) + 1;
 
-/** Everybody the user has sent something to. */
+/** Everybody the user has sent something to. Recipients that a website has chosen do not count as known. */
 export const recipientsOf = (activity: Activity): Address[] => [
   ...new Set(
     activity
-      .filter(({ kind, status }) => kind === 'send' && status === 'confirmed')
+      .filter(({ kind, status, site }) => {
+        return kind === 'send' && status === 'confirmed' && site === undefined;
+      })
       .map(({ recipient }) => recipient),
   ),
 ];
@@ -128,7 +135,7 @@ export const unpackTransaction = (packed: PackedTransaction): Transaction =>
     ]),
   ) as unknown as Transaction;
 
-const KINDS: readonly string[] = ['send', 'cancel', 'revoke'];
+const KINDS: readonly string[] = ['send', 'cancel', 'revoke', 'approve', 'call', 'create'];
 const STATUSES: readonly string[] = ['pending', 'confirmed', 'failed', 'replaced', 'refused'];
 
 /** Reads a list that was stored earlier, and leaves out what cannot be read. */
@@ -150,6 +157,7 @@ function readSent(sent: Sent): Sent {
     [sent.from, sent.recipient].every((address) => isAddress(address)) &&
     /^\d+$/.test(sent.amount) &&
     typeof sent.approval === 'string' &&
+    ['string', 'undefined'].includes(typeof sent.site) &&
     STATUSES.includes(sent.status) &&
     KINDS.includes(sent.kind);
   if (!isValid) throw new TypeError('This entry cannot be read.');

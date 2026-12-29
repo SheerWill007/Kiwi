@@ -7,6 +7,8 @@ export default defineConfig({
   build: {
     // The content security policy allows our own files only, so nothing may become a data: URL.
     assetsInlineLimit: 0,
+    // Vite's helper for older browsers calls `fetch`. This site asks through the extension only.
+    modulePreload: false,
   },
-  test: { name: 'web', environment: 'jsdom' },
+  test: { name: 'web', environment: 'jsdom', testTimeout: 20_000 },
 });

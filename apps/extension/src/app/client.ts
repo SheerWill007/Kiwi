@@ -11,9 +11,11 @@ export class RequestError extends Error {
   }
 }
 
-/** Asking these twice does no harm. They change nothing, and `approve` notices that it is the second time. */
+/** Asking these twice does no harm. They change nothing, or notice that it is the second time. */
 const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
+  'acceptSiteRequest',
   'approve',
+  'examineSiteRequest',
   'findKiwi3Money',
   'findListedTokens',
   'followActivity',
@@ -26,6 +28,9 @@ const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
   'getPayments',
   'getPortfolio',
   'getPrices',
+  'getSiteInTab',
+  'getSiteRequest',
+  'getSites',
   'getState',
   'getTokens',
   'getTransferFee',
@@ -36,6 +41,7 @@ const REPEATABLE: ReadonlySet<RequestName> = new Set<RequestName>([
   'prepareRevoke',
   'prepareTransfer',
   'previewKiwi3Accounts',
+  'rejectSiteRequest',
   'setNotifications',
   'syncNow',
 ]);

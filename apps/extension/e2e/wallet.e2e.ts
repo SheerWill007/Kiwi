@@ -370,8 +370,8 @@ describe('an imported wallet', () => {
       await tab.click('button', 'Send now');
       await heading('Sending 4 REAL');
       await tab.click('button', 'Cancel it');
-      await heading('Cancel this transfer');
-      await tab.click('button', 'Cancel the transfer');
+      await heading('Cancel this');
+      await tab.click('button', 'Cancel it now');
       await heading('Cancellation');
       await node.mine();
       await says('Confirmed');

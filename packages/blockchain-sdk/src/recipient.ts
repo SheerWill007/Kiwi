@@ -78,15 +78,20 @@ function looksLike(one: string, other: string): boolean {
   return a !== b && a.slice(0, 5) === b.slice(0, 5) && a.slice(-3) === b.slice(-3);
 }
 
+/** Whether there is a program at an address, and not somebody with a key. */
+export async function isContract(ask: Ask, address: Address): Promise<boolean> {
+  const code = await ask('eth_getCode', [address, 'latest'], readBytes);
+  // An ordinary account that borrows the code of a contract (EIP-7702) still belongs to somebody with a key.
+  return code !== '0x' && !code.toLowerCase().startsWith('0xef0100');
+}
+
 /** What the network knows about a recipient. */
 export async function inspectRecipient(ask: Ask, recipient: Address): Promise<Caution[]> {
-  const [code, nonce, balance] = await Promise.all([
-    ask('eth_getCode', [recipient, 'latest'], readBytes),
+  const [isProgram, nonce, balance] = await Promise.all([
+    isContract(ask, recipient),
     ask('eth_getTransactionCount', [recipient, 'latest'], readNumber),
     ask('eth_getBalance', [recipient, 'latest'], readQuantity),
   ]);
-  // An ordinary account that borrows the code of a contract (EIP-7702) still belongs to somebody with a key.
-  if (code !== '0x' && !code.startsWith('0xef0100'))
-    return [{ kind: 'contract', isDangerous: false }];
+  if (isProgram) return [{ kind: 'contract', isDangerous: false }];
   return nonce === 0 && balance === 0n ? [{ kind: 'unused', isDangerous: false }] : [];
 }
