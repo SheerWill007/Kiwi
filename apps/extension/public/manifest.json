@@ -19,6 +19,19 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["relay.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["provider.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
   "permissions": ["alarms", "storage"],
   "optional_permissions": ["notifications"],
   "content_security_policy": {

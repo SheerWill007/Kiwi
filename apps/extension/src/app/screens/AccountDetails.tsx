@@ -1,10 +1,10 @@
-import { AccountRing, Button, buttonVariants, Notice } from '@kiwi-wallet/ui';
+import { AccountRing, Button, buttonVariants, Exact, Notice } from '@kiwi-wallet/ui';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import type { AccountView } from '../../protocol.ts';
 import { LIMITS } from '../../protocol.ts';
-import { CopyButton, Exact } from '../address.tsx';
+import { CopyButton } from '../address.tsx';
 import { send } from '../client.ts';
 import { PasswordField, TextField } from '../fields.tsx';
 import { Form, Submit } from '../Form.tsx';

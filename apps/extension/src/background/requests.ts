@@ -14,6 +14,16 @@ export class ServiceError extends Error {
 /** Waits until no other request is using the wallet, and keeps others waiting until the action is done. */
 export type InTurn = <T>(action: () => Promise<T>) => Promise<T>;
 
+/** Requests wait for each other: two that change the wallet at the same time would undo each other's changes. */
+export function takeTurns(): InTurn {
+  let last: Promise<unknown> = Promise.resolve();
+  return (action) => {
+    const result = last.then(action);
+    last = result.catch(() => undefined);
+    return result;
+  };
+}
+
 /**
  * The part of a request that waits for a server. It no longer has the wallet to itself, so other requests can
  * go on. To store something afterwards, it has to wait for its turn again.
@@ -27,12 +37,14 @@ export class Later<T> {
 }
 
 type AsksServers =
+  | 'acceptSiteRequest'
   | 'addToken'
   | 'approve'
   | 'connectAccount'
   | 'connectServices'
   | 'disconnectAccount'
   | 'disconnectServices'
+  | 'examineSiteRequest'
   | 'findKiwi3Money'
   | 'findListedTokens'
   | 'followActivity'
@@ -43,6 +55,7 @@ type AsksServers =
   | 'getPayments'
   | 'getPortfolio'
   | 'getPrices'
+  | 'getSiteRequest'
   | 'getTransferFee'
   | 'identifyServer'
   | 'inspectServer'

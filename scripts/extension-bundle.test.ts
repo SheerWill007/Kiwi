@@ -13,14 +13,18 @@ interface Chunk {
 }
 
 let chunks: Chunk[];
+/** The scripts that run inside web pages, by name. */
+const pageScripts = new Map<string, string>();
 
 beforeAll(async () => {
   const root = fileURLToPath(new URL('../apps/extension', import.meta.url));
   const result = await build({ root, logLevel: 'silent', build: { write: false, minify: false } });
-  chunks = [result]
-    .flat()
-    .flatMap((item) => ('output' in item ? item.output : []))
-    .filter((item) => item.type === 'chunk');
+  const files = [result].flat().flatMap((item) => ('output' in item ? item.output : []));
+  chunks = files.filter((item) => item.type === 'chunk');
+  for (const file of files) {
+    const isScript = file.type === 'asset' && file.fileName.endsWith('.js');
+    if (isScript) pageScripts.set(file.fileName, String(file.source));
+  }
 });
 
 /** A file of the extension together with everything it imports. */
@@ -48,6 +52,35 @@ test('the pages contain no code that can open the vault or reach a server', () =
   expect(modulesOf(pages).filter((path) => path.includes(USES_THE_NETWORK))).toEqual([]);
 });
 
+test.each([
+  [
+    'provider.js',
+    // It lives in the world of the page, and hands the page a line to the other script.
+    ['CustomEvent', 'MessageChannel', 'crypto', 'reportError', 'window'],
+  ],
+  [
+    'relay.js',
+    // Only this one can talk to the service worker, and it knows nothing but messages.
+    ['chrome', 'crypto', 'document', 'navigator', 'window'],
+  ],
+])('%s runs inside every website, and can do no more than it has to', (name, globals) => {
+  const code = pageScripts.get(name) ?? '';
+  expect(reachableGlobals(code)).toEqual(globals);
+  // One file without imports, or Chrome would not run it. Small, because every page loads it.
+  expect(code).not.toMatch(/\bimport\b|\brequire\b/);
+  expect(code.length).toBeGreaterThan(1000);
+  expect(code.length).toBeLessThan(12_000);
+  expect([...code.matchAll(/chrome\.[a-z.]+/gi)].map(([use]) => use).sort()).toEqual(
+    name === 'relay.js'
+      ? ['chrome.runtime.onMessage.addListener', 'chrome.runtime.sendMessage']
+      : [],
+  );
+});
+
+test('nothing else runs inside websites', () => {
+  expect([...pageScripts.keys()].sort()).toEqual(['provider.js', 'relay.js']);
+});
+
 test('the service worker opens the vault, and reaches servers in one place only', () => {
   const worker = withImports((name) => name === 'background.js');
   expect(modulesOf(worker).some((path) => HANDLES_KEYS.test(path))).toBe(true);
@@ -67,5 +100,6 @@ test('the service worker opens the vault, and reaches servers in one place only'
     'globalThis.crypto',
     'globalThis.fetch',
     'setInterval',
+    'setTimeout',
   ]);
 });

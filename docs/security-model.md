@@ -42,7 +42,7 @@ use. That shortens the exposure, but it does not end it.
 
 | Party                 | Can                                                                                    | Cannot                                            |
 | --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Web page              | Ask for anything                                                                       | See accounts before approval, or fake its origin  |
+| Web page              | Ask for anything, and see that Kiwi is installed                                       | See accounts before approval, or fake its origin  |
 | RPC node              | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients | Alter an approved transaction, or get a signature |
 | Optional server       | Show wrong prices or history, see which accounts connected and from where              | Receive a secret, sign, or stop the user sending  |
 | Web app host          | Show wrong information, and ask for signatures like any site                           | Get a key, because the web app has none           |
@@ -89,11 +89,19 @@ use. That shortens the exposure, but it does not end it.
 - No remote code, no `eval` and no WebAssembly. The content security policy blocks all three. See
   [decision 0004](decisions/0004-argon2id-without-webassembly.md).
 
-**dApps**
+**Websites**
 
-- Permission is granted per exact origin and per account, and the user can revoke it.
-- Nothing is approved automatically.
-- `eth_sign` and EIP-7702 delegation requests are refused.
+- A website sees the one account that the user has chosen for it, and only after they said so. The permission is for
+  exactly this origin, and the user can change or end it. See [decision 0018](decisions/0018-what-a-website-may-do.md).
+- Chrome says which website is asking. Nothing that a page says about itself counts.
+- Nothing is approved automatically. Every signature, every transaction and every change of the network needs a yes in
+  Kiwi's own window, and that button does not work in the first moment.
+- The window shows what a transaction would really change, found out by trying it. What would fail cannot be approved. See
+  [decision 0019](decisions/0019-what-the-user-sees-before-a-yes.md).
+- What is on the screen is what gets signed. Data that Kiwi cannot read is called unreadable.
+- `eth_sign`, EIP-7702 delegation and everything that Kiwi does not know is refused.
+- Two scripts run inside websites. They hold nothing, import nothing, and can only pass messages on. See
+  [decision 0017](decisions/0017-how-websites-talk-to-kiwi.md).
 
 **Networks**
 
@@ -119,10 +127,12 @@ use. That shortens the exposure, but it does not end it.
 - `storage.local` is readable by content scripts unless that is switched off. The extension limits it to its
   own pages before it stores a vault there.
 - It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock. A third one, `notifications`,
-  is asked for only when the user turns messages on.
-- The list of transfers and of tokens is part of the encrypted vault. So are the address of the optional server and the
-  sessions there.
-- The service worker answers only Kiwi's own pages, and Chrome says who is asking.
+  is asked for only when the user turns messages on. Its two scripts on all websites with HTTPS are why Chrome warns that
+  it could read and change data there.
+- The list of transfers, of tokens and of connected websites is part of the encrypted vault. So are the address of the
+  optional server and the sessions there.
+- The service worker answers Kiwi's own pages and, through a separate door, websites. Chrome says who is asking. Requests
+  that open the vault or change a setting are not behind that second door.
 - Addresses and account names stay out of the browser history. Chrome keeps the address and title of every
   page there, and may sync them.
 
@@ -151,3 +161,5 @@ They see passwords and phrases, and cannot connect to anything.
 - A user who approves a harmful request after seeing the warnings. Nobody can take back what a network has processed.
 - A malicious release of Kiwi, or of one of its dependencies, that is not noticed in time.
 - Bugs in the contracts and dApps the user interacts with.
+- A contract that behaves differently when it is only being tried out, or a server that lies about the result. The window
+  shows the most likely effect, not a promise.

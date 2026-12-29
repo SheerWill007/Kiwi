@@ -2,7 +2,7 @@ import { Button, SeedRing } from '@kiwi-wallet/ui';
 import { useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 
-import { Frame, Screen } from './layout.tsx';
+import { Frame, isRequestWindow, Screen } from './layout.tsx';
 import { useConnectionCheck } from './network.tsx';
 import { AccountDetails, ShowPrivateKey } from './screens/AccountDetails.tsx';
 import { Accounts } from './screens/Accounts.tsx';
@@ -22,6 +22,8 @@ import { Receive } from './screens/Receive.tsx';
 import { ReviewTransfer, Send } from './screens/Send.tsx';
 import { Services } from './screens/Services.tsx';
 import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
+import { SiteRequests } from './screens/SiteRequests.tsx';
+import { Sites } from './screens/Sites.tsx';
 import { Tokens } from './screens/Tokens.tsx';
 import { Unlock } from './screens/Unlock.tsx';
 import { Welcome } from './screens/Welcome.tsx';
@@ -47,7 +49,8 @@ function Screens() {
   if (status === undefined) return <SeedRing isBusy className="m-auto size-24" />;
   if (status === 'empty') return <WithoutWallet />;
   // Any address, so that the user returns to the same screen after unlocking.
-  return status === 'locked' ? <WhileLocked /> : <WithWallet />;
+  if (status === 'locked') return <WhileLocked />;
+  return isRequestWindow() ? <SiteRequests /> : <WithWallet />;
 }
 
 const NoAnswer = () => (
@@ -116,6 +119,7 @@ function WithWallet() {
       <Route path="/networks/:position" element={<NetworkDetails />} />
       <Route path="/networks/:position/server" element={<OwnServer />} />
 
+      <Route path="/sites" element={<Sites />} />
       <Route path="/services" element={<Services />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/password" element={<ChangePassword />} />

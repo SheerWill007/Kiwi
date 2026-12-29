@@ -4,7 +4,7 @@ import { WalletError } from '@kiwi-wallet/wallet-core';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createListener } from '../src/background/listener.ts';
-import { Later } from '../src/background/requests.ts';
+import { Later, takeTurns } from '../src/background/requests.ts';
 import type { WalletService } from '../src/background/service.ts';
 import { readRequest, type Reply } from '../src/protocol.ts';
 
@@ -21,7 +21,7 @@ const ask = (listen: ReturnType<typeof createListener>, message: unknown, sender
 
 describe('who may ask', () => {
   const getState = vi.fn(() => Promise.resolve({ status: 'empty' }));
-  const listen = createListener(serviceWith({ getState }), OWN);
+  const listen = createListener(serviceWith({ getState }), OWN, takeTurns());
   const message = { name: 'getState', fields: {} };
 
   test('answers its own pages', async () => {
@@ -70,17 +70,20 @@ describe('what may be asked', () => {
     ['a broken answer', { name: 'confirmBackup', fields: { answers: [{ position: 1 }] } }],
   ])('refuses %s', async (_, message) => {
     expect(readRequest(message)).toBeUndefined();
-    const reply = await ask(createListener(serviceWith({}), OWN), message);
+    const reply = await ask(createListener(serviceWith({}), OWN, takeTurns()), message);
     expect(reply).toMatchObject({ ok: false, code: 'bad-request' });
   });
 });
 
 describe('what comes back', () => {
   const failing = (error: unknown) =>
-    ask(createListener(serviceWith({ lock: () => Promise.reject(error as Error) }), OWN), {
-      name: 'lock',
-      fields: {},
-    });
+    ask(
+      createListener(serviceWith({ lock: () => Promise.reject(error as Error) }), OWN, takeTurns()),
+      {
+        name: 'lock',
+        fields: {},
+      },
+    );
 
   test('is the reason, for expected problems', async () => {
     expect(await failing(new WalletError('wrong-password', 'Wrong password.'))).toEqual({
@@ -94,7 +97,7 @@ describe('what comes back', () => {
     const unreachable = () => Promise.reject(new NetworkError('no-server', 'Nobody answers.'));
     const service = serviceWith({ getLatestBlock: () => Promise.resolve(new Later(unreachable)) });
     const message = { name: 'getLatestBlock', fields: {} };
-    expect(await ask(createListener(service, OWN), message)).toEqual({
+    expect(await ask(createListener(service, OWN, takeTurns()), message)).toEqual({
       ok: false,
       code: 'no-server',
       message: 'Nobody answers.',
@@ -124,7 +127,7 @@ test('requests wait for each other, also after one that failed or made no sense'
     lock: slow('two'),
     touch: slow('three'),
   });
-  const listen = createListener(service, OWN);
+  const listen = createListener(service, OWN, takeTurns());
   await Promise.all(
     ['addAccount', 'nonsense', 'lock', 'touch'].map((name) => ask(listen, { name, fields: {} })),
   );
@@ -145,7 +148,7 @@ test('a slow server holds up nobody, least of all the lock', async () => {
     getLatestBlock: () => Promise.resolve(new Later(() => block)),
     lock: () => Promise.resolve(null),
   });
-  const listen = createListener(service, OWN);
+  const listen = createListener(service, OWN, takeTurns());
   const slow = ask(listen, { name: 'getLatestBlock', fields: {} });
   expect(await ask(listen, { name: 'lock', fields: {} })).toEqual({ ok: true, answer: null });
   answer(1000);

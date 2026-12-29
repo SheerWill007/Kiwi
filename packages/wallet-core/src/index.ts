@@ -1,6 +1,11 @@
 export { WalletError, type WalletErrorCode } from './errors.ts';
 export type { SignedTransaction } from './signer.ts';
-export type { TypedData } from './typed-data.ts';
+export {
+  type ReadableTypedData,
+  readTypedData,
+  type TypedData,
+  type TypedDataField,
+} from './typed-data.ts';
 export { MIN_PASSWORD_LENGTH } from './vault/vault.ts';
 export { AUTO_LOCK_MINUTES, type AutoLockMinutes, type Settings } from './wallet/contents.ts';
 export { MAX_NAME_LENGTH } from './wallet/names.ts';

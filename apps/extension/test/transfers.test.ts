@@ -2,9 +2,10 @@
 import type { Token } from '@kiwi-wallet/blockchain-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { InTurn, Later } from '../src/background/requests.ts';
+import { type InTurn, type Later, takeTurns } from '../src/background/requests.ts';
 import { createWalletService, type WalletService } from '../src/background/service.ts';
 import { fakeInternet } from './fake-internet.ts';
+import { fakeWindows } from './fake-windows.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
@@ -32,7 +33,13 @@ let internet: ReturnType<typeof fakeInternet>;
 let service: WalletService;
 
 const restart = () => {
-  service = createWalletService(world.storage, internet.connections, () => world.clock.now);
+  service = createWalletService({
+    storage: world.storage,
+    connections: internet.connections,
+    windows: fakeWindows(),
+    inTurn: takeTurns(),
+    now: () => world.clock.now,
+  });
 };
 const directly: InTurn = (action) => action();
 const now = async <T>(later: Promise<Later<T>>) => (await later).run(directly);

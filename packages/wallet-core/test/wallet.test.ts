@@ -48,6 +48,7 @@ test('the package offers wallets, not keys', () => {
     'importPrivateKey',
     'openFromSync',
     'previewKiwi3Accounts',
+    'readTypedData',
     'renameAccount',
     'revealPhrase',
     'revealPrivateKey',

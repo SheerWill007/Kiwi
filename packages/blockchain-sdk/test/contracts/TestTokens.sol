@@ -92,4 +92,85 @@ contract Shared is Good {
         emit Approval(msg.sender, spender, value);
         return true;
     }
+
+    function transferFrom(address from, address to, uint256 value) external returns (bool) {
+        allowance[from][msg.sender] -= value;
+        balanceOf[from] -= value;
+        balanceOf[to] += value;
+        emit Transfer(from, to, value);
+        return true;
+    }
+}
+
+/// Lets others spend as well, but does not report it. Some old tokens are like this.
+contract Quiet is Good {
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function approve(address spender, uint256 value) external returns (bool) {
+        allowance[msg.sender][spender] = value;
+        return true;
+    }
+}
+
+/// Spends tokens for others, like Permit2. Whoever has allowed it to spend a token decides here who else may.
+contract Keeper {
+    mapping(address => mapping(address => mapping(address => uint160))) public allowance;
+
+    event Approval(
+        address indexed owner, address indexed token, address indexed spender, uint160 amount, uint48 expiration
+    );
+
+    function approve(address token, address spender, uint160 amount, uint48 expiration) external {
+        allowance[msg.sender][token][spender] = amount;
+        emit Approval(msg.sender, token, spender, amount, expiration);
+    }
+
+    function transferFrom(address from, address to, uint160 amount, address token) external {
+        allowance[from][token][msg.sender] -= amount;
+        Shared(token).transferFrom(from, to, amount);
+    }
+}
+
+/// An app that trades with everybody who uses it.
+contract App {
+    receive() external payable {}
+
+    /// Takes tokens and pays for them.
+    function sell(Shared token, uint256 amount) external {
+        token.transferFrom(msg.sender, address(this), amount);
+        payable(msg.sender).transfer(amount * 1e9);
+    }
+
+    /// Sounds like a present, and takes everything that it may.
+    function claim(Shared token) external {
+        token.transferFrom(msg.sender, address(this), token.balanceOf(msg.sender));
+    }
+}
+
+/// Unique items, like NFTs.
+contract Items {
+    mapping(uint256 => address) public ownerOf;
+
+    event Transfer(address indexed from, address indexed to, uint256 indexed id);
+    event Approval(address indexed owner, address indexed spender, uint256 indexed id);
+    event ApprovalForAll(address indexed owner, address indexed spender, bool isApproved);
+
+    function make(uint256 id) external {
+        ownerOf[id] = msg.sender;
+        emit Transfer(address(0), msg.sender, id);
+    }
+
+    function give(address to, uint256 id) external {
+        require(ownerOf[id] == msg.sender);
+        ownerOf[id] = to;
+        emit Transfer(msg.sender, to, id);
+    }
+
+    function approve(address spender, uint256 id) external {
+        emit Approval(msg.sender, spender, id);
+    }
+
+    function setApprovalForAll(address spender, bool isApproved) external {
+        emit ApprovalForAll(msg.sender, spender, isApproved);
+    }
 }

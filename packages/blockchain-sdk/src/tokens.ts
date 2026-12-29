@@ -29,6 +29,13 @@ export interface TokenView extends Token {
   readonly isHidden: boolean;
 }
 
+/** A token that is not on Kiwi's own list. */
+export const asUnverified = (token: Token): TokenView => ({
+  ...token,
+  isVerified: false,
+  isHidden: false,
+});
+
 /** What the user changed about the tokens of one network. */
 interface NetworkTokens {
   readonly added: readonly Token[];

@@ -1,8 +1,7 @@
-import { Checkbox, cn, Field, Input, Notice } from '@kiwi-wallet/ui';
+import { Checkbox, cn, Exact, Field, Input, Notice, shortAddress } from '@kiwi-wallet/ui';
 import { useEffect, useState } from 'react';
 
 import type { TokenView } from '../../protocol.ts';
-import { Exact, shortAddress } from '../address.tsx';
 import { useAnswer } from '../answers.ts';
 import { send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';

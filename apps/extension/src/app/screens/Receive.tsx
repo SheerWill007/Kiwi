@@ -1,6 +1,6 @@
-import { Notice, QrCode } from '@kiwi-wallet/ui';
+import { Exact, Notice, QrCode } from '@kiwi-wallet/ui';
 
-import { CopyButton, Exact } from '../address.tsx';
+import { CopyButton } from '../address.tsx';
 import { useHistory } from '../history.ts';
 import { Screen } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';

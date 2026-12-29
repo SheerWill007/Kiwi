@@ -315,8 +315,8 @@ describe('a waiting transfer', () => {
   test('can be cancelled', async () => {
     const { user } = await sendToAlice();
     await user.click(button('Cancel it'));
-    await shows('Cancel this transfer');
-    await user.click(button('Cancel the transfer'));
+    await shows('Cancel this');
+    await user.click(button('Cancel it now'));
     await shows('Cancellation');
     chain().mine();
     expect(chain().balance(ALICE)).toBe(ETHER);

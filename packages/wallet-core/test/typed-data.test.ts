@@ -3,7 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { describe, expect, test } from 'vitest';
 
 import { parsePrivateKey, Signer } from '../src/signer.ts';
-import { hashStrictTypedData, type TypedData } from '../src/typed-data.ts';
+import { hashStrictTypedData, readTypedData, type TypedData } from '../src/typed-data.ts';
 import { errorCode } from './errors.ts';
 import foundry from './vectors/foundry.json' with { type: 'json' };
 
@@ -172,4 +172,111 @@ describe('every way to show one thing and sign another', () => {
 test('one number has one hash, however it is written', () => {
   const hashes = [5, '5', '0x5', '0x05', 5n].map((value) => hash(withMessage({ value })));
   expect(new Set(hashes)).toEqual(new Set([hash(PERMIT)]));
+});
+
+describe('typed data from a website', () => {
+  test('is shown completely, in the order of its types', () => {
+    const lower = PERMIT.message.spender.toLowerCase();
+    const input = withMessage({ value: '0x64', spender: lower });
+    const { domain, message } = readTypedData(input, 1);
+    expect(domain).toEqual([
+      { name: 'name', type: 'string', value: 'Token' },
+      { name: 'chainId', type: 'uint256', value: '1' },
+    ]);
+    expect(message).toEqual([
+      { name: 'spender', type: 'address', value: PERMIT.message.spender },
+      { name: 'value', type: 'uint256', value: '100' },
+      { name: 'note', type: 'string', value: 'hi' },
+      {
+        name: 'tags',
+        type: 'bytes4[2]',
+        value: [
+          { name: '', type: 'bytes4', value: '0x00000001' },
+          { name: '', type: 'bytes4', value: '0x00000002' },
+        ],
+      },
+      {
+        name: 'details',
+        type: 'Details',
+        value: [{ name: 'final', type: 'bool', value: 'true' }],
+      },
+    ]);
+  });
+
+  test('loses what the signature does not cover, at every depth', () => {
+    const extended = {
+      ...PERMIT,
+      metadata: { looks: 'harmless' },
+      domain: { ...PERMIT.domain, website: 'kiwi.example' },
+      message: {
+        ...PERMIT.message,
+        hidden: 'everything you own',
+        details: { final: true, hidden: 'more' },
+      },
+    };
+    const { data, domain, message } = readTypedData(extended, 1);
+    expect(data).toEqual(PERMIT);
+    expect(hash(data)).toBe(hash(PERMIT));
+    expect(JSON.stringify([domain, message])).not.toMatch(/hidden|kiwi\.example/);
+  });
+
+  test('inside lists too', () => {
+    const list = {
+      types: {
+        EIP712Domain: [],
+        Order: [{ name: 'items', type: 'Item[][1]' }],
+        Item: [{ name: 'id', type: 'uint8' }],
+      },
+      primaryType: 'Order',
+      domain: {},
+      message: { items: [[{ id: 1, hidden: 1 }, { id: 2 }]] },
+    };
+    const { data, message } = readTypedData(list, 1);
+    expect(data.message).toEqual({ items: [[{ id: 1 }, { id: 2 }]] });
+    expect(message[0]?.value).toEqual([
+      {
+        name: '',
+        type: 'Item[]',
+        value: [
+          { name: '', type: 'Item', value: [{ name: 'id', type: 'uint8', value: '1' }] },
+          { name: '', type: 'Item', value: [{ name: 'id', type: 'uint8', value: '2' }] },
+        ],
+      },
+    ]);
+  });
+
+  test('says nothing about a network, if the signature is good for all of them', () => {
+    const unsigned = withTypes({ EIP712Domain: [{ name: 'name', type: 'string' }] });
+    const { data, domain } = readTypedData(unsigned, 137);
+    expect(data.domain).toEqual({ name: 'Token' });
+    expect(domain.map(({ name }) => name)).toEqual(['name']);
+  });
+
+  test.each<[string, unknown, string]>([
+    ['is for another network', { ...PERMIT, domain: { name: 'Token', chainId: 5 } }, 'wrong-chain'],
+    ['lacks a field', { ...PERMIT, message: { spender: PERMIT.message.spender } }, 'typed-data'],
+    ['has a rounded number', withMessage({ value: 2 ** 60 }), 'typed-data'],
+    ['has a list instead of a structure', withMessage({ details: [] }), 'typed-data'],
+    ['has a structure instead of a list', withMessage({ tags: { 0: '0x00000001' } }), 'typed-data'],
+    ['has no types', { ...PERMIT, types: undefined }, 'typed-data'],
+    ['has no main type', { ...PERMIT, primaryType: undefined }, 'typed-data'],
+    ['has no domain', { ...PERMIT, domain: undefined }, 'typed-data'],
+    ['is a text', JSON.stringify(PERMIT), 'typed-data'],
+    ['is a list', [PERMIT], 'typed-data'],
+    ['is nothing', null, 'typed-data'],
+  ])('is refused before anybody sees it, if it %s', (_, input, code) => {
+    expect(errorCode(() => readTypedData(input, 1))).toBe(code);
+  });
+
+  test('cannot keep Kiwi busy forever', () => {
+    let nested: object = {};
+    for (let depth = 0; depth < 100; depth++) nested = { next: nested };
+    const input = {
+      types: { EIP712Domain: [], Node: [{ name: 'next', type: 'Node' }] },
+      primaryType: 'Node',
+      domain: {},
+      message: nested,
+    };
+    expect(errorCode(() => readTypedData(input, 1))).toBe('typed-data');
+  });
 });

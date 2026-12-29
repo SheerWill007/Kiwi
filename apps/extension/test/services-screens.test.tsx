@@ -218,7 +218,10 @@ describe('names on all devices', () => {
     const names = () => part('Names on all your devices');
     await user.click(names().getByRole('button', { name: 'Turn it on' }));
     await sees(/^Last checked on/);
-    expect(browser.server.metadata.size).toBe(1);
+    // First it asks what the others have, and then it sends its own.
+    await vi.waitFor(() => {
+      expect(browser.server.metadata.size).toBe(1);
+    });
     expect(await problems()).toEqual([]);
 
     browser.server.before.answer = () => {

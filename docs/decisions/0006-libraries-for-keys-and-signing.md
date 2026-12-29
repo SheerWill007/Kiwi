@@ -39,3 +39,4 @@ one also adds risk.
 - The bundle contains Keccak-256 twice, because viem brings its own copy.
 - Strict typed data may refuse a dApp that sends extra fields, which other wallets ignore. Phase 7 decides
   whether to drop such fields instead, once a screen shows exactly what is signed.
+  ([Decision 0019](0019-what-the-user-sees-before-a-yes.md): they are dropped before the user sees the rest.)

@@ -1,9 +1,9 @@
-import { Notice } from '@kiwi-wallet/ui';
+import { Notice, shortAmount } from '@kiwi-wallet/ui';
 
 import type { HoldingView } from '../../protocol.ts';
 import { useAnswer } from '../answers.ts';
 import { Screen } from '../layout.tsx';
-import { dollars, short } from '../numbers.ts';
+import { dollars } from '../numbers.ts';
 import { useOpenWallet } from '../wallet.ts';
 import { Unreachable } from './Permissions.tsx';
 import { NeedsServer } from './Services.tsx';
@@ -81,7 +81,7 @@ function Row({ holding, total }: { readonly holding: HoldingView; readonly total
         </span>
       </div>
       <div className="flex items-baseline justify-between gap-4 text-sm text-moss">
-        <span title={amount}>{`${short(amount)} ${symbol}`}</span>
+        <span title={amount}>{`${shortAmount(amount)} ${symbol}`}</span>
         {usd !== null && <span>{describeShare(share)}</span>}
       </div>
       {/* The text next to it says the same. */}

@@ -162,8 +162,16 @@ describe('a server with a problem', () => {
   });
 });
 
-test('when a contract says no, no other server is asked', async () => {
-  const answers = { ...GOOD, eth_call: error(3, 'execution reverted: too late') };
+test.each([
+  [3, 'anything at all'],
+  [-32000, 'execution reverted: too late'],
+  // The same from other programs for servers.
+  [-32000, 'invalid opcode: INVALID'],
+  [-32015, 'VM execution error'],
+  [-32603, 'EVM error InvalidFEOpcode'],
+  [-32000, 'gas required exceeds allowance (50000000)'],
+])('when a contract says no, no other server is asked: %d, %s', async (code, message) => {
+  const answers = { ...GOOD, eth_call: error(code, message) };
   const [first, second] = [await start(answers), await start(GOOD)];
   const call = connect().ask(network(first, second), 'eth_call', [], String);
   await expect(call).rejects.toBeInstanceOf(Reverted);
@@ -201,8 +209,11 @@ test('a report says how a server is doing', async () => {
   expect(await reportOf({ ...GOOD, eth_chainId: '0x1' })).toEqual({ status: 'chain', chainId: 1 });
   expect(await reportOf({}, { instead: () => undefined })).toEqual({ status: 'silent' });
   expect(await reportOf({ ...GOOD, eth_blockNumber: 'soon' })).toEqual({ status: 'nonsense' });
-  // Stopped by its size. Waiting until the time is up would fill the memory, and would say "silent".
-  expect(await reportOf({}, { instead: endless })).toEqual({ status: 'nonsense' });
+  // Stopped by its size. Waiting until the time is up would fill the memory, and would say "silent". A slow computer
+  // needs more than a second to get that far.
+  const { url } = await start({}, { instead: endless });
+  const patient = new Connections({ timeout: 10_000 });
+  expect(await patient.inspect(url, CHAIN)).toEqual({ status: 'nonsense' });
   expect(await reportOf({}, text('{}', 429))).toEqual({ status: 'limit' });
   const tooMany = error(-32005, 'Rate limit exceeded');
   expect(await reportOf({ eth_chainId: tooMany })).toEqual({ status: 'limit' });

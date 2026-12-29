@@ -1,10 +1,13 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
+import type { Hex } from '@kiwi-wallet/shared-types';
+
 import type { Review } from '../protocol.ts';
+import { aboutFee, aboutToken, NATIVE_DECIMALS } from './cautions.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
-import type { Draft, WalletStorage } from './storage.ts';
+import type { WalletStorage } from './storage.ts';
 
 type TransferRequests = Pick<
   Handlers,
@@ -36,12 +39,17 @@ interface Needs {
 
 /** Fees change. After this time, a transaction has to be prepared again. */
 const DRAFT_LIFETIME = 5 * 60_000;
-const NATIVE_DECIMALS = 18;
 /** The only network that Kiwi 3.0 made accounts for. */
 const KIWI3_NETWORK = 1;
 
+/** What became of a transaction right after it was sent. The activity knows more later. */
+export interface Outcome {
+  readonly hash: Hex;
+  readonly isRefused: boolean;
+}
+
 /** Balances, tokens, and everything on the way from a wish to a confirmed transaction. */
-export function transferRequests(needs: Needs): TransferRequests {
+export function transferRequests(needs: Needs) {
   const { storage, connections, now, requireOpen, update, follow: tellServer } = needs;
 
   /** The account and the network in use, and what Kiwi knows about them. */
@@ -50,6 +58,7 @@ export function transferRequests(needs: Needs): TransferRequests {
     const networks = readPart(view, 'networks');
     const network = sdk.findNetwork(networks, networks.selected);
     return {
+      networks,
       network,
       ask: connections.to(network),
       account: view.selected,
@@ -61,28 +70,32 @@ export function transferRequests(needs: Needs): TransferRequests {
 
   /** Keeps a transaction until the user has decided, and describes exactly that transaction. */
   async function review(
-    kind: Draft['kind'],
+    kind: Review['kind'],
     // From before the servers were asked. The user may have switched to another network since.
     network: sdk.Network,
     tokens: readonly sdk.TokenView[],
     { transaction, fee, highestFee }: sdk.Prepared,
     cautions: readonly sdk.Caution[],
+    site: string | null = null,
   ): Promise<Review> {
     // The wallet may have been locked since.
     await requireOpen();
-    const { recipient, token: address, amount } = sdk.describeTransaction(transaction);
+    const { token: address } = sdk.describeTransaction(transaction);
     const token = tokens.find((one) => one.address === address) ?? null;
-    // Without its decimals, nobody could say how much it is.
-    if (address !== null && !token) {
+    // Without its decimals, nobody could say how much it is. A website may have wanted something with such a token.
+    if (address !== null && !token && site === null) {
       throw new sdk.TransferError('token', 'This token is not in your list.');
     }
+    const { kind: does, recipient, amount } = describe(transaction, token);
     const id = crypto.randomUUID();
     const packed = sdk.packTransaction(transaction);
     const shown = token && plainToken(token);
-    await storage.saveDraft({ id, kind, transaction: packed, token: shown, createdAt: now() });
+    const draft = { id, transaction: packed, token: shown, site, createdAt: now() };
+    await storage.remember('draft', draft);
     return {
       id,
       kind,
+      does,
       chainId: transaction.chainId,
       from: transaction.from,
       recipient,
@@ -95,7 +108,81 @@ export function transferRequests(needs: Needs): TransferRequests {
     };
   }
 
-  return {
+  /** Signs a transaction that the user has approved. From then on, it is part of the activity. */
+  async function signDraft(
+    place: 'draft' | 'siteDraft',
+    id: string,
+    chainId: number,
+  ): Promise<sdk.Sent> {
+    const wallet = await requireOpen();
+    const draft = await storage.recall(place);
+    const isUsable = draft?.id === id && now() - draft.createdAt < DRAFT_LIFETIME;
+    // Whatever happens next, nobody can approve this a second time.
+    await storage.forget(place);
+    if (!isUsable) {
+      throw new ServiceError('expired', 'This is out of date. Please start again.');
+    }
+    const transaction = sdk.unpackTransaction(draft.transaction);
+    // wallet-core refuses one that is for another network, or from an account that is not in the wallet.
+    const { raw, hash } = await core.signTransaction(wallet, transaction, chainId);
+    const { kind, recipient, amount } = describe(transaction, draft.token);
+    const sent: sdk.Sent = {
+      hash,
+      chainId: transaction.chainId,
+      from: transaction.from,
+      nonce: transaction.nonce,
+      kind,
+      recipient,
+      token: draft.token,
+      amount: amount.toString(),
+      sentAt: now(),
+      approval: id,
+      status: 'pending',
+      ...(draft.site === null ? {} : { site: draft.site }),
+      open: { raw, transaction: draft.transaction },
+    };
+    // Before it is sent. If the browser stops now, Kiwi still knows about it and can find out more later.
+    await update((open) => changePart(open, 'activity', (activity) => sdk.addSent(activity, sent)));
+    return sent;
+  }
+
+  /**
+   * Signs a transaction that the user has approved, and sends it. `place` is where it waits for that, and `chainId` the
+   * network that it has to be for. The browser can stop the service worker at any moment, and then this is asked again.
+   * It never signs twice. But it does send the same one again, because nobody knows how far it got.
+   */
+  async function sendDraft(
+    place: 'draft' | 'siteDraft',
+    id: string,
+    chainId: number,
+  ): Promise<Later<Outcome>> {
+    const { networks, activity } = await here();
+    const known = activity.find(({ approval }) => approval === id);
+    const sent = known ?? (await signDraft(place, id, chainId));
+    const { hash, open: signed } = sent;
+    return new Later(async (inTurn) => {
+      if (!signed) return { hash, isRefused: sent.status === 'refused' };
+      const ask = connections.to(sdk.findNetwork(networks, sent.chainId));
+      let isRefused = false;
+      try {
+        const outcome = await sdk.broadcast(ask, signed.raw, hash);
+        if (outcome.status === 'refused') {
+          isRefused = true;
+          await inTurn(() =>
+            update((open) =>
+              changePart(open, 'activity', (list) => sdk.markRefused(list, hash, outcome.reason)),
+            ),
+          );
+        }
+      } catch {
+        // An error here would look as if nothing had been sent. Following it finds out what became of it.
+      }
+      void tellServer(inTurn, sent).catch(() => undefined);
+      return { hash, isRefused };
+    });
+  }
+
+  const requests: TransferRequests = {
     async getTokens() {
       const { tokens, network } = await here();
       return sdk.listTokens(tokens, network.chainId);
@@ -114,7 +201,7 @@ export function transferRequests(needs: Needs): TransferRequests {
         const listed = sdk
           .listTokens(tokens, network.chainId)
           .find((token) => token.address === found.address);
-        const token = listed ?? unverified(found);
+        const token = listed ?? sdk.asUnverified(found);
         const imitates = sdk.imitated(token, network.chainId, network.symbol) ?? null;
         return { ...token, imitates };
       });
@@ -201,12 +288,14 @@ export function transferRequests(needs: Needs): TransferRequests {
       // A permission may be about a token that is not in the list. Kiwi remembers what it was called.
       const shown = [
         ...sdk.listTokens(tokens, network.chainId),
-        ...(sent.token ? [unverified(sent.token)] : []),
+        ...(sent.token ? [sdk.asUnverified(sent.token)] : []),
       ];
       return new Later(async (inTurn) => {
         const prepared = await sdk.prepareReplacement(ask, network, old, kind);
-        const cautions = isUnusual(prepared, network) ? [UNUSUAL_FEE] : [];
-        return inTurn(() => review(kind, network, shown, prepared, cautions));
+        const cautions = aboutFee(prepared, network);
+        // Whoever cancels does so on their own account.
+        const site = kind === 'speed-up' ? (sent.site ?? null) : null;
+        return inTurn(() => review(kind, network, shown, prepared, cautions, site));
       });
     },
 
@@ -218,68 +307,19 @@ export function transferRequests(needs: Needs): TransferRequests {
         .find((token) => token.address.toLowerCase() === address.toLowerCase());
       return new Later(async (inTurn) => {
         // It may be a token that the user has never added. Then its contract says what it is.
-        const token = listed ?? unverified(await sdk.lookUpToken(ask, address));
+        const token = listed ?? sdk.asUnverified(await sdk.lookUpToken(ask, address));
         const nonce = sdk.nextNonce(activity, network.chainId, account);
         const permission = { from: account, token: token.address, spender };
         const prepared = await sdk.prepareRevoke(ask, network, permission, nonce);
-        const cautions = isUnusual(prepared, network) ? [UNUSUAL_FEE] : [];
+        const cautions = aboutFee(prepared, network);
         return inTurn(() => review('revoke', network, [token], prepared, cautions));
       });
     },
 
     async approve({ id }) {
-      const wallet = await requireOpen();
-      const { ask, network, activity } = await here();
-      // The answer got lost, because the browser can stop the service worker at any moment. Nothing happens twice.
-      const known = activity.find(({ approval }) => approval === id);
-      if (known) return new Later(() => Promise.resolve(known.hash));
-
-      const draft = await storage.loadDraft();
-      const isUsable = draft?.id === id && now() - draft.createdAt < DRAFT_LIFETIME;
-      // Whatever happens next, nobody can approve this a second time.
-      await storage.clearDraft();
-      if (!isUsable) {
-        throw new ServiceError('expired', 'This is out of date. Please start again.');
-      }
-      const transaction = sdk.unpackTransaction(draft.transaction);
-      // wallet-core refuses one that is for another network, or from an account that is not in the wallet.
-      const { raw, hash } = await core.signTransaction(wallet, transaction, network.chainId);
-      const { kind, recipient, token, amount } = sdk.describeTransaction(transaction);
-      const isNothing = recipient === transaction.from && amount === 0n && token === null;
-      const sent: sdk.Sent = {
-        hash,
-        chainId: transaction.chainId,
-        from: transaction.from,
-        nonce: transaction.nonce,
-        kind: kind === 'revoke' ? 'revoke' : isNothing ? 'cancel' : 'send',
-        recipient,
-        token: draft.token,
-        amount: amount.toString(),
-        sentAt: now(),
-        approval: id,
-        status: 'pending',
-        open: { raw, transaction: draft.transaction },
-      };
-      // Before it is sent. If the browser stops now, Kiwi still knows about it and can find out more later.
-      await update((open) =>
-        changePart(open, 'activity', (activity) => sdk.addSent(activity, sent)),
-      );
-      return new Later(async (inTurn) => {
-        try {
-          const outcome = await sdk.broadcast(ask, raw, hash);
-          if (outcome.status === 'refused') {
-            await inTurn(() =>
-              update((open) =>
-                changePart(open, 'activity', (list) => sdk.markRefused(list, hash, outcome.reason)),
-              ),
-            );
-          }
-        } catch {
-          // An error here would look as if nothing had been sent. Following it finds out what became of it.
-        }
-        void tellServer(inTurn, sent).catch(() => undefined);
-        return hash;
-      });
+      const { network } = await here();
+      const sending = await sendDraft('draft', id, network.chainId);
+      return new Later(async (inTurn) => (await sending.run(inTurn)).hash);
     },
 
     async getActivity() {
@@ -300,15 +340,26 @@ export function transferRequests(needs: Needs): TransferRequests {
           block: rest.block ?? null,
           fee: rest.fee === undefined ? null : sdk.formatAmount(BigInt(rest.fee), NATIVE_DECIMALS),
           reason: rest.reason ?? null,
+          site: rest.site ?? null,
         }));
     },
     async followActivity() {
-      const { ask, network, activity } = await here();
-      const pending = sdk.pendingOn(activity, network.chainId);
+      const { networks, network, activity } = await here();
+      const pending = activity.filter(({ status }) => status === 'pending');
       return new Later(async (inTurn) => {
         const [latest, found] = await Promise.all([
           connections.latestBlock(network),
-          Promise.all(pending.map((sent) => follow(ask, sent, pending))),
+          // A website may use another network than the wallet, so this looks at all of them. If one cannot be
+          // reached, that must not hold up the others.
+          Promise.all(
+            pending.map(async (sent) => {
+              const on = sdk.listNetworks(networks).find((one) => one.chainId === sent.chainId);
+              const others = pending.filter(({ chainId }) => chainId === sent.chainId);
+              return on
+                ? follow(connections.to(on), sent, others).catch(() => undefined)
+                : undefined;
+            }),
+          ),
         ]);
         const changes = found.filter((change) => change !== undefined);
         if (changes.length > 0) {
@@ -324,6 +375,18 @@ export function transferRequests(needs: Needs): TransferRequests {
       });
     },
   };
+  return { requests, sendDraft };
+}
+
+/** What a transaction does. Nobody could say how much of a nameless token it is, so then only its contract is certain. */
+function describe(
+  transaction: Parameters<typeof sdk.describeTransaction>[0],
+  token: sdk.Token | null,
+) {
+  const { token: address, ...described } = sdk.describeTransaction(transaction);
+  return address === null || token
+    ? described
+    : { kind: 'call' as const, recipient: address, amount: 0n };
 }
 
 type Change = (activity: sdk.Activity) => sdk.Activity;
@@ -347,28 +410,14 @@ async function follow(
     : undefined;
 }
 
-const UNUSUAL_FEE: sdk.Caution = { kind: 'unusual-fee', isDangerous: true };
-
-const isUnusual = ({ fee }: sdk.Prepared, { highFee }: sdk.Network): boolean =>
-  highFee !== undefined && fee > sdk.parseAmount(highFee, NATIVE_DECIMALS);
-
 function cautionsAbout(
   prepared: sdk.Prepared,
   token: sdk.TokenView | null,
   network: sdk.Network,
 ): sdk.Caution[] {
   const { transaction, fee, received } = prepared;
-  const { chainId, symbol } = network;
   const { amount } = sdk.describeTransaction(transaction);
-  const cautions: sdk.Caution[] = [];
-  if (token && !token.isVerified) {
-    const of = sdk.imitated(token, chainId, symbol);
-    cautions.push(
-      of === undefined
-        ? { kind: 'unverified', isDangerous: false }
-        : { kind: 'imitation', isDangerous: true, of },
-    );
-  }
+  const cautions = token ? aboutToken(token, network) : [];
   if (received !== null && received < amount) {
     const decimals = token?.decimals ?? NATIVE_DECIMALS;
     cautions.push({
@@ -377,18 +426,13 @@ function cautionsAbout(
       received: sdk.formatAmount(received, decimals),
     });
   }
-  if (isUnusual(prepared, network)) cautions.push(UNUSUAL_FEE);
-  else if (!token && fee > amount) cautions.push({ kind: 'high-fee', isDangerous: false });
+  const unusual = aboutFee(prepared, network);
+  if (unusual.length > 0) return [...cautions, ...unusual];
+  if (!token && fee > amount) cautions.push({ kind: 'high-fee', isDangerous: false });
   return cautions;
 }
 
-const unverified = (token: sdk.Token): sdk.TokenView => ({
-  ...token,
-  isVerified: false,
-  isHidden: false,
-});
-
-const plainToken = ({ address, symbol, name, decimals }: sdk.Token): sdk.Token => ({
+export const plainToken = ({ address, symbol, name, decimals }: sdk.Token): sdk.Token => ({
   address,
   symbol,
   name,

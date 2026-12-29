@@ -9,10 +9,11 @@ import {
 import { MAX_NETWORK_NAME, MAX_SYMBOL } from '@kiwi-wallet/blockchain-sdk';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { InTurn } from '../src/background/requests.ts';
+import { type InTurn, takeTurns } from '../src/background/requests.ts';
 import { createWalletService, type WalletService } from '../src/background/service.ts';
 import { LIMITS } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
+import { fakeWindows } from './fake-windows.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
@@ -41,7 +42,13 @@ let service: WalletService;
 
 /** The browser stops the service worker whenever it likes, so tests start a new one all the time. */
 const restart = () => {
-  service = createWalletService(world.storage, internet.connections, () => world.clock.now);
+  service = createWalletService({
+    storage: world.storage,
+    connections: internet.connections,
+    windows: fakeWindows(),
+    inTurn: takeTurns(),
+    now: () => world.clock.now,
+  });
 };
 
 beforeEach(() => {
@@ -126,7 +133,7 @@ describe('locking', () => {
   test('forgets the key and shows nothing', async () => {
     await service.lock({});
     expect(world.memory).toEqual({});
-    expect(await service.getState({})).toEqual({ status: 'locked' });
+    expect(await service.getState({})).toEqual({ status: 'locked', waiting: null });
   });
 
   test('needs the password to open again', async () => {

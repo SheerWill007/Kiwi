@@ -1,7 +1,8 @@
 import type { Address, Transaction } from '@kiwi-wallet/shared-types';
-import { decodeFunctionData, encodeFunctionData, erc20Abi, serializeTransaction } from 'viem';
+import { encodeFunctionData, erc20Abi, serializeTransaction } from 'viem';
 
 import { formatAmount, parseAmount } from './amounts.ts';
+import { type Call, describeTransaction } from './calls.ts';
 import type { Ask } from './connections.ts';
 import { Reverted, TransferError } from './errors.ts';
 import {
@@ -14,7 +15,7 @@ import {
 } from './fees.ts';
 import { readNumber, readQuantity } from './read.ts';
 import { checkRecipient } from './recipient.ts';
-import { simulate } from './simulation.ts';
+import { simulate, wouldFail } from './simulation.ts';
 import { getBalances, type Token } from './tokens.ts';
 
 /** What the user typed. */
@@ -29,13 +30,16 @@ export interface Wish {
 
 export const ALL = 'all';
 
-export interface Prepared {
+export interface Priced {
   /** Exactly what gets signed. */
   readonly transaction: Transaction;
   /** What it will probably cost. */
   readonly fee: bigint;
   /** The most that has to be there for the fee. Usually, much less is paid. */
   readonly highestFee: bigint;
+}
+
+export interface Prepared extends Priced {
   /** What the recipient would get, if the network can tell. */
   readonly received: bigint | null;
 }
@@ -78,7 +82,7 @@ export async function prepareTransfer(
 
   const place = { chainId, from, nonce: Math.max(count, nextNonce) };
   const draft = (amount: bigint, gas: bigint) =>
-    withPrice({ ...place, gas, ...contentOf(recipient, token, amount) }, price);
+    withPrice({ ...place, gas, ...transferContent(recipient, token, amount) }, price);
   // The fee of a transfer does not depend on the amount, so for "all" a little is enough to find it out.
   const costs = await estimateCosts(ask, draft(wanted ?? (token ? owned : 1n), 0n), price);
   const left = balances.native - costs.highestFee - (token ? 0n : (wanted ?? 0n));
@@ -124,6 +128,32 @@ export async function prepareRevoke(
   return finish(ask, draft(costs.gas), costs);
 }
 
+/** Turns what a website wants into a transaction that is ready to sign. Only a trial can tell what it would do. */
+export async function prepareCall(
+  ask: Ask,
+  { chainId, symbol }: Place,
+  { from, to, value, data, leastGas }: Call,
+  nextNonce: number,
+): Promise<Priced> {
+  const [balances, price, count] = await Promise.all([
+    getBalances(ask, from, []),
+    currentGasPrice(ask),
+    ask('eth_getTransactionCount', [from, 'pending'], readNumber),
+  ]);
+  if (value > balances.native) {
+    const [needed, has] = [value, balances.native].map((one) => formatAmount(one, NATIVE_DECIMALS));
+    const message = `This takes ${String(needed)} ${symbol}, and you have ${String(has)}.`;
+    throw new TransferError('not-enough', message);
+  }
+  const nonce = Math.max(count, nextNonce);
+  const draft = (gas: bigint) => withPrice({ chainId, from, nonce, gas, to, value, data }, price);
+  const costs = await estimateCosts(ask, draft(0n), price, leastGas);
+  const left = balances.native - costs.highestFee - value;
+  if (left < 0n) throw needsMore(-left, symbol);
+  const { fee, highestFee } = costs;
+  return { transaction: draft(costs.gas), fee, highestFee };
+}
+
 /** Two digits are enough to say how much is missing. */
 function roundUp(amount: bigint): bigint {
   const step = 10n ** BigInt(Math.max(0, amount.toString().length - 2));
@@ -151,7 +181,7 @@ export async function prepareReplacement(
   const { chainId, from, nonce } = old;
   const content =
     kind === 'cancel'
-      ? contentOf(from, null, 0n)
+      ? transferContent(from, null, 0n)
       : { to: old.to, value: old.value, data: old.data };
   const draft = (gas: bigint) =>
     outbid(withPrice({ chainId, from, nonce, gas, ...content }, price), old);
@@ -165,37 +195,14 @@ export async function prepareReplacement(
   return finish(ask, next, { ...costs, fee, highestFee });
 }
 
-export interface Described {
-  /** `revoke` takes back a permission to spend a token. */
-  readonly kind: 'transfer' | 'revoke';
-  /** Who gets the money, or who loses the permission. */
-  readonly recipient: Address;
-  /** `null` for the currency of the network. */
-  readonly token: Address | null;
-  readonly amount: bigint;
-}
-
-/** What a transaction does, read from the transaction itself, so that the screen shows what gets signed. */
-export function describeTransaction({ to, value, data }: Transaction): Described {
-  if (to !== null && data === '0x') {
-    return { kind: 'transfer', recipient: to, token: null, amount: value };
-  }
-  if (to !== null && value === 0n) {
-    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
-    if (functionName === 'transfer') {
-      return { kind: 'transfer', recipient: args[0], token: to, amount: args[1] };
-    }
-    // Kiwi never gives such a permission by itself, it only takes one back.
-    if (functionName === 'approve' && args[1] === 0n) {
-      return { kind: 'revoke', recipient: args[0], token: to, amount: 0n };
-    }
-  }
-  throw new TypeError('Kiwi did not make this transaction.');
-}
-
 type Content = Pick<Transaction, 'to' | 'value' | 'data'>;
 
-const contentOf = (recipient: Address, token: Token | null, amount: bigint): Content =>
+/** What a transfer looks like on a blockchain. Only a contract can move its token. */
+export const transferContent = (
+  recipient: Address,
+  token: Pick<Token, 'address'> | null,
+  amount: bigint,
+): Content =>
   token
     ? {
         to: token.address,
@@ -254,10 +261,16 @@ interface Costs {
   readonly highestFee: bigint;
 }
 
-async function estimateCosts(ask: Ask, draft: Transaction, price: GasPrice): Promise<Costs> {
+async function estimateCosts(
+  ask: Ask,
+  draft: Transaction,
+  price: GasPrice,
+  leastGas = 0n,
+): Promise<Costs> {
   const usedGas = await estimateGas(ask, draft);
   // Contracts can need a little more by the time they run. A plain transfer cannot.
-  const gas = draft.data === '0x' && usedGas <= 21_000n ? usedGas : (usedGas * 5n) / 4n;
+  const enough = draft.data === '0x' && usedGas <= 21_000n ? usedGas : (usedGas * 5n) / 4n;
+  const gas = larger(enough, leastGas);
   const [data, operator] = await Promise.all([
     dataFee(ask, serializeTransaction({ ...draft, gas })),
     operatorFee(ask, gas),
@@ -278,8 +291,7 @@ async function estimateGas(ask: Ask, { from, to, value, data }: Transaction): Pr
     const call = { from, to, value: `0x${value.toString(16)}`, data };
     return await ask('eth_estimateGas', [call], readQuantity);
   } catch (error) {
-    if (!(error instanceof Reverted)) throw error;
-    throw new TransferError('would-fail', 'This transfer would fail, so Kiwi did not prepare it.');
+    throw error instanceof Reverted ? wouldFail() : error;
   }
 }
 
@@ -289,10 +301,12 @@ async function finish(
   { fee, highestFee }: Costs,
 ): Promise<Prepared> {
   const { kind, recipient, token, amount } = describeTransaction(transaction);
-  const movements = await simulate(ask, transaction);
   const prepared = { transaction, fee, highestFee };
+  // Something that a website wanted, again with a higher fee. The estimate shows that it would not fail.
+  if (kind === 'call' || kind === 'create') return { ...prepared, received: null };
+  const movements = await simulate(ask, transaction);
   // The currency of a network always arrives. A token does whatever its contract says.
-  if (kind === 'revoke' || token === null) return { ...prepared, received: amount };
+  if (kind !== 'send' || token === null) return { ...prepared, received: amount };
   const received = movements
     ?.filter((movement) => movement.token === token && movement.to === recipient)
     .reduce((sum, movement) => sum + movement.amount, 0n);

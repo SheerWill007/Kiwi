@@ -68,12 +68,14 @@ test('keeps the key in session memory only', async () => {
 
 test('keeps a transaction that waits for approval in memory only, and not longer than the session', async () => {
   const storage = browserStorage();
-  const draft = { id: '1', kind: 'send', token: null, transaction: {}, createdAt: 0 } as const;
-  await storage.saveDraft(draft);
-  expect(await storage.loadDraft()).toEqual(draft);
+  const draft = { id: '1', token: null, site: null, transaction: {}, createdAt: 0 };
+  await storage.remember('draft', draft);
+  await storage.remember('siteDraft', { ...draft, site: 'https://app.example' });
+  expect(await storage.recall('draft')).toEqual(draft);
   expect(fake.storage.local.items.size).toBe(0);
   await storage.clearSession();
-  expect(await storage.loadDraft()).toBeUndefined();
+  expect(await storage.recall('draft')).toBeUndefined();
+  expect(await storage.recall('siteDraft')).toBeUndefined();
 });
 
 test('sets the alarm with every session, and tells the pages about new ones', async () => {
@@ -87,7 +89,7 @@ test('sets the alarm with every session, and tells the pages about new ones', as
     'local.set changedAt',
     'session.set session',
     `alarm ${AUTO_LOCK} at 5678`,
-    'session.remove session,draft',
+    'session.remove session,draft,siteDraft',
     `alarm ${AUTO_LOCK} off`,
     'local.set changedAt',
   ]);

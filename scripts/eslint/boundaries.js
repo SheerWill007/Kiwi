@@ -39,12 +39,14 @@ export const BLOCKCHAIN_SDK_IMPORTS = {
   '@kiwi-wallet/shared-types': ANY_NAME,
   // Encoding of public data. Its network code stays out: request.ts is the only way to a server.
   viem: [
+    'decodeAbiParameters',
     'decodeFunctionData',
     'decodeFunctionResult',
     'encodeFunctionData',
     'erc20Abi',
     'formatUnits',
     'getAddress',
+    'getContractAddress',
     'hexToString',
     'isAddress',
     'multicall3Abi',
@@ -52,7 +54,7 @@ export const BLOCKCHAIN_SDK_IMPORTS = {
   ],
 };
 
-/** Every way out of the service worker. In blockchain-sdk, only request.ts may use two: `fetch` and `WebSocket`. */
+/** Every way out of the browser. In blockchain-sdk, only request.ts may use two of them: `fetch` and `WebSocket`. */
 const WAYS_OUT = [
   'fetch',
   'XMLHttpRequest',
@@ -63,7 +65,7 @@ const WAYS_OUT = [
   'importScripts',
   'globalThis',
   'self',
-].map((name) => ({ name, message: 'Only request.ts talks to servers.' }));
+];
 
 export const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
 
@@ -90,6 +92,12 @@ const plugins = {
         files: ['apps/extension/src/protocol.ts', 'apps/extension/package.json'],
         deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/blockchain-sdk'],
         reason: 'Only the service worker opens the vault. Pages send it requests.',
+      }),
+      'extension-page-scripts-imports': importBoundary({
+        root: 'apps/extension/src/page',
+        allow: {},
+        reason:
+          'This runs inside every website. It stays small, and knows nothing about the wallet.',
       }),
       'web-imports': importBoundary({
         root: 'apps/web',
@@ -165,7 +173,10 @@ export const boundaries = [
     linterOptions: { noInlineConfig: true },
     rules: {
       'kiwi/blockchain-sdk-imports': 'error',
-      'no-restricted-globals': ['error', ...WAYS_OUT],
+      'no-restricted-globals': [
+        'error',
+        ...WAYS_OUT.map((name) => ({ name, message: 'Only request.ts talks to servers.' })),
+      ],
     },
   },
   {
@@ -184,6 +195,23 @@ export const boundaries = [
     files: [`apps/extension/src/app/${CODE}`],
     plugins,
     rules: { 'kiwi/extension-pages-imports': 'error' },
+  },
+  {
+    name: 'kiwi/extension-page-scripts',
+    files: [`apps/extension/src/page/${CODE}`],
+    plugins,
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'kiwi/extension-page-scripts-imports': 'error',
+      'no-restricted-globals': [
+        'error',
+        // `navigator` also says whether somebody has used the page. The test of the finished file looks at what else is used.
+        ...WAYS_OUT.filter((name) => name !== 'navigator').map((name) => ({
+          name,
+          message: 'Scripts inside websites talk to Kiwi only.',
+        })),
+      ],
+    },
   },
   {
     name: 'kiwi/web',

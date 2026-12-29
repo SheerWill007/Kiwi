@@ -159,11 +159,21 @@ function parse(text: string): Record<string, unknown> | undefined {
   }
 }
 
-/** Servers do not agree on codes. Only a contract that says no is the same everywhere. */
+/**
+ * A contract says no, or breaks. Programs for servers have different words for that, but it is never the fault of the
+ * server, so another one would say the same.
+ */
+const FAILS =
+  /^(?:execution reverted|vm exception|vm execution error|evm error|invalid opcode|out of gas|gas required exceeds)/;
+
+/** Servers do not agree on codes. Only the one for a contract that says no is the same everywhere. */
 function toProblem(error: unknown): Error {
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  const text = typeof message === 'string' ? message.slice(0, 300).toLowerCase() : '';
-  if (code === 3 || text.startsWith('execution reverted')) return new Reverted();
+  const { code, message, data } = error as { code?: unknown; message?: unknown; data?: unknown };
+  const said = typeof message === 'string' ? message.slice(0, 300) : '';
+  const text = said.toLowerCase();
+  if (code === 3 || FAILS.test(text)) {
+    return new Reverted(said, typeof data === 'string' ? data : undefined);
+  }
   return new ServerProblem(
     /rate limit|too many|limit exceeded/.test(text) ? 'limit' : 'refused',
     text,

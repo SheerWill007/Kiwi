@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
@@ -64,7 +64,14 @@ describe.each([
   });
 });
 
-test.each(['popup.html', 'wallet.html'])('%s is offline, because it sees passwords', (page) => {
+const PAGES = ['popup.html', 'request.html', 'wallet.html'];
+
+test('every page of the extension is on the list below', () => {
+  const folder = new URL('../apps/extension/', import.meta.url);
+  expect(readdirSync(folder).filter((name) => name.endsWith('.html'))).toEqual(PAGES);
+});
+
+test.each(PAGES)('%s is offline, because it sees passwords', (page) => {
   const html = read(`apps/extension/${page}`);
   const policy = html.indexOf(
     `<meta http-equiv="Content-Security-Policy" content="connect-src 'none'" />`,
