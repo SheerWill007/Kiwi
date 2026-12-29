@@ -84,18 +84,34 @@ function decodePlain(text: string): string {
 
 /** Dots of other alphabets, which browsers take for one. */
 const DOTS = /[\u2024\u3002\uff0e\uff61]/g;
+/** Some leave the dot out, and everybody still knows what they mean. */
+const MISSING_DOT = /(?<=[\p{L}\p{N}-]) (?=(?:com|io|net|org|xyz)(?![\p{L}\p{N}]|\.\p{L}))/giu;
+/** What stands around a word and is never part of a web address. */
+const BETWEEN = /([\s()[\]{}<>"“”„'‘’«»,;!|*]+)/u;
+/** How a web address ends. Anything but a letter or a digit can follow right after it. */
+const ENDING = /^(\p{L}{2,24})(?![\p{L}\p{N}])/u;
 /** Names on a blockchain end like this. They look like a web address, but nobody can visit them. */
 const NAMES = ['arb', 'base', 'bnb', 'crypto', 'eth', 'lens', 'nft', 'wei'];
-const WEB_ADDRESS =
-  /(?:https?:\/\/|www\.)\S+|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(\p{L}{2,24})(?![\p{L}\p{N}])(?:[/?#:]\S*)?|[\p{L}\p{N}-]+ (?:com|io|net|org|xyz)(?![\p{L}\p{N}])/giu;
+
+/** Whether a browser would take a word for a web address. */
+const isWebAddress = (word: string): boolean =>
+  /:\/\/|www\./i.test(word) ||
+  word.split(/[/?#:]|\.{2,}/).some((part) => {
+    const [, ...rest] = part.split('.').filter((label) => label !== '');
+    const endings = rest.flatMap((label) => ENDING.exec(label)?.[1] ?? []);
+    const last = endings.at(-1)?.toLowerCase();
+    return last !== undefined && !NAMES.includes(last);
+  });
 
 /**
  * Takes web addresses out of a name. Scammers send NFTs that are called "Visit … to claim your reward". This finds the
- * usual ways to write one, and not every trick, so it does not replace the warning next to it.
+ * usual ways to write one, and not every trick, so it does not replace the warning next to it. It looks at every word
+ * once, because a single long pattern would take forever for texts that are made for that.
  */
 export const hideWebAddresses = (text: string): string =>
   text
     .replace(DOTS, '.')
-    .replace(WEB_ADDRESS, (found: string, ending: string | undefined) =>
-      ending !== undefined && NAMES.includes(ending.toLowerCase()) ? found : '(web address)',
-    );
+    .replace(MISSING_DOT, '.')
+    .split(BETWEEN)
+    .map((word) => (isWebAddress(word) ? '(web address)' : word))
+    .join('');

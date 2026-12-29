@@ -95,6 +95,15 @@ describe('web addresses in names', () => {
     ['boost-eth com', '(web address)'],
     ['bnbwin net reward', '(web address) reward'],
     ['приз.рф', '(web address)'],
+    // Whatever stands around it does not help.
+    ['(claim.xyz)! Now', '((web address))! Now'],
+    ['Claim at drop.xyz\u{1f381}', 'Claim at (web address)'],
+    ['Only today: claim.xyz-now.', 'Only today: (web address)'],
+    ['vitalik.eth/claim.com', '(web address)'],
+    ['me@claim.com', '(web address)'],
+    ['claim.xyz..base', '(web address)'],
+    ['Go to claim xyz.', 'Go to (web address)'],
+    ['at WWW.1.2.3.4', 'at (web address)'],
   ])('disappear from "%s"', (text, expected) => {
     expect(hideWebAddresses(text)).toBe(expected);
   });
@@ -103,6 +112,11 @@ describe('web addresses in names', () => {
     'Bored Kiwi #42',
     'vitalik.eth',
     'nick.base.eth',
+    'pay.vitalik.eth',
+    'For 500 io.eth',
+    'Hello, com',
+    'The .com era',
+    'U.S.A.',
     'Punk 2.0',
     'No. 7',
     'Compound interest',
@@ -111,4 +125,14 @@ describe('web addresses in names', () => {
   ])('are not seen in "%s"', (text) => {
     expect(hideWebAddresses(text)).toBe(text);
   });
+
+  test.each(['-', '-.', '.-', 'a', 'a.', ' com', 'www.', 'a-b.c', '!', ':', '://', '.'])(
+    'take no longer to find in a text that repeats "%s"',
+    (part) => {
+      const start = performance.now();
+      hideWebAddresses(part.repeat(100_000));
+      // Usually a few milliseconds. A pattern that tries every combination would need minutes.
+      expect(performance.now() - start).toBeLessThan(2_000);
+    },
+  );
 });
