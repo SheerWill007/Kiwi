@@ -45,6 +45,188 @@
         ]
       }
     },
+    "/api/v1/account/nfts": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The NFTs of the account",
+        "operationId": "getNfts",
+        "parameters": [
+          {
+            "name": "chainId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 100 NFTs on one network",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NftPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A page that cannot exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This server does not look for NFTs there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider does not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/nfts/{chainId}/{contract}/{id}/picture": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "The picture of an NFT, drawn again",
+        "operationId": "getNftPicture",
+        "parameters": [
+          {
+            "name": "chainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "contract",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isLarge",
+            "in": "query",
+            "description": "640 pixels instead of 256.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only pixels, always as a JPEG",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It has no picture, or none that can be shown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider does not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/account/notifications": {
       "get": {
         "tags": [
@@ -1293,6 +1475,81 @@
           }
         }
       },
+      "Nft": {
+        "type": "object",
+        "description": "An NFT, in the words of whoever made it. They can write anything.",
+        "required": [
+          "contract",
+          "id",
+          "standard",
+          "collection",
+          "name",
+          "description",
+          "traits",
+          "isKnown",
+          "hasPicture"
+        ],
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasPicture": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "A whole number with up to 78 digits."
+          },
+          "isKnown": {
+            "type": "boolean",
+            "description": "Whether a marketplace has approved the collection. Most others are advertising or traps."
+          },
+          "name": {
+            "type": "string"
+          },
+          "standard": {
+            "$ref": "#/components/schemas/Standard"
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Trait"
+            }
+          }
+        }
+      },
+      "NftPage": {
+        "type": "object",
+        "required": [
+          "nfts",
+          "isCurrent"
+        ],
+        "properties": {
+          "isCurrent": {
+            "type": "boolean",
+            "description": "Whether this is from now. Otherwise the provider does not answer, and this is what it said earlier."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "To be sent as `page` to get the next ones. Missing if there are none."
+          },
+          "nfts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Nft"
+            }
+          }
+        }
+      },
       "Notifications": {
         "type": "object",
         "description": "Which news somebody wants to be told about, even if they are not looking.",
@@ -1469,6 +1726,13 @@
         },
         "additionalProperties": false
       },
+      "Standard": {
+        "type": "string",
+        "enum": [
+          "erc721",
+          "erc1155"
+        ]
+      },
       "Token": {
         "type": "object",
         "required": [
@@ -1494,6 +1758,22 @@
             "type": "string"
           },
           "symbol": {
+            "type": "string"
+          }
+        }
+      },
+      "Trait": {
+        "type": "object",
+        "description": "Something that an NFT says about itself, such as \"Fruit: Kiwi\".",
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
             "type": "string"
           }
         }

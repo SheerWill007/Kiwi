@@ -12,6 +12,7 @@ import {
   erc20Abi,
   type Hex,
   keccak256,
+  parseAbi,
   toHex,
 } from 'viem';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -19,9 +20,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { type Anvil, startAnvil } from '../../../packages/blockchain-sdk/test/anvil.ts';
 import tokens from '../../../packages/blockchain-sdk/test/contracts/test-tokens.json' with { type: 'json' };
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
-import { expectAccessible } from './accessibility.ts';
+import { expectAccessible, expectNoProblems } from './accessibility.ts';
 import { startBackend } from './backend.ts';
 import { Browser, type Page, waitFor } from './browser.ts';
+import { COMPANY_KEY, png, startNftCompany, startWitness } from './nft-company.ts';
 
 const BUILT = fileURLToPath(new URL('../dist', import.meta.url));
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').trim();
@@ -51,6 +53,12 @@ const extension = mkdtempSync(join(tmpdir(), 'kiwi-extension-'));
 
 let node: Anvil;
 let backend: Awaited<ReturnType<typeof startBackend>>;
+/** Knows who owns which NFT. */
+let company: Awaited<ReturnType<typeof startNftCompany>>;
+/** The website of somebody who makes NFTs. Nobody may ever go there. */
+let creator: Awaited<ReturnType<typeof startWitness>>;
+let cards = '';
+let stamps = '';
 let browser: Browser;
 let tab: Page;
 
@@ -107,7 +115,74 @@ async function connect(page: Page) {
   await says(page, `Kiwi asks ${backend.host}`);
 }
 
+/** Makes a contract of the tests, and says where it is. */
+async function deploy(data: string): Promise<Hex> {
+  const hash = await node.rpc<Hex>('eth_sendTransaction', { from: ME, data });
+  await node.mine();
+  const receipt = await node.rpc<{ contractAddress: Hex }>('eth_getTransactionReceipt', hash);
+  return receipt.contractAddress;
+}
+
+/** HTML in the place of a name. */
+const evilName = () => `<img src="${creator.url}/name.png" onerror="alert(1)">`;
+
+/** An NFT that is fine, and others whose creator tries everything. All of them belong to the user. */
+async function makeNfts() {
+  cards = await deploy(tokens.Cards);
+  stamps = await deploy(tokens.Stamps);
+  const abi = parseAbi(['function make(uint256 id)', 'function make(uint256 id, uint256 amount)']);
+  const make = (to: string, args: readonly [bigint] | readonly [bigint, bigint]) =>
+    node.rpc('eth_sendTransaction', {
+      from: ME,
+      to,
+      data: encodeFunctionData({ abi, functionName: 'make', args }),
+    });
+  for (const id of [1n, 2n, 3n, 4n]) await make(cards, [id]);
+  await make(stamps, [5n, 12n]);
+  await node.mine();
+
+  const { url } = creator;
+  const card = { contract: cards, collection: 'Kiwi Cards' };
+  company.copies.set(
+    'sunset',
+    png(300, (_, y) => (y < 150 ? [255, 160, 40] : [120, 40, 160])),
+  );
+  company.copies.set(
+    'code.svg',
+    `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><image href="${url}/svg.png"/></svg>`,
+  );
+  company.copies.set('page.png', `<!doctype html><script src="${url}/page.js"></script>`);
+  company.list([
+    { ...card, id: '1', name: 'Sunset Kiwi', picture: 'sunset' },
+    {
+      ...card,
+      id: '2',
+      name: evilName(),
+      description: `<script src="${url}/script.js"></script><iframe src="${url}/frame"></iframe>`,
+      picture: 'code.svg',
+      metadata: {
+        image: `${url}/image.svg`,
+        animation_url: `${url}/animation.html`,
+        external_url: `javascript:location="${url}"`,
+        attributes: [{ trait_type: evilName(), value: evilName() }],
+      },
+    },
+    { ...card, id: '3', name: 'On another website', picture: `${url}/picture.png` },
+    { ...card, id: '4', name: 'A page and no picture', picture: 'page.png' },
+    {
+      contract: stamps,
+      id: '5',
+      standard: 'ERC1155',
+      collection: `Claim at ${url}`,
+      name: 'Reward',
+      isKnown: false,
+      picture: 'sunset',
+    },
+  ]);
+}
+
 beforeAll(async () => {
+  [company, creator] = await Promise.all([startNftCompany(), startWitness()]);
   node = await startAnvil('--chain-id', '1');
   const multicall = read('../../../backend/blockchain-indexer/tests/multicall3.txt');
   await node.rpc('anvil_setCode', MULTICALL, multicall);
@@ -115,10 +190,7 @@ beforeAll(async () => {
     await node.rpc('anvil_setCode', address, feed(price));
   }
   // A token of the tests at the address of the real one.
-  const hash = await node.rpc<Hex>('eth_sendTransaction', { from: ME, data: tokens.Shared });
-  await node.mine();
-  const receipt = await node.rpc<{ contractAddress: Hex }>('eth_getTransactionReceipt', hash);
-  const code = await node.rpc<Hex>('eth_getCode', receipt.contractAddress, 'latest');
+  const code = await node.rpc<Hex>('eth_getCode', await deploy(tokens.Shared), 'latest');
   await node.rpc('anvil_setCode', USDC, code);
   for (const owner of [ME, FRIEND]) {
     const types = [{ type: 'address' }, { type: 'uint256' }] as const;
@@ -135,7 +207,11 @@ beforeAll(async () => {
   delete manifest.optional_permissions;
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
 
-  backend = await startBackend(1, node.url);
+  await makeNfts();
+  backend = await startBackend(1, node.url, {
+    KIWI_ALCHEMY_KEY: COMPANY_KEY,
+    KIWI_ALCHEMY_URL: company.url,
+  });
   browser = await Browser.launch(extension, OFFLINE);
   tab = await browser.open('wallet.html');
 });
@@ -144,6 +220,8 @@ afterAll(async () => {
   browser.removeFolder();
   await backend.stop();
   node.stop();
+  company.close();
+  creator.close();
   rmSync(extension, { recursive: true, force: true });
 });
 
@@ -207,6 +285,88 @@ test('a permission is noticed, and taken back', async () => {
   await says(tab, 'Nobody, as far as the server knows.');
 });
 
+describe('NFTs', () => {
+  /** The colours of a picture at its top and at its bottom, or nothing if it has not been painted. */
+  const colors = (selector: string) =>
+    waitFor('a picture', () =>
+      tab.evaluate<number[][] | undefined>(`(() => {
+        const canvas = document.querySelector('${selector}');
+        if (!canvas || canvas.classList.contains('opacity-0')) return undefined;
+        const { width, height } = canvas;
+        const { data } = canvas.getContext('2d').getImageData(width / 2, 0, 1, height);
+        const at = (y) => [...data.slice(Math.round(y) * 4, Math.round(y) * 4 + 3)];
+        return [[width, height], at(height * 0.1), at(height * 0.9)];
+      })()`),
+    );
+  const isNear = (color: number[] = [], wanted: number[] = []) =>
+    wanted.every((part, at) => Math.abs((color[at] ?? 0) - part) < 12);
+  /** Whatever could load or run something. */
+  const embedded = () =>
+    tab.evaluate<number>(
+      `document.querySelectorAll('img, iframe, script:not([src^="/"]), object, embed, video, main a:not([href^="#/"])').length`,
+    );
+
+  test('appear with pictures that the server has drawn again', async () => {
+    await tab.go('/nfts');
+    await says(tab, 'Sunset Kiwi');
+    const [size, top, bottom] = await colors('ul[aria-label=Gallery] li:first-child canvas');
+    expect(size).toEqual([256, 256]);
+    expect([isNear(top, [255, 160, 40]), isNear(bottom, [120, 40, 160])]).toEqual([true, true]);
+  });
+
+  test('cannot run anything, and nobody visits their creator', async () => {
+    await says(tab, evilName());
+    // Three of the four have no picture that could be shown.
+    await waitFor('the patterns', async () => {
+      const count = await tab.evaluate<number>(`document.querySelectorAll('main ul svg').length`);
+      return count === 3 || undefined;
+    });
+    expect(await embedded()).toBe(0);
+    await tab.click('link', 'A page and no picture Kiwi Cards');
+    await says(tab, 'Kiwi has no safe copy of the picture.');
+    await tab.click('link', 'Back');
+    await tab.click('link', `${evilName()} Kiwi Cards`);
+    await tab.see('heading', evilName());
+    await says(tab, 'Ethereum confirms that this is yours.');
+    await expectNoProblems(tab, 'an NFT');
+    expect(await embedded()).toBe(0);
+
+    await expectAccessible(browser, tab, ['/nfts', '/nfts/others']);
+    await says(tab, 'Claim at (web address)');
+    expect(creator.visits).toEqual([]);
+    expect(tab.complaints).toEqual([]);
+    const key = company.asked.map(({ path, hasKey }) => [path.startsWith('/nft/'), hasKey]);
+    // The key goes only where the operator has an account, and only with the questions that need it.
+    expect(key.every(([isQuestion, hasKey]) => isQuestion === hasKey)).toBe(true);
+  });
+
+  test('are shown once the user wants that, but the words stay without web addresses', async () => {
+    await tab.click('button', 'Show Claim at (web address)');
+    await says(tab, 'Claim at (web address) is in your gallery now.');
+    await tab.click('link', 'Back');
+    await tab.click('link', 'Reward × 12 Unverified');
+    await says(tab, 'Ethereum confirms that 12 of these are yours.');
+    const [size] = await colors('canvas[role=img]');
+    expect(size).toEqual([300, 300]);
+    expect(await tab.text()).not.toContain(creator.url);
+  });
+
+  test('are gone when they are sent, whatever the company still believes', async () => {
+    await tab.go('/nfts');
+    await tab.click('link', 'Sunset Kiwi Kiwi Cards');
+    await tab.click('link', 'Send');
+    await tab.type('To', FRIEND);
+    await tab.click('button', 'Continue');
+    await tab.see('heading', 'Check this before you send');
+    await tab.click('button', 'Send now');
+    await tab.see('heading', 'Sent Sunset Kiwi');
+    await tab.go('/nfts');
+    await says(tab, 'On another website');
+    await waitFor('the gallery', async () => !(await tab.text()).includes('Sunset') || undefined);
+    expect(creator.visits).toEqual([]);
+  });
+});
+
 describe('a second device', () => {
   let other: Browser;
   let page: Page;
@@ -249,6 +409,8 @@ test('without the server, only what comes from there is missing', async () => {
   await says(tab, 'Confirmed');
   await tab.go('/activity');
   await says(tab, 'Payments that arrived may be missing here.');
+  await tab.go('/nfts');
+  await says(tab, 'The server does not answer. Only what you added by hand is here.');
   await tab.go('/');
   await says(tab, 'Price unavailable');
 
@@ -266,8 +428,10 @@ test('without the server, only what comes from there is missing', async () => {
 test('neither the log of the server nor the disk says who the user is', async () => {
   const log = backend.log().toLowerCase();
   expect(log).toContain('/api/v1/account/transfers');
+  expect(log).toContain('/api/v1/account/nfts/{chainid}/{contract}/{id}/picture');
+  expect(log).not.toContain(COMPANY_KEY);
   expect(log).not.toMatch(/kiwi_[0-9a-f]{8}/);
-  for (const address of [ME, FRIEND, SPENDER]) {
+  for (const address of [ME, FRIEND, SPENDER, cards, stamps]) {
     expect(log).not.toContain(address.toLowerCase().slice(2));
   }
 

@@ -23,12 +23,12 @@ export async function requestFrom(
   params: readonly unknown[],
   options: RequestOptions,
 ): Promise<unknown> {
-  const { status, text } = await exchange(
+  const { status, contents } = await exchange(
     server,
     { method: 'POST', body: { jsonrpc: '2.0', id: 1, method, params } },
     options,
   );
-  const answer = parse(text);
+  const answer = parse(contents);
   if (status === 429) throw new ServerProblem('limit');
   if (status === 401 || status === 403) throw new ServerProblem('refused');
   if (answer === undefined) throw new ServerProblem('nonsense');
@@ -55,8 +55,19 @@ export async function askServices(
   request: ServicesRequest,
   options: RequestOptions,
 ): Promise<{ readonly status: number; readonly value: Record<string, unknown> | undefined }> {
-  const { status, text } = await exchange(address, request, options);
-  return { status, value: parse(text) };
+  const { status, contents } = await exchange(address, request, options);
+  return { status, value: parse(contents) };
+}
+
+/** Loads a file from there. Whoever asks for it has to check what it is. */
+export async function loadFile(
+  address: string,
+  token: string,
+  most: number,
+  options: RequestOptions,
+): Promise<{ readonly status: number; readonly file: Uint8Array<ArrayBuffer> }> {
+  const { status, contents } = await exchange(address, { method: 'GET', token }, options, most);
+  return { status, file: contents };
 }
 
 /** Chrome stops a service worker after 30 seconds without a message, and the connection with it. */
@@ -107,7 +118,8 @@ async function exchange(
   address: string,
   { method, token, body }: ServicesRequest,
   { fetch = globalThis.fetch, timeout = TIMEOUT }: RequestOptions,
-): Promise<{ status: number; text: string }> {
+  most = MAX_ANSWER,
+): Promise<{ status: number; contents: Uint8Array<ArrayBuffer> }> {
   try {
     const response = await fetch(address, {
       method,
@@ -124,33 +136,37 @@ async function exchange(
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
     });
-    return { status: response.status, text: await readText(response) };
+    return { status: response.status, contents: await readAll(response, most) };
   } catch (error) {
     throw error instanceof ServerProblem ? error : new ServerProblem('silent');
   }
 }
 
-async function readText(response: Response): Promise<string> {
+async function readAll(response: Response, most: number): Promise<Uint8Array<ArrayBuffer>> {
   const reader = response.body?.getReader();
-  if (!reader) return '';
-  const decoder = new TextDecoder();
+  const parts: Uint8Array[] = [];
   let size = 0;
-  let text = '';
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    const { done, value } = (await reader?.read()) ?? { done: true, value: undefined };
+    if (done) break;
     size += value.length;
-    if (size > MAX_ANSWER) {
-      await reader.cancel();
+    if (size > most) {
+      await reader?.cancel();
       throw new ServerProblem('nonsense');
     }
-    text += decoder.decode(value, { stream: true });
+    parts.push(value);
   }
+  const all = new Uint8Array(size);
+  parts.reduce((at, part) => {
+    all.set(part, at);
+    return at + part.length;
+  }, 0);
+  return all;
 }
 
-function parse(text: string): Record<string, unknown> | undefined {
+function parse(contents: Uint8Array): Record<string, unknown> | undefined {
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(new TextDecoder().decode(contents));
     return typeof value === 'object' && value !== null
       ? (value as Record<string, unknown>)
       : undefined;

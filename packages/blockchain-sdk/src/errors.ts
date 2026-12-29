@@ -25,6 +25,8 @@ export class NetworkError extends Error {
 export type TransferErrorCode =
   | 'already-done'
   | 'amount'
+  | 'nft'
+  | 'nft-id'
   | 'not-enough'
   | 'not-enough-for-fee'
   | 'recipient'

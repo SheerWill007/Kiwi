@@ -63,6 +63,9 @@ function describe(caution: SiteCaution, symbol: string | undefined, network: str
     case 'unusual-fee':
       return `This fee is far higher than usual. Either ${network} is very busy, or the server that Kiwi asked is lying.`;
 
+    case 'much-work':
+      return 'This takes far more work than a transfer usually does, and you pay for all of it. Some contracts are made to waste the money of whoever uses them.';
+
     case 'foreign-letters':
       return 'The name of this website has letters of another alphabet, which is why it looks odd here. Such letters can look like ordinary ones, so it may imitate a website that you know.';
     case 'unreadable':
@@ -85,6 +88,8 @@ function describe(caution: SiteCaution, symbol: string | undefined, network: str
       return `This lets somebody take all ${caution.symbol === null ? 'that you have of a token' : `your ${caution.symbol}`}, now and at any time later. Most apps need only the amount that you want to use.`;
     case 'whole-collection':
       return 'This lets somebody take everything that you have from this collection, now and at any time later.';
+    case 'unknown-collection':
+      return 'Kiwi cannot tell whether the NFT that arrives is the real one. Anybody can copy a name and a picture. Compare the address of the collection.';
     case 'person':
       return 'There is no app at the address that could take it, only somebody with a key. Real apps do not ask for this.';
   }

@@ -2,6 +2,7 @@ import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
 import { getAddress, isAddress } from 'viem';
 
 import type { Progress, RefusalReason } from './broadcast.ts';
+import type { Nft } from './nfts.ts';
 import { readToken, type Token } from './tokens.ts';
 
 export type SentStatus =
@@ -15,6 +16,11 @@ export type SentStatus =
   /** The network did not take it, so nothing happened and nothing was paid. */
   | 'refused';
 
+/** An NFT that Kiwi sent, with the names that it had at that time. */
+export type SentItem = Pick<Nft, 'contract' | 'id' | 'name' | 'collection'> & {
+  readonly amount: string;
+};
+
 /** Something that Kiwi sent. Amounts are whole numbers in the smallest units, written as text. */
 export interface Sent {
   readonly hash: Hex;
@@ -22,15 +28,17 @@ export interface Sent {
   readonly from: Address;
   readonly nonce: number;
   /**
-   * `approve` lets somebody spend a token, and `revoke` takes that back. `call` is anything else that a contract does,
-   * and `create` makes a new one.
+   * `send-item` sends an NFT. `approve` lets somebody spend a token, and `revoke` takes that back. `call` is anything
+   * else that a contract does, and `create` makes a new one.
    */
-  readonly kind: 'send' | 'cancel' | 'revoke' | 'approve' | 'call' | 'create';
+  readonly kind: 'send' | 'send-item' | 'cancel' | 'revoke' | 'approve' | 'call' | 'create';
   /** Who gets it, not the contract of the token. For a permission, who may spend. Otherwise the contract. */
   readonly recipient: Address;
   /** `null` for the currency of the network. */
   readonly token: Token | null;
   readonly amount: string;
+  /** Only if an NFT was sent. */
+  readonly item?: SentItem;
   /** Milliseconds since 1970. */
   readonly sentAt: number;
   /** The approval it came from. A page that asks a second time gets the same transaction. */
@@ -107,7 +115,8 @@ export const recipientsOf = (activity: Activity): Address[] => [
   ...new Set(
     activity
       .filter(({ kind, status, site }) => {
-        return kind === 'send' && status === 'confirmed' && site === undefined;
+        const isSent = kind === 'send' || kind === 'send-item';
+        return isSent && status === 'confirmed' && site === undefined;
       })
       .map(({ recipient }) => recipient),
   ),
@@ -135,7 +144,15 @@ export const unpackTransaction = (packed: PackedTransaction): Transaction =>
     ]),
   ) as unknown as Transaction;
 
-const KINDS: readonly string[] = ['send', 'cancel', 'revoke', 'approve', 'call', 'create'];
+const KINDS: readonly string[] = [
+  'send',
+  'send-item',
+  'cancel',
+  'revoke',
+  'approve',
+  'call',
+  'create',
+];
 const STATUSES: readonly string[] = ['pending', 'confirmed', 'failed', 'replaced', 'refused'];
 
 /** Reads a list that was stored earlier, and leaves out what cannot be read. */
@@ -158,6 +175,7 @@ function readSent(sent: Sent): Sent {
     /^\d+$/.test(sent.amount) &&
     typeof sent.approval === 'string' &&
     ['string', 'undefined'].includes(typeof sent.site) &&
+    (sent.kind === 'send-item') === (sent.item !== undefined) &&
     STATUSES.includes(sent.status) &&
     KINDS.includes(sent.kind);
   if (!isValid) throw new TypeError('This entry cannot be read.');
@@ -166,5 +184,15 @@ function readSent(sent: Sent): Sent {
     from: getAddress(sent.from),
     recipient: getAddress(sent.recipient),
     token: sent.token === null ? null : readToken(sent.token),
+    ...(sent.item === undefined ? {} : { item: readSentItem(sent.item) }),
   };
+}
+
+function readSentItem({ contract, id, amount, name, collection }: SentItem): SentItem {
+  const isValid =
+    isAddress(contract) &&
+    [id, amount].every((number) => /^\d{1,78}$/.test(number)) &&
+    [name, collection].every((text) => typeof text === 'string');
+  if (!isValid) throw new TypeError('This entry cannot be read.');
+  return { contract: getAddress(contract), id, amount, name, collection };
 }

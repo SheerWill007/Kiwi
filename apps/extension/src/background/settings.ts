@@ -8,6 +8,7 @@ import { readSync, type SyncSettings } from './sync-settings.ts';
 interface Parts {
   readonly networks: sdk.NetworkSettings;
   readonly tokens: sdk.TokenSettings;
+  readonly nfts: sdk.NftSettings;
   readonly activity: sdk.Activity;
   readonly services: sdk.ServicesSettings;
   /** `null` while this device exchanges nothing with others. */
@@ -19,6 +20,7 @@ interface Parts {
 const USUAL: Parts = {
   networks: sdk.DEFAULT_SETTINGS,
   tokens: {},
+  nfts: {},
   activity: [],
   services: sdk.DEFAULT_SERVICES,
   sync: null,
@@ -27,6 +29,7 @@ const USUAL: Parts = {
 const READ: { [P in keyof Parts]: (stored: unknown) => Parts[P] } = {
   networks: sdk.readSettings,
   tokens: sdk.readTokenSettings,
+  nfts: sdk.readNftSettings,
   activity: sdk.readActivity,
   services: sdk.readServicesSettings,
   sync: readSync,

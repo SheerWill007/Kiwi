@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM nft_metadata WHERE account = $1 AND seen_at < (\n             SELECT seen_at FROM nft_metadata WHERE account = $1 ORDER BY seen_at DESC OFFSET $2 LIMIT 1\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "156d621d977cce222fee3a1ed6f52b609e7a4b59751ef52a3b37239a0cc4c5ce"
+}

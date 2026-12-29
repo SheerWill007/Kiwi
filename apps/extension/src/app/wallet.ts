@@ -1,13 +1,23 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 
-import type { Answer, Fields, RequestName, Review, WalletState } from '../protocol.ts';
+import type {
+  Answer,
+  Fields,
+  NftsView,
+  NftView,
+  RequestName,
+  Review,
+  WalletState,
+} from '../protocol.ts';
 import { send } from './client.ts';
+import { forgetPictures } from './pictures.ts';
 
 /** What the user typed into the form for a transfer. */
 export interface Wish {
   readonly chainId: number;
   readonly to: string;
+  /** The address of a token, or the key of an NFT. */
   readonly token: string;
   readonly amount: string;
 }
@@ -29,6 +39,10 @@ interface WalletStore {
   readonly review: Review | undefined;
   /** What it was made from, in case the user goes back to change something. */
   readonly wish: Wish | undefined;
+  /** The NFTs that were loaded, for one account on one network. */
+  readonly gallery: { readonly place: string; readonly pages: readonly NftsView[] } | undefined;
+  /** The one that the user has opened. */
+  readonly chosen: { readonly place: string; readonly nft: NftView } | undefined;
   /** The recovery phrase, only while the user is writing it down. */
   readonly words: readonly string[] | undefined;
 }
@@ -42,8 +56,19 @@ export const useWallet = create<WalletStore>(() => ({
   next: '/',
   review: undefined,
   wish: undefined,
+  gallery: undefined,
+  chosen: undefined,
   words: undefined,
 }));
+
+/** What a page may only know while the wallet is open. */
+const SECRET = {
+  review: undefined,
+  wish: undefined,
+  gallery: undefined,
+  chosen: undefined,
+  words: undefined,
+} satisfies Partial<WalletStore>;
 
 /** The open wallet. Only screens that need one use this, and they are only shown while it is open. */
 export function useOpenWallet() {
@@ -57,7 +82,8 @@ export async function refresh(): Promise<void> {
     const state = await send('getState', {});
     useWallet.setState({ state, hasFailed: false });
     if (state.status !== 'unlocked') {
-      useWallet.setState({ words: undefined, review: undefined, wish: undefined });
+      useWallet.setState(SECRET);
+      forgetPictures();
     }
   } catch {
     useWallet.setState({ hasFailed: true });

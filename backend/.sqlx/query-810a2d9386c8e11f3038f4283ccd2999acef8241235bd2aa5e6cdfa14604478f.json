@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT small_copy, large_copy, picture FROM nft_metadata\n         WHERE account = $1 AND chain_id = $2 AND contract = $3 AND item = $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "small_copy",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nft_metadata",
+            "name": "small_copy"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "large_copy",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nft_metadata",
+            "name": "large_copy"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "picture",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "nft_metadata",
+            "name": "picture"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Numeric"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "810a2d9386c8e11f3038f4283ccd2999acef8241235bd2aa5e6cdfa14604478f"
+}

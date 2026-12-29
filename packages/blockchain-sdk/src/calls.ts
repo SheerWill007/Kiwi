@@ -1,5 +1,13 @@
 import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
-import { decodeFunctionData, erc20Abi, getAddress, getContractAddress, isAddress } from 'viem';
+import {
+  decodeFunctionData,
+  erc1155Abi,
+  erc20Abi,
+  erc721Abi,
+  getAddress,
+  getContractAddress,
+  isAddress,
+} from 'viem';
 
 import type { Sent } from './activity.ts';
 import { TransferError } from './errors.ts';
@@ -122,11 +130,21 @@ export type Meaning =
       readonly token: Address;
       readonly isAllowed: boolean;
     }
+  /** An NFT changes hands. Only its owner, or somebody whom the owner has allowed that, can make it move. */
+  | {
+      readonly kind: 'transfer-item';
+      readonly owner: Address;
+      readonly recipient: Address;
+      readonly contract: Address;
+      readonly id: bigint;
+      readonly amount: bigint;
+    }
   /** Makes a new contract. */
   | { readonly kind: 'create' }
   /** Something that Kiwi cannot read. */
   | { readonly kind: 'call'; readonly contract: Address };
 
+const ITEMS = [...erc721Abi, ...erc1155Abi] as const;
 const ABI = [
   ...erc20Abi,
   {
@@ -173,7 +191,21 @@ export function meaningOf({ to, value, data }: Content): Meaning {
         return unknown;
     }
   } catch {
-    return unknown;
+    return meaningForItems(to, data) ?? unknown;
+  }
+}
+
+/** The way to move an NFT that both kinds have. If something is said to the recipient as well, nobody knows what. */
+function meaningForItems(contract: Address, data: Hex): Meaning | undefined {
+  try {
+    const { functionName, args } = decodeFunctionData({ abi: ITEMS, data });
+    if (functionName !== 'safeTransferFrom') return undefined;
+    const [owner, recipient, id, ...rest] = args;
+    const [amount, words] = rest.length === 2 ? rest : [1n, rest[0] ?? '0x'];
+    if (words !== '0x') return undefined;
+    return { kind: 'transfer-item', owner, recipient, contract, id, amount };
+  } catch {
+    return undefined;
   }
 }
 
@@ -182,6 +214,8 @@ export type Described = Pick<Sent, 'kind' | 'recipient'> & {
   /** `null` for the currency of the network. */
   readonly token: Address | null;
   readonly amount: bigint;
+  /** The NFT that is sent. */
+  readonly item?: { readonly contract: Address; readonly id: bigint; readonly amount: bigint };
 };
 
 /** What a transaction does, read from the transaction itself, so that the screen shows what gets signed. */
@@ -201,6 +235,13 @@ export function describeTransaction(transaction: Transaction): Described {
     case 'create': {
       const recipient = getContractAddress({ from, nonce: BigInt(nonce) });
       return { kind: 'create', recipient, token: null, amount: value };
+    }
+    case 'transfer-item': {
+      const { owner, recipient, contract, id, amount } = meaning;
+      // Somebody else's item, which this account may move.
+      if (owner !== from) return { kind: 'call', recipient: contract, token: null, amount: value };
+      const item = { contract, id, amount };
+      return { kind: 'send-item', recipient, token: null, amount: value, item };
     }
     case 'approve-all':
       return { kind: 'call', recipient: meaning.token, token: null, amount: value };

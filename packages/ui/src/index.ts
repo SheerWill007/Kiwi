@@ -6,6 +6,7 @@ export { Button, buttonVariants } from './components/Button.tsx';
 export { Checkbox, Input, PasswordInput, Select, Textarea } from './components/controls.tsx';
 export { type ControlProps, Field } from './components/Field.tsx';
 export { Notice } from './components/Notice.tsx';
+export { ItemPattern } from './ItemPattern.tsx';
 export { KiwiMark, Logo } from './Logo.tsx';
 export { QrCode } from './QrCode.tsx';
 export { SeedMark } from './SeedMark.tsx';

@@ -2,8 +2,16 @@ import type { Address, ApiSchemas, Hex } from '@kiwi-wallet/shared-types';
 import { getAddress, isAddress } from 'viem';
 
 import { ServerProblem, ServicesError } from './errors.ts';
+import { type OwnWords, readWords } from './nft-metadata.ts';
+import { MAX_COLLECTION_NAME, type Nft, type NftPlace, readNftId } from './nfts.ts';
 import { readList, readObject } from './read.ts';
-import { askServices, listenTo, type RequestOptions, type ServicesRequest } from './request.ts';
+import {
+  askServices,
+  listenTo,
+  loadFile,
+  type RequestOptions,
+  type ServicesRequest,
+} from './request.ts';
 import { checkServerAddress } from './server-address.ts';
 import { type Challenge, type Purpose, readChallenge } from './sign-in.ts';
 import { cleanText, MAX_DECIMALS, MAX_NAME, MAX_SYMBOL, type Token } from './tokens.ts';
@@ -96,6 +104,21 @@ export interface ListedToken extends ServedToken {
   readonly list: string | null;
 }
 
+/** An NFT in the words of whoever made it. Whether it is the user's own, only its contract knows. */
+export interface ServedNft extends Nft, OwnWords {
+  /** Whether somebody vouches for the collection, according to the server. */
+  readonly isKnown: boolean;
+  readonly hasPicture: boolean;
+}
+
+export interface NftPage {
+  readonly nfts: readonly ServedNft[];
+  /** Asks for the next ones. `null` if there are none. */
+  readonly next: string | null;
+  /** Whether this is from now, and not what the server still knows from earlier. */
+  readonly isCurrent: boolean;
+}
+
 export type NotificationChoice = ApiSchemas['Notifications'];
 
 /**
@@ -112,6 +135,9 @@ export type News =
 
 const BASE = 'api/v1';
 const MAX_LIST_NAME = 40;
+/** The server draws them with at most this many pixels on a side. */
+const MAX_SIDE = 640;
+const MAX_PICTURE = 500_000;
 
 const offline = () =>
   new ServicesError(
@@ -240,6 +266,38 @@ export class Services {
     }));
   }
 
+  /** What the account owns there, as far as the server knows. `null` if this server does not look for NFTs. */
+  async nfts({ token }: ServicesSession, chainId: number, page?: string): Promise<NftPage | null> {
+    const query = new URLSearchParams({ chainId: String(chainId), ...(page ? { page } : {}) });
+    const path = `account/nfts?${query.toString()}`;
+    return ifThere(
+      this.#ask({ method: 'GET', token }, path, (value) => ({
+        nfts: readList(value['nfts'], (item) => readServedNft(readObject(item))),
+        next: readOptional(value['next'], (next) => readText(next, 500)),
+        isCurrent: value['isCurrent'] === true,
+      })),
+    );
+  }
+
+  /** The picture of an NFT as a JPEG, drawn again by the server. `null` if there is none. */
+  async nftPicture(
+    { token }: ServicesSession,
+    chainId: number,
+    { contract, id }: NftPlace,
+    isLarge: boolean,
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
+    const path = `account/nfts/${String(chainId)}/${contract}/${id}/picture?isLarge=${String(isLarge)}`;
+    return ifThere(
+      this.#try(async () => {
+        const address = `${this.#server}${BASE}/${path}`;
+        const { status, file } = await loadFile(address, token, MAX_PICTURE, this.#options);
+        if (status !== 200) throw problemWith(status);
+        if (!isPicture(file)) throw nonsense();
+        return file;
+      }),
+    );
+  }
+
   /** Lets the server watch a transaction, so that there is news even if no window is open. */
   follow({ token }: ServicesSession, chainId: number, hash: Hex): Promise<null> {
     const body: ApiSchemas['Sent'] = { chainId, hash };
@@ -275,18 +333,13 @@ export class Services {
   }
 
   /** The encrypted names and settings, or `null` if there are none yet. */
-  async metadata({
-    token,
-  }: ServicesSession): Promise<{ version: number; contents: string } | null> {
-    try {
-      return await this.#ask({ method: 'GET', token }, 'metadata', ({ version, contents }) => {
+  metadata({ token }: ServicesSession): Promise<{ version: number; contents: string } | null> {
+    return ifThere(
+      this.#ask({ method: 'GET', token }, 'metadata', ({ version, contents }) => {
         if (typeof contents !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(contents)) throw nonsense();
         return { version: readId(version), contents };
-      });
-    } catch (error) {
-      if (error instanceof Missing) return null;
-      throw error;
-    }
+      }),
+    );
   }
 
   /** Stores a new version, unless another device was faster. */
@@ -295,12 +348,12 @@ export class Services {
     return this.#ask({ method: 'PUT', token, body }, 'metadata', ({ version }) => readId(version));
   }
 
-  async #ask<T>(
+  #ask<T>(
     request: ServicesRequest,
     path: string,
     read: (value: Record<string, unknown>) => T,
   ): Promise<T> {
-    try {
+    return this.#try(async () => {
       const { status, value } = await askServices(
         `${this.#server}${BASE}/${path}`,
         request,
@@ -309,6 +362,13 @@ export class Services {
       if (status === 204) return read({});
       if (status >= 200 && status < 300 && value) return read(value);
       throw problemWith(status);
+    });
+  }
+
+  /** Whatever is wrong with the server, the user hears that it does not answer. */
+  async #try<T>(ask: () => Promise<T>): Promise<T> {
+    try {
+      return await ask();
     } catch (error) {
       if (error instanceof ServerProblem) throw offline();
       throw error;
@@ -318,6 +378,15 @@ export class Services {
 
 /** There is nothing yet. That is no problem. */
 class Missing extends Error {}
+
+async function ifThere<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof Missing) return null;
+    throw error;
+  }
+}
 
 function problemWith(status: number): Error {
   switch (status) {
@@ -341,8 +410,8 @@ function problemWith(status: number): Error {
 const nonsense = () => new ServerProblem('nonsense');
 const nothing = () => null;
 
-function readText(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 200) throw nonsense();
+function readText(value: unknown, most = 200): string {
+  if (typeof value !== 'string' || value.length > most) throw nonsense();
   return value;
 }
 
@@ -408,6 +477,47 @@ function readServedToken(item: Record<string, unknown>, chainId: number): Served
     decimals: decimals as number,
     isVerified: false,
   };
+}
+
+/** The server has cleaned the texts. Kiwi does not rely on that. */
+function readServedNft(item: Record<string, unknown>): ServedNft {
+  const { id, standard, collection } = item;
+  if (standard !== 'erc721' && standard !== 'erc1155') throw nonsense();
+  if (typeof id !== 'string' || !/^\d{1,78}$/.test(id)) throw nonsense();
+  return {
+    contract: readAddress(item['contract']),
+    id: readNftId(id),
+    standard,
+    collection: cleanText(readText(collection), MAX_COLLECTION_NAME),
+    ...readWords(item),
+    isKnown: item['isKnown'] === true,
+    hasPicture: item['hasPicture'] === true,
+  };
+}
+
+/** Whether a file begins and ends like a JPEG of a sensible size. Everything else could be more than a picture. */
+function isPicture(file: Uint8Array): boolean {
+  const [width, height] = sizeOf(file);
+  return (
+    file[0] === 0xff &&
+    file[1] === 0xd8 &&
+    file.at(-2) === 0xff &&
+    file.at(-1) === 0xd9 &&
+    [width, height].every((side) => side >= 1 && side <= MAX_SIDE)
+  );
+}
+
+/**
+ * How many pixels a JPEG claims to have: a small file can make a browser reserve room for billions. After the first two
+ * bytes there are parts, each with FF, a kind, and its length. The one that begins the picture has the size in it.
+ */
+function sizeOf(file: Uint8Array): readonly [width: number, height: number] {
+  const read = (at: number) => (file[at] ?? 0) * 256 + (file[at + 1] ?? 0);
+  for (let at = 2; file[at] === 0xff && at < file.length; at += 2 + read(at + 2)) {
+    const kind = file[at + 1] ?? 0;
+    if (kind >= 0xc0 && kind <= 0xc2) return [read(at + 7), read(at + 5)];
+  }
+  return [0, 0];
 }
 
 function readPayment(item: Record<string, unknown>, chainId: number): Payment {

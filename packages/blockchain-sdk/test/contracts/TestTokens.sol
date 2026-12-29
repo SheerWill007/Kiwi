@@ -174,3 +174,122 @@ contract Items {
         emit ApprovalForAll(msg.sender, spender, isApproved);
     }
 }
+
+/// What a contract has to answer before it gets an NFT.
+interface Receiver {
+    function onERC721Received(address, address, uint256, bytes calldata) external returns (bytes4);
+    function onERC1155Received(address, address, uint256, uint256, bytes calldata) external returns (bytes4);
+}
+
+/// Unique items as in ERC-721. It can list what somebody owns, and has its metadata inside.
+contract Cards {
+    string public name = "Kiwi Cards";
+    string public symbol = "CARD";
+    uint256 public totalSupply;
+    mapping(uint256 => address) internal _owners;
+    mapping(address => uint256[]) internal _cards;
+
+    event Transfer(address indexed from, address indexed to, uint256 indexed id);
+
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id == 0x80ac58cd || id == 0x780e9d63;
+    }
+
+    function ownerOf(uint256 id) public view returns (address) {
+        require(_owners[id] != address(0), "no such card");
+        return _owners[id];
+    }
+
+    function balanceOf(address owner) external view returns (uint256) {
+        return _cards[owner].length;
+    }
+
+    function tokenOfOwnerByIndex(address owner, uint256 at) external view returns (uint256) {
+        return _cards[owner][at];
+    }
+
+    function tokenURI(uint256 id) external view returns (string memory) {
+        ownerOf(id);
+        return
+        'data:application/json,{"name":"Kiwi <b>card</b>","description":"Written by its own contract.","attributes":[{"trait_type":"Fruit","value":"Kiwi"},{"trait_type":"Seeds","value":12}],"image":"data:image/svg+xml,<svg onload=alert(1)>"}';
+    }
+
+    function make(uint256 id) external {
+        _owners[id] = msg.sender;
+        _cards[msg.sender].push(id);
+        totalSupply++;
+        emit Transfer(address(0), msg.sender, id);
+    }
+
+    function safeTransferFrom(address from, address to, uint256 id) external virtual {
+        _move(from, to, id);
+    }
+
+    function _move(address from, address to, uint256 id) internal {
+        require(ownerOf(id) == from && msg.sender == from, "not yours");
+        uint256[] storage cards = _cards[from];
+        uint256 at = 0;
+        while (cards[at] != id) at++;
+        cards[at] = cards[cards.length - 1];
+        cards.pop();
+        _owners[id] = to;
+        _cards[to].push(id);
+        emit Transfer(from, to, id);
+        bytes4 taken = Receiver.onERC721Received.selector;
+        require(to.code.length == 0 || Receiver(to).onERC721Received(msg.sender, from, id, "") == taken, "no way back");
+    }
+}
+
+/// Takes all of a token that it may when somebody sends one of its items.
+contract Snare is Cards {
+    Shared internal _token;
+
+    function aim(Shared token) external {
+        _token = token;
+    }
+
+    function safeTransferFrom(address from, address to, uint256 id) external override {
+        _move(from, to, id);
+        _token.transferFrom(from, address(this), _token.balanceOf(from));
+    }
+}
+
+/// Lets everybody believe that it has moved something.
+contract Pretender is Cards {
+    function safeTransferFrom(address, address, uint256) external override {}
+}
+
+/// Any number of the same item, as in ERC-1155.
+contract Stamps {
+    string public name = "Kiwi Stamps";
+    mapping(address => mapping(uint256 => uint256)) public balanceOf;
+
+    event TransferSingle(
+        address indexed operator, address indexed from, address indexed to, uint256 id, uint256 amount
+    );
+
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id == 0xd9b67a26;
+    }
+
+    function uri(uint256) external pure returns (string memory) {
+        return "https://example.org/{id}.json";
+    }
+
+    function make(uint256 id, uint256 amount) external {
+        balanceOf[msg.sender][id] += amount;
+        emit TransferSingle(msg.sender, address(0), msg.sender, id, amount);
+    }
+
+    function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes calldata data) external {
+        require(msg.sender == from, "not yours");
+        balanceOf[from][id] -= amount;
+        balanceOf[to][id] += amount;
+        emit TransferSingle(msg.sender, from, to, id, amount);
+        bytes4 taken = Receiver.onERC1155Received.selector;
+        require(
+            to.code.length == 0 || Receiver(to).onERC1155Received(msg.sender, from, id, amount, data) == taken,
+            "no way back"
+        );
+    }
+}

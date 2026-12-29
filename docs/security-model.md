@@ -44,7 +44,7 @@ use. That shortens the exposure, but it does not end it.
 | --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | Web page              | Ask for anything, and see that Kiwi is installed                                       | See accounts before approval, or fake its origin  |
 | RPC node              | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients | Alter an approved transaction, or get a signature |
-| Optional server       | Show wrong prices or history, see which accounts connected and from where              | Receive a secret, sign, or stop the user sending  |
+| Optional server       | Show wrong prices, history or pictures, see which accounts connected and from where    | Receive a secret, sign, or stop the user sending  |
 | Web app host          | Show wrong information, and ask for signatures like any site                           | Get a key, because the web app has none           |
 | Extension release     | Replace the extension's code                                                           | Nothing limits this one. See the threat model     |
 | Malware on the device | Read anything while the wallet is unlocked                                             | Open a locked vault that has a strong password    |
@@ -76,8 +76,9 @@ use. That shortens the exposure, but it does not end it.
   within five minutes, and not after a lock.
 - A signed transaction is stored before it is sent. A crash at any moment cannot make anybody pay twice. See
   [decision 0012](decisions/0012-from-a-wish-to-a-confirmed-transfer.md).
-- Kiwi warns about new, look-alike and unused recipients, contracts, unknown and imitated tokens, and unusual fees.
-  The dangerous ones need a second confirmation.
+- Kiwi warns about new, look-alike and unused recipients, contracts, unknown and imitated tokens, unusual fees, and
+  contracts that turn a transfer into a lot of work at the user's expense. The dangerous ones need a second
+  confirmation.
 - Amounts are never rounded, neither when they are read nor when they are sent. A list shows fewer digits, and never
   more than there is.
 
@@ -88,6 +89,19 @@ use. That shortens the exposure, but it does not end it.
 - Raw HTML is never rendered. Lint blocks the APIs that do it.
 - No remote code, no `eval` and no WebAssembly. The content security policy blocks all three. See
   [decision 0004](decisions/0004-argon2id-without-webassembly.md).
+
+**NFTs**
+
+- Whose an NFT is, only the blockchain says, and Kiwi asks the user's own nodes before it shows one. See
+  [decision 0022](decisions/0022-where-nfts-come-from.md).
+- Names, descriptions and properties are text and nothing else. A web address in them is never opened, neither by the
+  wallet nor by the server.
+- Nobody loads anything from whoever made an NFT. The optional server paints a copy of the picture again, the wallet
+  takes only a JPEG, and the page paints its pixels. See
+  [decision 0023](decisions/0023-pictures-of-nfts-are-painted-again.md).
+- Collections that nobody vouches for wait outside the gallery, without pictures and without web addresses. See
+  [decision 0024](decisions/0024-unknown-collections-wait-outside.md).
+- A transfer that would take anything besides the item is not prepared.
 
 **Websites**
 
@@ -140,13 +154,13 @@ use. That shortens the exposure, but it does not end it.
 
 Each phase opens only what it needs.
 
-| Directive     | Now                                                                | Later                                            |
-| ------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `default-src` | `'none'`                                                           | No change                                        |
-| `script-src`  | `'self'`                                                           | No change                                        |
-| `style-src`   | `'self'`                                                           | No change                                        |
-| `connect-src` | Service worker: HTTPS and WSS, plus this computer. Pages: `'none'` | No change                                        |
-| `img-src`     | `'self'`                                                           | Phase 8: a decision on how NFT images are loaded |
+| Directive     | Now                                                                | Later     |
+| ------------- | ------------------------------------------------------------------ | --------- |
+| `default-src` | `'none'`                                                           | No change |
+| `script-src`  | `'self'`                                                           | No change |
+| `style-src`   | `'self'`                                                           | No change |
+| `connect-src` | Service worker: HTTPS and WSS, plus this computer. Pages: `'none'` | No change |
+| `img-src`     | `'self'`. Pictures of NFTs are painted, not loaded                 | No change |
 
 Users can add any server, so the service worker may connect to any address with HTTPS. There the policy no longer
 stops a leak, and the `wallet-core` boundary carries that weight. The pages have a stricter policy of their own.

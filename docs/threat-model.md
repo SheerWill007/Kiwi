@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P7**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P8**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -94,8 +94,20 @@ A token copies the name, symbol or logo of a real one, or hides text tricks in i
 - Tokens are identified by address, and unverified ones are marked (**P5**).
 - A name that looks like a known one is called out, also with letters of other alphabets (**P5**).
 - A token that would not arrive is not sent, and one that keeps a part for itself is called out (**P5**).
-- No remote images or SVG run as code (**P1** policy, P8 for NFTs).
-- **Left over:** a convincing name on a token the user imports anyway.
+- **HTML, scripts or an SVG in an NFT:** all words are shown as text, and pictures are painted again from a copy, so
+  only pixels arrive. A test in real Chrome tries each of these (**P1** policy, **P8**).
+- **A file made to break whoever opens it:** the server reads only PNG and JPEG, with limits for size and memory, and
+  the wallet takes only a JPEG that the server has made (**P8**).
+- **An NFT that is called "Visit … to claim":** unknown collections wait outside the gallery, without pictures and web
+  addresses (**P8**).
+- **A copy of a well-known NFT:** unknown collections stay marked. If a website brings an NFT, Kiwi says that it cannot
+  tell, and shows the address of the collection (**P8**).
+- **A collection that steals when somebody sends its item:** every transfer is tried out, and Kiwi does not prepare one
+  that takes more than the item (**P8**).
+- **A contract that wastes the money of whoever wants to get rid of its item or token:** a transfer that takes far more
+  work than any honest one is called out. If that is expensive, it needs a second confirmation (**P8**).
+- **Left over:** a convincing name on a token or an NFT the user adds anyway. The mark of a marketplace can be wrong,
+  and taking out web addresses does not find every trick.
 
 ## T6. Replay attacks
 
@@ -212,10 +224,13 @@ Someone links addresses to each other or to a person.
   (**P7**).
 - It hears only about its own changes, not that something else has happened in the wallet (**P7**).
 - The list of connected websites is encrypted (**P7**).
-- Remote images are not loaded directly from token or NFT metadata (P8).
+- **The creator of an NFT who wants to know who looks at it:** neither the wallet nor the server ever opens an address
+  from its metadata. A test with the real programs counts the visits on such a website, and there are none (**P8**).
+- Which NFT somebody looks at stays out of the browser history, and off the disk (**P8**).
 - **Left over:** every website can see that Kiwi is installed. RPC nodes and the optional backend see the addresses they
-  are asked about, and a recipient or a transaction before the user approves. Accounts that are used one after the other come from the same IP address. Everything on a
-  blockchain is public.
+  are asked about, and a recipient or a transaction before the user approves. A server that looks for NFTs passes on the
+  addresses of its accounts to Alchemy, without their IP addresses. Accounts that are used one after the other come from
+  the same IP address. Everything on a blockchain is public.
 
 ## T14. A dishonest optional server
 
@@ -223,6 +238,10 @@ Somebody runs a server to trick or watch its users, or breaks into one.
 
 - **Harmful signature:** the wallet signs only a text that it wrote itself, and takes nothing but a code and two times
   from the server. A code that is anything else is refused (**P6**).
+- **Invented NFTs:** the wallet asks the blockchain whose something is, and shows nothing that is not confirmed
+  (**P8**).
+- **A picture that is something else, or claims to be huge:** what is no JPEG of at most 640 pixels on a side is thrown
+  away, and the rest is only pixels (**P8**).
 - **False payments, prices and tokens:** they are only shown. Balances come from the user's own nodes, every amount is
   shown next to its value, and whether a token is verified is decided in the wallet (**P6**).
 - **Reading names and settings:** they arrive encrypted. The server can neither read nor change them (**P6**).
@@ -235,4 +254,5 @@ Somebody runs a server to trick or watch its users, or breaks into one.
 - **Flooding:** limits for every client, for the size and for the time of a request (**P6**).
 - **No server at all:** the wallet works the same, and a test switches the server off in the middle (**P6**).
 - **Left over:** the server sees the IP address, which accounts connect, and when. From the times it can guess which
-  ones belong together. It can hide a payment or a permission from the list, or invent one.
+  ones belong together. It can hide a payment, a permission or an NFT from the list, or invent a payment. It can call a
+  collection well known that is not, and show a wrong picture.

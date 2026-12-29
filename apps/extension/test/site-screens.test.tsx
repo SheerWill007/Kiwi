@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
-import { encodeFunctionData, erc20Abi, toHex } from 'viem';
+import { encodeFunctionData, erc20Abi, type Hex, padHex, parseAbi, toHex } from 'viem';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -324,6 +324,17 @@ describe('a transaction', () => {
     expect(main()).toContain('Sent along0.25 ETH');
   });
 
+  test('says how much leaves, even if nobody can try it out', async () => {
+    chain().answers['eth_simulateV1'] = undefined;
+    await browser.askAs(APP, 'eth_sendTransaction', [
+      { from: FIRST, to: ALICE, value: toHex(ETHER / 4n) },
+    ]);
+    await openWindow();
+    await shows('Send this?');
+    const changes = within(await screen.findByRole('region', { name: 'What would change' }));
+    expect(changes.getByRole('listitem').textContent).toBe('You give0.25 ETH');
+  });
+
   test('that gives away everything needs a second look', async () => {
     const wish = { from: FIRST, to: USDC, data: approve(MOST) };
     await browser.askAs(APP, 'eth_sendTransaction', [wish]);
@@ -355,6 +366,67 @@ describe('a transaction', () => {
     await shows('Let somebody take a whole collection?');
     await sees('All of 0x3C44Cd…4293BC');
     await sees(/take everything that you have from this collection/);
+  });
+
+  test('that sends an NFT shows which one, and never only its name', async () => {
+    const abi = parseAbi(['function safeTransferFrom(address from, address to, uint256 id)']);
+    const cards = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
+    const id = 123_456_789_012_345_678n;
+    const data = encodeFunctionData({ abi, args: [FIRST, ALICE, id] });
+    chain().addCollection(
+      cards,
+      { standard: 'erc721', name: 'Kiwi Cards' },
+      { [String(id)]: { [FIRST]: 1n } },
+    );
+    await browser.askAs(APP, 'eth_sendTransaction', [{ from: FIRST, to: cards, data }]);
+    const { user } = await openWindow();
+    await shows('Send this NFT?');
+    const changes = within(await screen.findByRole('region', { name: 'What would change' }));
+    expect(changes.getByRole('listitem').textContent).toBe(
+      'You giveKiwi Cards #123456…3456780xe7f172…3F0512',
+    );
+    expect(screen.getByRole('region', { name: 'To' }).textContent).toContain('3C44');
+    await expectAccessible();
+    await press(user, 'Approve');
+    await waitFor(() => {
+      expect(chain().waiting()).toHaveLength(1);
+    });
+    cleanup();
+    await browser.open('/activity/1');
+    await shows('Sending Kiwi Cards #123456…345678');
+    expect(main()).toContain(`Number${String(id)}`);
+  });
+
+  test('that sends money along with an NFT is not called a transfer', async () => {
+    const abi = parseAbi(['function safeTransferFrom(address from, address to, uint256 id)']);
+    const cards = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
+    const data = encodeFunctionData({ abi, args: [FIRST, ALICE, 7n] });
+    const wish = { from: FIRST, to: cards, data, value: toHex(ETHER / 10n) };
+    chain().addCollection(cards, { standard: 'erc721', name: 'Cards' }, { 7: { [FIRST]: 1n } });
+    await browser.askAs(APP, 'eth_sendTransaction', [wish]);
+    await openWindow();
+    const changes = within(await screen.findByRole('region', { name: 'What would change' }));
+    expect(changes.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'You give0.1 ETH',
+      'You giveCards #70xe7f172…3F0512',
+    ]);
+    expect(heading()).toBe('Approve this transaction?');
+  });
+
+  test('that brings an NFT says that it may be a copy', async () => {
+    const topics = [
+      '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+      ...[ALICE, FIRST, toHex(1)].map((part) => padHex(part as Hex, { size: 32 })),
+    ];
+    chain().install(ROUTER, { logs: [{ address: ALICE, topics, data: '0x' }] });
+    chain().addCollection(ALICE, { standard: 'erc721', name: 'Bored Apes' });
+    await browser.askAs(APP, 'eth_sendTransaction', [swap]);
+    await openWindow();
+    const changes = within(await screen.findByRole('region', { name: 'What would change' }));
+    expect(changes.getAllByRole('listitem').at(-1)?.textContent).toBe(
+      'You getBored Apes #10x3C44Cd…4293BC',
+    );
+    await sees(/cannot tell whether the NFT that arrives is the real one/);
   });
 
   test('with a limit says how much', async () => {

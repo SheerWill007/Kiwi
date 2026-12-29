@@ -21,6 +21,8 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 const MINUTE: Duration = Duration::from_mins(1);
 /// How often one client may ask in a minute.
 const REQUESTS: u64 = 240;
+/// The same for pictures. A long gallery has hundreds, and they must not use up what the rest of the wallet needs.
+const PICTURES: u64 = 600;
 
 /// The body of a request. In contrast to the one of axum, a mistake is reported in our own format.
 #[derive(FromRequest)]
@@ -66,14 +68,17 @@ pub async fn limit_requests(State(app): State<App>, request: Request, next: Next
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|info| info.0.ip());
-    match allow(
-        &app,
-        "all",
-        client(&app.config, request.headers(), peer),
-        REQUESTS,
-    )
-    .await
-    {
+    let is_picture = request
+        .extensions()
+        .get::<MatchedPath>()
+        .is_some_and(|route| route.as_str().ends_with("/picture"));
+    let (what, most) = if is_picture {
+        ("pictures", PICTURES)
+    } else {
+        ("all", REQUESTS)
+    };
+    let client = client(&app.config, request.headers(), peer);
+    match allow(&app, what, client, most).await {
         Ok(()) => next.run(request).await,
         Err(error) => error.into_response(),
     }

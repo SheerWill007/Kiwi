@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM user_sessions)\n                    + (SELECT count(*) FROM wallet_metadata) + (SELECT count(*) FROM notification_preferences)\n                    + (SELECT count(*) FROM transactions) + (SELECT count(*) FROM token_transfers)\n                    + (SELECT count(*) FROM token_approvals) + (SELECT count(*) FROM native_balances)\n                    + (SELECT count(*) FROM nft_metadata)\n                    + (SELECT count(*) FROM audit_events WHERE user_id IS NOT NULL) AS \"left!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "left!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "37df36f6a481bfce4e4b9bf29ab1f98415cf19274da8b08937dacdc14cb420a6"
+}

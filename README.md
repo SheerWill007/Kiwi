@@ -31,21 +31,22 @@ The project is built in twelve phases. A feature stays out of the interface unti
 - It shows balances, receives and sends. Every transfer is tried out first and shown in full before you approve
   it. You can speed up or cancel one that is still waiting.
 - It connects to seven networks, to networks you add, and to your own server if you have one.
+- It shows NFTs and sends them. The blockchain has to confirm that they are yours, and nothing is ever loaded from
+  whoever made them.
 - Websites can connect to it. Each one sees the single account that you choose. Every signature and every transaction
   needs your yes in Kiwi's own window, which first tries out what the transaction would do.
 - The web app connects to the extension like any other website. It never holds keys.
 - `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
 - A strict content security policy covers both apps.
-- An optional server adds prices, payments that arrive, permissions to spend tokens, and encrypted names for your
-  other devices. It is off until you enter the address of one, and there is no public one yet.
+- An optional server adds prices, payments that arrive, permissions to spend tokens, a search for your NFTs, and
+  encrypted names for your other devices. It is off until you enter the address of one, and there is no public one yet.
 - The security model and threat model are written.
 
 **Planned**
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 8     | NFTs                                             |
 | 9     | WalletConnect                                    |
 | 10    | Optional smart accounts, multisig and recovery   |
 | 11    | Swaps, bridges and buying                        |
@@ -86,7 +87,7 @@ No software wallet can protect you from malware on your device. The
 
 | Folder                       | What it holds                                   | Today                      |
 | ---------------------------- | ----------------------------------------------- | -------------------------- |
-| `apps/extension`             | Browser extension, the main product             | Send, receive and websites |
+| `apps/extension`             | Browser extension, the main product             | Sending, NFTs and websites |
 | `apps/web`                   | Web app, without keys                           | Balances and sending       |
 | `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                    |
 | `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Working                    |

@@ -9,6 +9,7 @@ export {
   readActivity,
   recipientsOf,
   type Sent,
+  type SentItem,
   type SentStatus,
   settle,
   unpackTransaction,
@@ -20,9 +21,9 @@ export { type Ask, Connections, type ServerReport } from './connections.ts';
 export {
   type Change,
   type Effects,
+  statedEffects,
   findEffects,
   type Grant,
-  grantsOf,
   isUnlimited,
   type Item,
 } from './effects.ts';
@@ -37,6 +38,38 @@ export {
 } from './errors.ts';
 export { transferFee } from './fees.ts';
 export { BUILT_IN, isChainId, type Network } from './networks.ts';
+export {
+  hideWebAddresses,
+  MAX_NFT_NAME,
+  type OwnWords,
+  readWords,
+  type Trait,
+} from './nft-metadata.ts';
+export {
+  addNfts,
+  choiceFor,
+  chooseCollection,
+  listAddedNfts,
+  type NftSettings,
+  readNftSettings,
+  removeNft,
+} from './nft-settings.ts';
+export {
+  askNft,
+  type Collection,
+  countOwned,
+  listOwnNfts,
+  lookUpCollection,
+  MAX_COLLECTION_NAME,
+  nameCollections,
+  type Nft,
+  type NftPlace,
+  type NftStandard,
+  type NftWish,
+  type PreparedNft,
+  prepareNftTransfer,
+  readNftId,
+} from './nfts.ts';
 export { readPermit } from './permits.ts';
 export { isRead, readFor } from './reads.ts';
 export {
@@ -53,11 +86,13 @@ export {
   type Holding,
   type ListedToken,
   type News,
+  type NftPage,
   type NotificationChoice,
   type Payment,
   type Portfolio,
   priceKey,
   type Prices,
+  type ServedNft,
   type ServedToken,
   Services,
   type ServicesSession,

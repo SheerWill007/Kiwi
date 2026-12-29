@@ -12,6 +12,9 @@ mod gate;
 mod health;
 mod live;
 mod metadata;
+mod nft_provider;
+mod nfts;
+mod pictures;
 mod portfolio;
 mod prices;
 mod public;
@@ -35,7 +38,7 @@ pub use auth::{Challenge, Purpose, text};
 pub use error::{ErrorBody, ErrorCode};
 pub use health::{HealthResponse, HealthStatus};
 pub use live::LiveMessage;
-pub use upkeep::{forget, start};
+pub use upkeep::{forget, make_room, start};
 
 /// Encrypted settings are the largest thing that anybody sends: 256 KiB, in hexadecimal, and a little around it.
 const MAX_BODY: usize = 600 * 1024;
@@ -86,6 +89,8 @@ fn api() -> OpenApiRouter<App> {
             account::set_notifications
         ))
         .routes(routes!(portfolio::get_portfolio))
+        .routes(routes!(nfts::get_nfts))
+        .routes(routes!(nfts::get_nft_picture))
         .routes(routes!(
             metadata::get_metadata,
             metadata::set_metadata,

@@ -9,7 +9,7 @@ use common::{
 use sqlx::PgPool;
 use tokio::sync::{Mutex, broadcast};
 
-use crate::{config::Config, error::ErrorCode};
+use crate::{config::Config, error::ErrorCode, nft_provider::Provider, nfts::Workshop};
 
 /// More news than this can wait for a slow listener. After that it misses the oldest.
 const WAITING_NEWS: usize = 256;
@@ -25,6 +25,9 @@ pub struct App {
     pub news: broadcast::Sender<(Address, News)>,
     /// Held while the prices are read, so that many requests at once lead to one question.
     pub price_reader: Arc<Mutex<()>>,
+    /// Who finds NFTs, if this server has somebody for that.
+    pub nft_provider: Option<Provider>,
+    pub workshop: Arc<Workshop>,
 }
 
 /// A network, and the nodes to ask about it.
@@ -52,6 +55,11 @@ impl App {
                 })
             })
             .collect::<Result<_, reqwest::Error>>()?;
+        let nft_provider = config
+            .nft_provider
+            .as_ref()
+            .map(Provider::new)
+            .transpose()?;
         Ok(Self {
             pool,
             cache,
@@ -59,6 +67,8 @@ impl App {
             places: Arc::new(places),
             news: broadcast::Sender::new(WAITING_NEWS),
             price_reader: Arc::default(),
+            nft_provider,
+            workshop: Arc::default(),
         })
     }
 

@@ -3,11 +3,11 @@ import * as core from '@kiwi-wallet/wallet-core';
 
 import type { Hex } from '@kiwi-wallet/shared-types';
 
-import type { Review } from '../protocol.ts';
-import { aboutFee, aboutToken, NATIVE_DECIMALS } from './cautions.ts';
+import type { Review, SiteCaution } from '../protocol.ts';
+import { aboutFee, aboutToken, aboutWork, NATIVE_DECIMALS } from './cautions.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
-import type { WalletStorage } from './storage.ts';
+import type { ItemNames, WalletStorage } from './storage.ts';
 
 type TransferRequests = Pick<
   Handlers,
@@ -20,6 +20,7 @@ type TransferRequests = Pick<
   | 'getTokens'
   | 'hideToken'
   | 'lookUpToken'
+  | 'prepareNftTransfer'
   | 'prepareReplacement'
   | 'prepareRevoke'
   | 'prepareTransfer'
@@ -74,9 +75,9 @@ export function transferRequests(needs: Needs) {
     // From before the servers were asked. The user may have switched to another network since.
     network: sdk.Network,
     tokens: readonly sdk.TokenView[],
-    { transaction, fee, highestFee }: sdk.Prepared,
-    cautions: readonly sdk.Caution[],
-    site: string | null = null,
+    { transaction, fee, highestFee }: sdk.Priced,
+    cautions: readonly SiteCaution[],
+    { site = null, names }: { readonly site?: string | null; readonly names?: ItemNames } = {},
   ): Promise<Review> {
     // The wallet may have been locked since.
     await requireOpen();
@@ -86,12 +87,18 @@ export function transferRequests(needs: Needs) {
     if (address !== null && !token && site === null) {
       throw new sdk.TransferError('token', 'This token is not in your list.');
     }
-    const { kind: does, recipient, amount } = describe(transaction, token);
+    const { kind: does, recipient, amount, item } = describe(transaction, token, names);
     const id = crypto.randomUUID();
     const packed = sdk.packTransaction(transaction);
     const shown = token && plainToken(token);
-    const draft = { id, transaction: packed, token: shown, site, createdAt: now() };
-    await storage.remember('draft', draft);
+    await storage.remember('draft', {
+      id,
+      transaction: packed,
+      token: shown,
+      ...(names && { names }),
+      site,
+      createdAt: now(),
+    });
     return {
       id,
       kind,
@@ -102,6 +109,7 @@ export function transferRequests(needs: Needs) {
       token,
       amount: sdk.formatAmount(amount, token?.decimals ?? NATIVE_DECIMALS),
       symbol: token?.symbol ?? network.symbol,
+      item: item ?? null,
       fee: sdk.formatAmount(fee, NATIVE_DECIMALS),
       highestFee: sdk.formatAmount(highestFee, NATIVE_DECIMALS),
       cautions,
@@ -125,7 +133,7 @@ export function transferRequests(needs: Needs) {
     const transaction = sdk.unpackTransaction(draft.transaction);
     // wallet-core refuses one that is for another network, or from an account that is not in the wallet.
     const { raw, hash } = await core.signTransaction(wallet, transaction, chainId);
-    const { kind, recipient, amount } = describe(transaction, draft.token);
+    const { kind, recipient, amount, item } = describe(transaction, draft.token, draft.names);
     const sent: sdk.Sent = {
       hash,
       chainId: transaction.chainId,
@@ -135,6 +143,7 @@ export function transferRequests(needs: Needs) {
       recipient,
       token: draft.token,
       amount: amount.toString(),
+      ...(item && { item }),
       sentAt: now(),
       approval: id,
       status: 'pending',
@@ -275,6 +284,37 @@ export function transferRequests(needs: Needs) {
         return inTurn(() => review('send', network, listed, prepared, cautions));
       });
     },
+    async prepareNftTransfer({ contract, id, name, to, amount }) {
+      const { ask, account, network, ownAccounts, tokens, activity } = await here();
+      const listed = sdk.listTokens(tokens, network.chainId).map((token) => token.address);
+      return new Later(async (inTurn) => {
+        const recipient = sdk.checkRecipient(to);
+        const collection = await sdk.lookUpCollection(ask, contract);
+        const nft = { ...collection, id: sdk.readNftId(id) };
+        const wish = { from: account, to, nft, amount };
+        const nonce = sdk.nextNonce(activity, network.chainId, account);
+        const [priced, found] = await Promise.all([
+          sdk.prepareNftTransfer(ask, network, wish, nonce, listed),
+          sdk.inspectRecipient(ask, recipient),
+        ]);
+        const known = {
+          people: [...ownAccounts, ...sdk.recipientsOf(activity)],
+          tokens: [...listed, collection.contract],
+        };
+        const cautions: SiteCaution[] = [
+          ...sdk.compareRecipient(recipient, known),
+          ...found,
+          ...(priced.isTried ? [] : [{ kind: 'untried', isDangerous: true } as const]),
+          ...aboutWork(priced, network),
+          ...aboutFee(priced, network),
+        ];
+        const names = {
+          name: sdk.cleanText(name, sdk.MAX_NFT_NAME),
+          collection: sdk.hideWebAddresses(collection.name),
+        };
+        return inTurn(() => review('send', network, [], priced, cautions, { names }));
+      });
+    },
     async prepareReplacement({ hash, kind }) {
       if (kind !== 'speed-up' && kind !== 'cancel') {
         throw new ServiceError('bad-request', 'Kiwi did not understand this request.');
@@ -295,7 +335,8 @@ export function transferRequests(needs: Needs) {
         const cautions = aboutFee(prepared, network);
         // Whoever cancels does so on their own account.
         const site = kind === 'speed-up' ? (sent.site ?? null) : null;
-        return inTurn(() => review(kind, network, shown, prepared, cautions, site));
+        const more = { site, ...(sent.item && { names: namesOf(sent.item) }) };
+        return inTurn(() => review(kind, network, shown, prepared, cautions, more));
       });
     },
 
@@ -311,7 +352,7 @@ export function transferRequests(needs: Needs) {
         const nonce = sdk.nextNonce(activity, network.chainId, account);
         const permission = { from: account, token: token.address, spender };
         const prepared = await sdk.prepareRevoke(ask, network, permission, nonce);
-        const cautions = aboutFee(prepared, network);
+        const cautions = [...aboutWork(prepared, network), ...aboutFee(prepared, network)];
         return inTurn(() => review('revoke', network, [token], prepared, cautions));
       });
     },
@@ -335,6 +376,7 @@ export function transferRequests(needs: Needs) {
           token,
           amount: sdk.formatAmount(BigInt(amount), token?.decimals ?? NATIVE_DECIMALS),
           symbol: token?.symbol ?? network.symbol,
+          item: rest.item ?? null,
           sentAt,
           status,
           block: rest.block ?? null,
@@ -382,12 +424,17 @@ export function transferRequests(needs: Needs) {
 function describe(
   transaction: Parameters<typeof sdk.describeTransaction>[0],
   token: sdk.Token | null,
-) {
-  const { token: address, ...described } = sdk.describeTransaction(transaction);
-  return address === null || token
-    ? described
-    : { kind: 'call' as const, recipient: address, amount: 0n };
+  names: ItemNames = { name: '', collection: '' },
+): Pick<sdk.Sent, 'kind' | 'recipient' | 'item'> & { readonly amount: bigint } {
+  const { token: address, item, ...described } = sdk.describeTransaction(transaction);
+  if (address !== null && !token) return { kind: 'call', recipient: address, amount: 0n };
+  if (!item) return described;
+  const { contract, id, amount } = item;
+  const sent = { contract, id: id.toString(), amount: amount.toString(), ...namesOf(names) };
+  return { ...described, item: sent };
 }
+
+const namesOf = ({ name, collection }: ItemNames): ItemNames => ({ name, collection });
 
 type Change = (activity: sdk.Activity) => sdk.Activity;
 
@@ -417,7 +464,7 @@ function cautionsAbout(
 ): sdk.Caution[] {
   const { transaction, fee, received } = prepared;
   const { amount } = sdk.describeTransaction(transaction);
-  const cautions = token ? aboutToken(token, network) : [];
+  const cautions = [...(token ? aboutToken(token, network) : []), ...aboutWork(prepared, network)];
   if (received !== null && received < amount) {
     const decimals = token?.decimals ?? NATIVE_DECIMALS;
     cautions.push({

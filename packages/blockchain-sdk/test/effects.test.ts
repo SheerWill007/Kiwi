@@ -1,9 +1,9 @@
 import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
-import { encodeAbiParameters, encodeFunctionData, erc20Abi, padHex, toHex } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, erc20Abi, padHex, parseAbi, toHex } from 'viem';
 import { describe, expect, test } from 'vitest';
 
 import type { Ask } from '../src/connections.ts';
-import { findEffects, grantsOf, isUnlimited } from '../src/effects.ts';
+import { findEffects, isUnlimited, statedEffects } from '../src/effects.ts';
 import { NetworkError, Reverted } from '../src/errors.ts';
 
 const ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
@@ -117,13 +117,13 @@ describe('what a transaction would change', () => {
     const lists = [{ type: 'uint256[]' }, { type: 'uint256[]' }] as const;
     const logs = [
       log(UNKNOWN, [TRANSFER, ME, ALICE, 42n]),
-      log(APP, [SINGLE, APP, NOBODY, ME], encodeAbiParameters(pair, [5n, 1n])),
+      log(APP, [SINGLE, APP, NOBODY, ME], encodeAbiParameters(pair, [5n, 3n])),
       log(
         APP,
         [BATCH, APP, ME, ALICE],
         encodeAbiParameters(lists, [
           [6n, 7n],
-          [1n, 1n],
+          [1n, 20n],
         ]),
       ),
       // Only pretends to be one of these.
@@ -131,10 +131,10 @@ describe('what a transaction would change', () => {
     ];
     const effects = await effectsOf({ logs });
     expect(effects?.items).toEqual([
-      { collection: UNKNOWN, id: 42n, isIncoming: false },
-      { collection: APP, id: 5n, isIncoming: true },
-      { collection: APP, id: 6n, isIncoming: false },
-      { collection: APP, id: 7n, isIncoming: false },
+      { collection: UNKNOWN, id: 42n, amount: 1n, isIncoming: false },
+      { collection: APP, id: 5n, amount: 3n, isIncoming: true },
+      { collection: APP, id: 6n, amount: 1n, isIncoming: false },
+      { collection: APP, id: 7n, amount: 20n, isIncoming: false },
     ]);
   });
 });
@@ -234,7 +234,7 @@ describe('permissions that somebody would get', () => {
   });
 
   test('are read from the transaction, if nobody can try it out', () => {
-    const grants = (data: Hex) => grantsOf({ ...transaction, value: 0n, data });
+    const grants = (data: Hex) => statedEffects({ ...transaction, value: 0n, data }).grants;
     expect(grants(approve(5n))).toEqual([
       { kind: 'token', token: APP, spender: ALICE, amount: 5n },
     ]);
@@ -280,5 +280,48 @@ describe('without an answer', () => {
   test('an answer with a missing part is refused', async () => {
     const short: Ask = (_, __, read) => Promise.resolve(read([{ calls: [{ status: '0x1' }] }]));
     await expect(findEffects(short, transaction, [])).rejects.toThrow();
+  });
+});
+
+describe('what leaves, if nobody can try it out,', () => {
+  const says = (change: Partial<Transaction>) => {
+    const wish = { ...transaction, value: 0n, ...change } as Transaction;
+    const { changes, items } = statedEffects(wish);
+    return { changes, items };
+  };
+  const nothing = { changes: [], items: [] };
+
+  test('is read from the transaction', () => {
+    const send = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [ALICE, 5n] });
+    expect(says({ to: ALICE, value: 7n, data: '0x' })).toEqual({
+      changes: [{ token: null, amount: -7n }],
+      items: [],
+    });
+    expect(says({ data: send })).toEqual({ changes: [{ token: APP, amount: -5n }], items: [] });
+    // Whatever a contract does with it, it gets that much.
+    expect(says({ data: '0x12345678', value: 7n })).toEqual({
+      changes: [{ token: null, amount: -7n }],
+      items: [],
+    });
+    expect(says({ to: null, data: '0x6000', value: 7n }).changes).toEqual([
+      { token: null, amount: -7n },
+    ]);
+    expect(says({ data: '0x12345678' })).toEqual(nothing);
+  });
+
+  test('can be an NFT, if it belongs to the account', () => {
+    const abi = parseAbi(['function safeTransferFrom(address, address, uint256, uint256, bytes)']);
+    const move = (owner: Hex, to: Hex) =>
+      encodeFunctionData({ abi, args: [owner, to, 9n, 3n, '0x'] });
+    expect(says({ data: move(ME, ALICE) })).toEqual({
+      changes: [],
+      items: [{ collection: APP, id: 9n, amount: 3n, isIncoming: false }],
+    });
+    expect(says({ data: move(UNKNOWN, ALICE) })).toEqual(nothing);
+    expect(says({ data: move(ME, ME) })).toEqual(nothing);
+  });
+
+  test('is nothing if somebody sends it to themselves', () => {
+    expect(says({ to: ME, value: 7n, data: '0x' })).toEqual(nothing);
   });
 });

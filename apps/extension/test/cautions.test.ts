@@ -2,7 +2,7 @@
 import { BUILT_IN, parseAmount, type Priced } from '@kiwi-wallet/blockchain-sdk';
 import { expect, test } from 'vitest';
 
-import { aboutFee, aboutToken } from '../src/background/cautions.ts';
+import { aboutFee, aboutToken, aboutWork } from '../src/background/cautions.ts';
 
 const [ethereum] = BUILT_IN;
 if (!ethereum) throw new Error('There is no network.');
@@ -26,6 +26,20 @@ test('nobody knows what is usual on a network that the user added', () => {
   const { highFee, ...added } = network;
   expect(highFee).toBe('0.01');
   expect(aboutFee(priced(21_000n, '5'), added)).toEqual([]);
+  expect(aboutWork(priced(30_000_000n, '5'), added)).toEqual([
+    { kind: 'much-work', isDangerous: false },
+  ]);
+});
+
+test.each([
+  ['a usual transfer', 65_000n, '0.02', undefined],
+  ['a collection that keeps many lists', 1_000_000n, '0.02', undefined],
+  // On some networks this costs next to nothing, so nobody has to tick a box for it.
+  ['far too much, but cheap', 1_000_001n, '0.0099', false],
+  ['far too much, and expensive', 1_000_001n, '0.0101', true],
+])('%s: is it too much work for a transfer?', (_, gas, fee, isDangerous) => {
+  const expected = isDangerous === undefined ? [] : [{ kind: 'much-work', isDangerous }];
+  expect(aboutWork(priced(gas, fee), network)).toEqual(expected);
 });
 
 test('a token that nobody has checked is called that, and one that imitates another more so', () => {

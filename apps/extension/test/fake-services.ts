@@ -34,6 +34,10 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
     tokens: ApiSchemas['FoundToken'][];
     holdings: ApiSchemas['Holding'][];
     next: string | null;
+    /** The pages of the gallery by their names. The first one has none. Without any, nobody looks for NFTs here. */
+    nfts: Record<string, ApiSchemas['NftPage']> | undefined;
+    /** Pictures by "contract id". */
+    pictures: Map<string, Uint8Array<ArrayBuffer>>;
   } = {
     networks: [1, 137],
     prices: [],
@@ -42,6 +46,8 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
     tokens: [],
     next: null,
     holdings: [],
+    nfts: undefined,
+    pictures: new Map(),
   };
   /** Runs before each answer. It can wait, change something, or throw as if nobody answered. */
   const before: { answer?: (question: string) => unknown } = {};
@@ -68,12 +74,23 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
 
   function answerUser(
     question: string,
+    search: URLSearchParams,
     token: string,
     user: User,
     body: unknown,
   ): [number, unknown?] {
     const stored = metadata.get(user.address);
+    const [, contract = '', id = ''] =
+      /^GET account\/nfts\/\d+\/(\w+)\/(\d+)\/picture$/.exec(question) ?? [];
+    if (contract !== '') {
+      const picture = shown.pictures.get(`${contract} ${id}`);
+      return picture ? [200, picture] : [404];
+    }
     switch (question) {
+      case 'GET account/nfts': {
+        const page = shown.nfts?.[search.get('page') ?? ''];
+        return page ? [200, page] : [shown.nfts ? 503 : 404];
+      }
       case 'DELETE me':
         leave(user);
         return [204];
@@ -119,6 +136,7 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
 
   async function answer(
     question: string,
+    search: URLSearchParams,
     headers: Headers,
     text: string,
   ): Promise<[number, unknown?]> {
@@ -149,20 +167,22 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
         const user = sessions.get(token);
         const needs: Purpose = question.endsWith('metadata') ? 'metadata' : 'account';
         const isAllowed = question.startsWith('DELETE') || user?.purpose === needs;
-        return user && isAllowed ? answerUser(question, token, user, body) : [401];
+        return user && isAllowed ? answerUser(question, search, token, user, body) : [401];
       }
     }
   }
 
   const fetch: typeof globalThis.fetch = async (url, request) => {
-    const { href, pathname } = new URL(url as string);
+    const { href, pathname, searchParams } = new URL(url as string);
     if (!href.startsWith(address)) throw new TypeError('Failed to fetch');
     const question = `${request?.method ?? 'GET'} ${pathname.replace('/api/v1/', '')}`;
     const text = (request?.body as string | undefined) ?? '';
     asked.push(question);
     received.push(`${href} ${text}`);
     await before.answer?.(question);
-    const [status, value] = await answer(question, new Headers(request?.headers), text);
+    const headers = new Headers(request?.headers);
+    const [status, value] = await answer(question, searchParams, headers, text);
+    if (value instanceof Uint8Array) return new Response(value as Uint8Array<ArrayBuffer>);
     return new Response(value === undefined ? null : JSON.stringify(value), { status });
   };
 

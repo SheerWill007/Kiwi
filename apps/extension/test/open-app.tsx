@@ -58,6 +58,30 @@ export function openBrowser() {
   /** The tab behind the popup. */
   const tab = { id: 7 };
   vi.stubGlobal('close', closed);
+  /** The files of the pictures that a page has painted. Here, everything is always in view, and nothing gets drawn. */
+  const painted: Blob[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      readonly #tell: (entries: readonly { isIntersecting: boolean }[]) => void;
+      constructor(tell: (entries: readonly { isIntersecting: boolean }[]) => void) {
+        this.#tell = tell;
+      }
+      observe() {
+        this.#tell([{ isIntersecting: true }]);
+      }
+      disconnect() {
+        // There is nothing to stop.
+      }
+    },
+  );
+  vi.stubGlobal('createImageBitmap', (file: Blob) => {
+    painted.push(file);
+    return Promise.resolve({ width: 4, height: 3, close: vi.fn() });
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+  } as never);
   vi.stubGlobal('chrome', {
     tabs: { query: () => Promise.resolve([tab]) },
     permissions: {
@@ -137,6 +161,7 @@ export function openBrowser() {
     service,
     inTurn,
     requests,
+    painted,
     askAs,
     open,
     finish,

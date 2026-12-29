@@ -26,3 +26,6 @@ mark the old one as replaced.
 | [0019](0019-what-the-user-sees-before-a-yes.md)          | What the user sees before they say yes       | Accepted |
 | [0020](0020-one-service-worker-for-keys-and-websites.md) | Keys and websites share one service worker   | Accepted |
 | [0021](0021-the-web-app-is-an-ordinary-website.md)       | The web app is an ordinary website           | Accepted |
+| [0022](0022-where-nfts-come-from.md)                     | Where NFTs come from, and whose they are     | Accepted |
+| [0023](0023-pictures-of-nfts-are-painted-again.md)       | Pictures of NFTs are painted again           | Accepted |
+| [0024](0024-unknown-collections-wait-outside.md)         | Unknown collections wait outside the gallery | Accepted |

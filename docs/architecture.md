@@ -12,12 +12,12 @@ Parts of what follows are design, not finished code. The plan shows how far the 
 | Part          | Needed to create, sign and send? | What it is for                                     |
 | ------------- | -------------------------------- | -------------------------------------------------- |
 | **Wallet**    | Yes                              | Runs entirely on the user's device                 |
-| **Backend**   | No                               | Prices, incoming payments, permissions, sync       |
+| **Backend**   | No                               | Prices, incoming payments, permissions, NFTs, sync |
 | **Contracts** | No                               | Smart accounts, multisig, recovery, token registry |
 
 Without the backend, the wallet still creates accounts, signs and sends. It then lists only the transactions it sent
-itself, and shows no values. Nobody runs a public backend yet, so this is how Kiwi works unless the user enters the
-address of a server.
+itself, shows only the NFTs that were added by hand, and no values. Nobody runs a public backend yet, so this is how
+Kiwi works unless the user enters the address of a server.
 
 ## Packages
 
@@ -187,6 +187,35 @@ endpoint accepts a recovery phrase, private key or wallet password. The user dec
 connects. [Decision 0014](decisions/0014-the-optional-server.md) covers what the server may know,
 [0015](decisions/0015-names-on-several-devices.md) the encrypted exchange of names between devices, and
 [0016](decisions/0016-how-the-server-finds-payments.md) how the indexer works.
+
+### NFTs
+
+```mermaid
+sequenceDiagram
+  participant Page
+  participant SW as Service worker
+  participant API as rust-api
+  participant Alchemy
+  participant RPC as RPC node
+  Page->>SW: Gallery
+  SW->>API: NFTs of my account
+  API->>Alchemy: What does this address own? (key of the operator)
+  Alchemy-->>API: List, with addresses of copies
+  API-->>SW: Words as text, and whether there is a picture
+  SW->>RPC: Whose are these, says each contract
+  SW-->>Page: What is confirmed, and apart from it what nobody vouches for
+  Page->>SW: Picture of one that is in view
+  SW->>API: The same
+  API->>Alchemy: Copy of the picture
+  API->>API: Decode it, make it small, draw a new JPEG
+  API-->>SW: JPEG
+  SW-->>Page: JPEG, painted on a canvas
+```
+
+Nobody in this picture talks to whoever made the NFT. Without the server, only what the user has added by hand is there,
+and the page gets its words from the contract. Decisions [0022](decisions/0022-where-nfts-come-from.md),
+[0023](decisions/0023-pictures-of-nfts-are-painted-again.md) and
+[0024](decisions/0024-unknown-collections-wait-outside.md) have the details.
 
 ## API types
 

@@ -28,11 +28,13 @@ function Connect() {
     <Screen
       title="Optional server"
       back="/settings"
-      intro="Kiwi sends and receives without one. With one, it also shows prices, payments that arrive, and who may spend your tokens."
+      intro="Kiwi sends and receives without one. With one, it also shows prices, payments that arrive, your NFTs, and who may spend your tokens."
     >
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-3">
         <dt className="text-moss">It learns</dt>
         <dd>The address of the account you connect, and your IP address.</dd>
+        <dt className="text-moss">It may pass on</dt>
+        <dd>The address, to a company that knows who owns which NFT. Not your IP address.</dd>
         <dt className="text-moss">It never gets</dt>
         <dd>A key, your recovery phrase or your password. It can’t move money.</dd>
       </dl>
@@ -55,7 +57,7 @@ function Connected({ services }: { readonly services: ServicesView }) {
     <Screen
       title="Optional server"
       back="/settings"
-      intro={`Kiwi asks ${host} for prices, payments and permissions. Everything else works without it.`}
+      intro={`Kiwi asks ${host} for prices, payments, permissions and NFTs. Everything else works without it.`}
     >
       <Account isConnected={isConnected} />
       {isConnected && <Messages />}

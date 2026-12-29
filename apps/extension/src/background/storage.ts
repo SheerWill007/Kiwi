@@ -1,4 +1,4 @@
-import type { PackedTransaction, Token } from '@kiwi-wallet/blockchain-sdk';
+import type { PackedTransaction, SentItem, Token } from '@kiwi-wallet/blockchain-sdk';
 
 import type { SiteMemory } from './site-memory.ts';
 
@@ -10,12 +10,16 @@ export interface Session {
   readonly lockAt: number;
 }
 
+export type ItemNames = Pick<SentItem, 'name' | 'collection'>;
+
 /** A transaction that waits for the user's approval. It is ready to sign, and in memory like the session. */
 export interface Draft {
   readonly id: string;
   readonly transaction: PackedTransaction;
   /** The token that was shown, or `null` for the currency of the network. */
   readonly token: Token | null;
+  /** The names of the NFT that was shown. */
+  readonly names?: ItemNames;
   /** The website that wants this, or `null` if it is the user's own idea. */
   readonly site: string | null;
   /** Milliseconds since 1970. */

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO nft_metadata (account, chain_id, contract, item, standard, collection, name, description, traits,\n                                       is_known, small_copy, large_copy)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n             ON CONFLICT (account, chain_id, contract, item) DO UPDATE\n             SET standard = excluded.standard, collection = excluded.collection, name = excluded.name,\n                 description = excluded.description, traits = excluded.traits, is_known = excluded.is_known,\n                 small_copy = excluded.small_copy, large_copy = excluded.large_copy, seen_at = now(),\n                 -- Another copy is another picture.\n                 picture = CASE WHEN nft_metadata.small_copy = excluded.small_copy THEN nft_metadata.picture END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int8",
+        "Bytea",
+        "Numeric",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1e85f81883b21e1711fe7b6952aaa4b173751892ebf9336cdd2eff7a33d81313"
+}

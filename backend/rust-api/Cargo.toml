@@ -13,6 +13,7 @@ axum.workspace = true
 common.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
+image.workspace = true
 k256.workspace = true
 redis.workspace = true
 reqwest.workspace = true

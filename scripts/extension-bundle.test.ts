@@ -93,6 +93,9 @@ test('the service worker opens the vault, and reaches servers in one place only'
     'TextEncoder',
     'URL',
     'URLSearchParams',
+    // Text to bytes, for what a contract says about its NFTs, and back, to hand a picture to a page.
+    'atob',
+    'btoa',
     'chrome',
     'clearInterval',
     'crypto',

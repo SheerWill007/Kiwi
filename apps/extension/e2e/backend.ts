@@ -7,9 +7,13 @@ const PROGRAMS = fileURLToPath(new URL('../../../backend/target/debug/', import.
 
 /**
  * The real optional server: the API and the indexer, as `cargo build` made them. PostgreSQL and Redis come from
- * scripts/services.ts.
+ * scripts/services.ts. `more` are settings beyond the usual ones.
  */
-export async function startBackend(chainId: number, node: string) {
+export async function startBackend(
+  chainId: number,
+  node: string,
+  more: Readonly<Record<string, string>> = {},
+) {
   const port = await freePort();
   const url = `http://127.0.0.1:${String(port)}/`;
   const environment = {
@@ -22,6 +26,7 @@ export async function startBackend(chainId: number, node: string) {
     KIWI_TOKEN_LISTS: 'none',
     KIWI_RPC_PROXY: 'on',
     RUST_LOG: 'info',
+    ...more,
   };
   let log = '';
   const start = (name: string): ChildProcess => {

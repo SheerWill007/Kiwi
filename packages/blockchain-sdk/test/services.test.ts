@@ -31,9 +31,8 @@ async function services(status: number, answer: unknown) {
       body,
     });
     response.statusCode = status;
-    response.end(
-      answer === undefined ? '' : typeof answer === 'string' ? answer : JSON.stringify(answer),
-    );
+    const isRaw = typeof answer === 'string' || answer instanceof Uint8Array;
+    response.end(answer === undefined ? '' : isRaw ? answer : JSON.stringify(answer));
   };
   server = await fakeServer({}, { instead });
   return { services: new Services(server.url, { timeout: 1000 }), seen };
@@ -263,6 +262,114 @@ describe('asking the server', () => {
     const unknown = { ...holding, token: ALICE };
     const { services: other } = await services(200, { holdings: [unknown], ...rest });
     expect(await codeOf(other.portfolio(SESSION))).toBe('services-offline');
+  });
+
+  describe('for NFTs', () => {
+    const served = {
+      contract: ALICE.toLowerCase(),
+      id: '0042',
+      standard: 'erc721',
+      collection: 'Kiwi\u202e Cards',
+      name: 'Card <b>42</b>\u200b',
+      description: 'A card.',
+      traits: [{ name: 'Fruit', value: 'Kiwi' }],
+      isKnown: true,
+      hasPicture: true,
+    };
+
+    test('gets a page of them, with every text cleaned once more', async () => {
+      const answer = { nfts: [served], next: 'a+b=', isCurrent: true };
+      const { services: api, seen } = await services(200, answer);
+      expect(await api.nfts(SESSION, 137, 'x/y=')).toEqual({
+        nfts: [
+          {
+            ...served,
+            contract: ALICE,
+            id: '42',
+            collection: 'Kiwi Cards',
+            name: 'Card <b>42</b>',
+          },
+        ],
+        next: 'a+b=',
+        isCurrent: true,
+      });
+      expect(seen).toEqual([
+        {
+          method: 'GET',
+          path: '/api/v1/account/nfts?chainId=137&page=x%2Fy%3D',
+          token: `Bearer ${SESSION.token}`,
+          body: {},
+        },
+      ]);
+    });
+
+    test('takes only a clear yes for one', async () => {
+      const vague = { ...served, isKnown: 'yes', hasPicture: 1 };
+      const { services: api } = await services(200, { nfts: [vague], next: null, isCurrent: 'no' });
+      const page = await api.nfts(SESSION, 1);
+      expect(page?.nfts[0]).toMatchObject({ isKnown: false, hasPicture: false });
+      expect(page?.isCurrent).toBe(false);
+    });
+
+    test('hears that a server does not look for them', async () => {
+      const { services: api } = await services(404, {});
+      expect(await api.nfts(SESSION, 1)).toBeNull();
+      const nft = { contract: ALICE, id: '1' } as const;
+      expect(await api.nftPicture(SESSION, 1, nft, false)).toBeNull();
+    });
+
+    test.each<[string, object]>([
+      ['a broken address', { contract: '0x12' }],
+      ['a number that is none', { id: '0x2a' }],
+      ['a number that is too large', { id: '9'.repeat(78) }],
+      ['an unknown kind', { standard: 'erc20' }],
+      ['a collection without a name', { collection: null }],
+    ])('believes none with %s', async (_, change) => {
+      const answer = { nfts: [{ ...served, ...change }], next: null, isCurrent: true };
+      const { services: api } = await services(200, answer);
+      expect(await codeOf(api.nfts(SESSION, 1))).not.toBe('no error');
+    });
+
+    /** The parts of a JPEG that Kiwi looks at: a note, and the beginning of a picture of this size. */
+    const jpegOf = (width: number, height: number, kind = 0xc0) =>
+      Uint8Array.from([
+        ...[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2],
+        ...[0xff, kind, 0, 9, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 0],
+        ...[0xff, 0xda, 1, 2, 3, 0xff, 0xd9],
+      ]);
+
+    test('takes nothing for a picture but a JPEG', async () => {
+      const jpeg = jpegOf(640, 480);
+      const nft = { contract: ALICE, id: '42' } as const;
+      const { services: api, seen } = await services(200, jpeg);
+      expect(await api.nftPicture(SESSION, 137, nft, true)).toEqual(jpeg);
+      expect(seen[0]).toMatchObject({
+        path: `/api/v1/account/nfts/137/${ALICE}/42/picture?isLarge=true`,
+        token: `Bearer ${SESSION.token}`,
+      });
+      const others = [
+        '<svg onload="alert(1)"/>',
+        '<!doctype html><script>alert(1)</script>',
+        '',
+        Uint8Array.from([0x89, 0x50, 0x4e, 0x47]),
+        // It begins and ends like one, but there is no picture in it.
+        Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]),
+        Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xd9]),
+        // A few bytes that would make a browser reserve room for four billion pixels.
+        jpegOf(65_535, 65_535),
+        jpegOf(641, 480),
+        jpegOf(640, 641, 0xc2),
+        jpegOf(0, 480),
+        jpegOf(640, 480, 0xc8),
+        // Something is hidden behind the picture.
+        Uint8Array.from([...jpeg, 1]),
+        new Uint8Array(500_001).fill(0xff),
+      ];
+      for (const file of others) {
+        const { services: other } = await services(200, file);
+        expect(await codeOf(other.nftPicture(SESSION, 1, nft, false))).toBe('services-offline');
+      }
+    });
   });
 
   test.each(['', 'Savings', 'ABCD', 'abc', 7])('takes no settings like %j', async (contents) => {

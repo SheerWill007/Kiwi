@@ -16,6 +16,7 @@ import { Home } from './screens/Home.tsx';
 import { ChooseImport, ImportKey, ImportPhrase, RestoreBackup } from './screens/ImportWallet.tsx';
 import { Kiwi3Accounts } from './screens/Kiwi3Accounts.tsx';
 import { NetworkDetails, Networks } from './screens/Networks.tsx';
+import { AddNft, NftDetails, Nfts, OtherNfts, SendNft } from './screens/Nfts.tsx';
 import { Permissions } from './screens/Permissions.tsx';
 import { Portfolio } from './screens/Portfolio.tsx';
 import { Receive } from './screens/Receive.tsx';
@@ -105,6 +106,13 @@ function WithWallet() {
       <Route path="/activity/:position" element={<ActivityDetails />} />
       <Route path="/portfolio" element={<Portfolio />} />
       <Route path="/permissions" element={<Permissions />} />
+
+      {/* Which item it is stands in no address, because the browser history keeps those. */}
+      <Route path="/nfts" element={<Nfts />} />
+      <Route path="/nfts/item" element={<NftDetails />} />
+      <Route path="/nfts/send" element={<SendNft />} />
+      <Route path="/nfts/add" element={<AddNft />} />
+      <Route path="/nfts/others" element={<OtherNfts />} />
 
       <Route path="/accounts" element={<Accounts />} />
       <Route path="/accounts/add" element={<AddAccount />} />

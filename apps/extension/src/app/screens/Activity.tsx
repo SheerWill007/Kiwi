@@ -11,7 +11,7 @@ import { type HistoryItem, useHistory } from '../history.ts';
 import { useNetwork } from '../network.tsx';
 import { siteName } from '../sites.tsx';
 import { useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, Person } from './parts.tsx';
+import { Fact, ItemFacts, nameItems, Person } from './parts.tsx';
 import { PaymentRow } from './Payments.tsx';
 
 const STATUS: Record<SentStatus, { text: string; className: string }> = {
@@ -22,10 +22,12 @@ const STATUS: Record<SentStatus, { text: string; className: string }> = {
   refused: { text: 'Not sent', className: 'text-amber' },
 };
 
-function titleOf({ kind, amount, symbol, site }: ActivityEntry): string {
+function titleOf({ kind, amount, symbol, item, site }: ActivityEntry): string {
   switch (kind) {
     case 'send':
       return `${shortAmount(amount)} ${symbol}`;
+    case 'send-item':
+      return item ? nameItems(item) : 'NFT';
     case 'cancel':
       return 'Cancellation';
     case 'approve':
@@ -41,6 +43,7 @@ function titleOf({ kind, amount, symbol, site }: ActivityEntry): string {
 /** What comes before the name or the address in a list. */
 const WHOM: Record<ActivityEntry['kind'], string> = {
   send: 'To ',
+  'send-item': 'To ',
   cancel: 'Of something that was waiting',
   revoke: 'Taken back from ',
   approve: 'Given to ',
@@ -51,6 +54,7 @@ const WHOM: Record<ActivityEntry['kind'], string> = {
 /** The same above a complete address. */
 const WHO: Record<Exclude<ActivityEntry['kind'], 'cancel'>, string> = {
   send: 'To',
+  'send-item': 'To',
   revoke: 'Taken back from',
   approve: 'May spend it',
   call: 'The contract that did this',
@@ -188,12 +192,12 @@ function Details({
 }) {
   const nameOf = useNameOf();
   const network = useNetwork();
-  const { hash, kind, from, recipient, status, block, fee, reason, sentAt, site } = entry;
+  const { hash, kind, from, recipient, status, block, fee, reason, sentAt, site, item } = entry;
+  const isTransfer = kind === 'send' || kind === 'send-item';
+  const what = kind === 'send' ? `${entry.amount} ${entry.symbol}` : titleOf(entry);
   return (
     <Screen
-      title={
-        kind === 'send' ? `${HAPPENED[status]} ${entry.amount} ${entry.symbol}` : titleOf(entry)
-      }
+      title={isTransfer ? `${HAPPENED[status]} ${what}` : what}
       windowTitle="Transaction"
       back="/activity"
     >
@@ -217,6 +221,7 @@ function Details({
         <Person title={WHO[kind]} address={recipient} name={nameOf(recipient)} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
+        {item && <ItemFacts item={item} />}
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Network">{network.name}</Fact>
         {site !== null && <Fact title="Website">{siteName(site)}</Fact>}

@@ -28,10 +28,11 @@ import { RequestError, send } from '../client.ts';
 import { Form, Submit } from '../Form.tsx';
 import { Screen } from '../layout.tsx';
 import { hostOf } from '../network.tsx';
+import { shortId } from '../nfts.ts';
 import { about } from '../numbers.ts';
 import { Site, siteName, useSettled } from '../sites.tsx';
 import { request as ask, useOpenWallet } from '../wallet.ts';
-import { Fact, Person } from './parts.tsx';
+import { Fact, Looking, Person } from './parts.tsx';
 
 /** The window where the user decides what websites get. It shows one request after the other, and then closes. */
 export function SiteRequests() {
@@ -349,12 +350,7 @@ function useReview(id: string) {
 /** Shorter than the time that a transaction can be approved. */
 const LOOK_AGAIN = 4 * 60_000;
 
-const Looking = () => (
-  <div className="flex items-center gap-4 py-2" role="status">
-    <SeedRing isBusy className="size-12" />
-    <p className="text-moss">Kiwi is trying this out, to see what it would really do.</p>
-  </div>
-);
+const Trying = () => <Looking>Kiwi is trying this out, to see what it would really do.</Looking>;
 
 function Problem({ text, onRetry }: { readonly text: string; readonly onRetry: () => void }) {
   return (
@@ -385,7 +381,7 @@ function Permit({
       choice={review && ''}
     >
       {review && <Grants grants={review.grants} />}
-      {!review && !problem && <Looking />}
+      {!review && !problem && <Trying />}
       {problem !== undefined && <Problem text={problem} onRetry={startOver} />}
       <p className="text-sm text-moss">
         This is only a signature, so it costs nothing and does not show up in your activity. It
@@ -404,6 +400,7 @@ function Permit({
 
 const TITLES: Record<NonNullable<SiteReview['transaction']>['kind'], string> = {
   send: 'Send this?',
+  'send-item': 'Send this NFT?',
   approve: 'Let somebody spend a token?',
   revoke: 'Take back a permission?',
   call: 'Approve this transaction?',
@@ -425,7 +422,7 @@ function SiteTransaction({ request }: { readonly request: SiteRequestView }) {
       choice={review?.id}
       onExpired={startOver}
     >
-      {!review && !problem && <Looking />}
+      {!review && !problem && <Trying />}
       {problem !== undefined && <Problem text={problem} onRetry={startOver} />}
       {review && <Changes changes={review.changes} items={review.items} />}
       {review && <Grants grants={review.grants} />}
@@ -468,6 +465,7 @@ function titleOf(review: SiteReview | undefined): string {
 
 const WHO: Record<NonNullable<SiteReview['transaction']>['kind'], string> = {
   send: 'To',
+  'send-item': 'To',
   approve: 'Who may spend it',
   revoke: 'Who may no longer spend it',
   call: 'The contract that does this',
@@ -502,9 +500,14 @@ function Changes({
             {nameChange(change)}
           </Row>
         ))}
-        {items.map(({ collection, id, isIncoming }, at) => (
+        {items.map(({ collection, id, amount, name, isIncoming }, at) => (
           <Row key={`${String(at)} ${collection} ${id}`} isIncoming={isIncoming}>
-            Item {id.length > 12 ? `${id.slice(0, 12)}…` : id} of {shortAddress(collection)}
+            {amount !== '1' && `${amount} × `}
+            {name || 'Item'} #{shortId(id)}
+            {/* Anybody can take the name of another collection, but not its address. */}
+            <span className="block font-mono text-sm font-normal text-moss" title={collection}>
+              {shortAddress(collection)}
+            </span>
           </Row>
         ))}
       </ul>
@@ -559,9 +562,10 @@ function Grants({ grants }: { readonly grants: readonly GrantView[] }) {
   );
 }
 
-function nameGrant({ limit, token, address }: GrantView): string {
-  if (limit === null) return token ? `All your ${token.symbol}` : `All of ${shortAddress(address)}`;
-  if ('item' in limit) return `Item ${limit.item} of ${shortAddress(address)}`;
+function nameGrant({ limit, token, address, collection }: GrantView): string {
+  const contract = collection ? `${collection} (${shortAddress(address)})` : shortAddress(address);
+  if (limit === null) return token ? `All your ${token.symbol}` : `All of ${contract}`;
+  if ('item' in limit) return `Item #${shortId(limit.item)} of ${contract}`;
   // Without its decimals, only the smallest units are known.
   return token
     ? `Up to ${limit.amount} ${token.symbol}`
