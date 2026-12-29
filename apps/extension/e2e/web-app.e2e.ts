@@ -1,7 +1,7 @@
 // Kiwi's own website in real Chrome, with the headers of the real server. For the extension, it is a website like any
 // other. `pnpm test:e2e` builds both first.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,21 +29,26 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
 };
+/** The files of the web app, by the path that the browser asks for. Nothing else gets out. */
+const FILES = new Map(
+  readdirSync(WEB, { recursive: true, encoding: 'utf8' })
+    .filter((name) => extname(name) in TYPES)
+    .map((name) => [`/${name.replaceAll('\\', '/')}`, join(WEB, name)]),
+);
 const OFFLINE = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost';
 const SEPOLIA = 11155111;
 const PHRASE = foundry.accounts[0]?.phrase ?? '';
 const RECIPIENT = '0x7777777777777777777777777777777777001234';
 
-const server = createServer((request, response) => {
-  const path = request.url === '/' ? '/index.html' : (request.url ?? '');
+const server = createServer(({ url = '/' }, response) => {
   for (const [name, value] of HEADERS) response.setHeader(name, value);
-  try {
-    const file = readFileSync(join(WEB, path));
-    response.setHeader('content-type', TYPES[extname(path)] ?? 'application/octet-stream');
-    response.end(file);
-  } catch {
+  const file = FILES.get(url === '/' ? '/index.html' : url);
+  if (file === undefined) {
     response.writeHead(404).end();
+    return;
   }
+  response.setHeader('content-type', TYPES[extname(file)] ?? '');
+  response.end(readFileSync(file));
 });
 
 let browser: Browser;

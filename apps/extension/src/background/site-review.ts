@@ -38,8 +38,15 @@ export async function examineTransaction(
   ]);
 
   const isMystery = effects === null && (meaning.kind === 'call' || meaning.kind === 'create');
+  // A contract can have permissions of its own kind, and then nothing here shows them.
+  const isSilent =
+    meaning.kind === 'call' &&
+    changes?.length === 0 &&
+    effects?.items.length === 0 &&
+    grants.length === 0;
   const cautions: SiteCaution[] = [
     ...(isMystery ? [{ kind: 'untried', isDangerous: true } as const] : []),
+    ...(isSilent ? [{ kind: 'no-change', isDangerous: false } as const] : []),
     ...(await aboutGrants(ask, grants, named)),
     ...(meaning.kind === 'transfer'
       ? [

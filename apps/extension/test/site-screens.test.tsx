@@ -365,6 +365,20 @@ describe('a transaction', () => {
     await sees(/There is no app at the address that could take it/);
   });
 
+  test('without any change says that Kiwi does not know what it is for', async () => {
+    chain().install(ROUTER, {});
+    const answer = await browser.askAs(APP, 'eth_sendTransaction', [{ ...swap, value: '0x0' }]);
+    const { user } = await openWindow();
+    await sees('Nothing leaves your account, and nothing arrives.');
+    await sees(/Kiwi cannot tell what this is for/);
+    await expectAccessible();
+    // It is only said. Nobody has to tick a box for that.
+    await press(user, 'Approve');
+    await waitFor(() => {
+      expect(answer()).toMatchObject({ result: expect.stringMatching(/^0x/) as unknown });
+    });
+  });
+
   test('that would fail can only be rejected', async () => {
     chain().install(ROUTER, { fails: true });
     await browser.askAs(APP, 'eth_sendTransaction', [swap]);

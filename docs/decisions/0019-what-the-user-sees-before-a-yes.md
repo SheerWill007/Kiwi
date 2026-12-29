@@ -18,6 +18,9 @@ machines, and what it is called says little about what it does.
   something out, so this works on every network that knows the method. All 14 built-in servers do.
 - Tokens that the user knows are compared by balance. For all others, there are only the events of their contract. A
   dishonest token can invent them, but only about itself, and it is marked as unknown.
+- Permissions to take something later are read from what tokens report, and from what Permit2 reports, a contract that
+  spends tokens for many apps. If a token reports nothing, Kiwi goes by the transaction itself.
+- If nothing changes, and Kiwi cannot read what the transaction is for, it says so. That is no question, only a note.
 - What would fail cannot be approved. If nobody can try it out, Kiwi says so and asks for a second confirmation.
 
 **Signatures can be worth as much as transactions**
@@ -49,5 +52,7 @@ tokens, and an unusual fee. All others are only said. Too many questions teach p
 - Kiwi asks the user's server about a transaction before the user has decided. The server learns what they are looking at.
 - A contract can notice that it is only being tried out, and behave differently later. A server can lie about the result.
   The window shows the most likely effect, not a promise.
-- Typed data that Kiwi does not know is shown but not explained. Orders of marketplaces are the most common example.
+- Some contracts have permissions of their own kind, for example to borrow in somebody's name. Kiwi does not know them.
+- Typed data that Kiwi does not know is shown but not explained, such as orders of marketplaces and payments by signature
+  (EIP-3009).
 - Kiwi has no list of dangerous websites.

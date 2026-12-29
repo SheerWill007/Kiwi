@@ -27,6 +27,8 @@ const SOMEONE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const MOST = 2n ** 256n - 1n;
 const ABI = parseAbi([
   'function approve(address spender, uint256 value)',
+  'function approve(address token, address spender, uint160 amount, uint48 expiration)',
+  'function transferFrom(address from, address to, uint160 amount, address token)',
   'function sell(address token, uint256 amount)',
   'function claim(address token)',
   'function make(uint256 id)',
@@ -116,6 +118,31 @@ test('a permission without a limit is found, and nothing leaves yet', async () =
     grants: [{ kind: 'token', token, spender: app, amount: MOST }],
   });
   expect(really).toEqual({ native: 0n, token: 0n });
+});
+
+test('a permission in a contract like Permit2 is found, and somebody can really use it', async () => {
+  const keeper = await deploy(contracts.Keeper);
+  await send(call(token, 'approve', [keeper, MOST]));
+  const amount = 2n ** 160n - 1n;
+  const { effects, really } = await send(call(keeper, 'approve', [token, SOMEONE, amount, 0]));
+  expect(effects).toEqual({
+    changes: [],
+    items: [],
+    grants: [{ kind: 'token', token, spender: SOMEONE, amount }],
+  });
+  expect(really).toEqual({ native: 0n, token: 0n });
+
+  const before = await balances();
+  const { data } = call(keeper, 'transferFrom', [ME, SOMEONE, 7n, token]);
+  await anvil.rpc('eth_sendTransaction', { from: SOMEONE, to: keeper, data });
+  await anvil.mine();
+  expect(await balances()).toEqual({ ...before, token: before.token - 7n });
+});
+
+test('a permission is found even if the token does not report it', async () => {
+  const quiet = await deploy(contracts.Quiet);
+  const { effects } = await prepare(call(quiet, 'approve', [app, 5n]));
+  expect(effects?.grants).toEqual([{ kind: 'token', token: quiet, spender: app, amount: 5n }]);
 });
 
 test('a trade says exactly what leaves and what arrives', async () => {

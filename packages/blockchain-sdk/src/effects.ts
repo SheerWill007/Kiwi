@@ -52,6 +52,13 @@ export const isUnlimited = (amount: bigint): boolean =>
 const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
 /** ApprovalForAll(address,address,bool) */
 const APPROVAL_FOR_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31';
+/**
+ * Permit2 spends tokens for others, and many apps share it. Whoever has allowed it to spend a token decides there who
+ * else may, with a transaction or with a signature that somebody hands in:
+ * Approval(address,address,address,uint160,uint48) and Permit(address,address,address,uint160,uint48,uint48)
+ */
+const SHARED_APPROVAL = '0xda9fa7c1b00402c17d0161b249b1ab8bbec047c5a52207b9c112deffd817036b';
+const SHARED_PERMIT = '0xc6a377bfc4eb120024a8ac08eef205be16b817020812c73223e81d1bdb9708ec';
 /** TransferSingle(address,address,address,uint256,uint256) */
 const TRANSFER_SINGLE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62';
 /** TransferBatch(address,address,address,uint256[],uint256[]) */
@@ -81,7 +88,7 @@ export async function findEffects(
   transaction: Transaction,
   listed: readonly Address[],
 ): Promise<Effects | null> {
-  const { from, value } = transaction;
+  const { from } = transaction;
   const look = [
     { from, to: PROBE, data: '0x' as const },
     ...listed.map((to) => ({
@@ -102,10 +109,10 @@ export async function findEffects(
     const has = readBalance(trials[look.length + 1 + at]);
     if (had !== undefined && has !== undefined) compared.set(token, has - had);
   });
-  return summarize(from, value, trial.logs, compared);
+  return summarize(transaction, trial.logs, compared);
 }
 
-/** What a transaction says about permissions. This is all there is if nobody can try it out. */
+/** What a transaction itself says about permissions. This is all there is if nobody can try it out. */
 export function grantsOf(transaction: Transaction): Grant[] {
   const meaning: Meaning = meaningOf(transaction);
   if (meaning.kind === 'approve' && meaning.amount > 0n) return [{ ...meaning, kind: 'token' }];
@@ -116,16 +123,23 @@ export function grantsOf(transaction: Transaction): Grant[] {
   return [];
 }
 
+/** Begins with the contract that keeps the permission, so that no other contract can take it out of the list. */
+const keyOf = (contract: Address, ...details: readonly string[]) =>
+  [contract, ...details].join(' ');
+
 function summarize(
-  account: Address,
-  value: bigint,
+  transaction: Transaction,
   logs: readonly Log[],
   compared: ReadonlyMap<Address | null, bigint>,
 ): Effects {
+  const { from: account, value } = transaction;
   // Without a comparison, at least what the transaction takes along is known.
   const changes = new Map<Address | null, bigint>([[null, -value], ...compared]);
   const items: Item[] = [];
-  const grants = new Map<string, Grant>();
+  // Some tokens do not report permissions, so what the transaction says comes first. What a token reports counts more.
+  const grants = new Map<string, Grant>(
+    grantsOf(transaction).map((grant) => [keyOf(grant.token, grant.kind, grant.spender), grant]),
+  );
   /** `undefined` if the account has nothing to do with it. */
   const directionOf = (sender: Hex, recipient: Hex): 'in' | 'out' | undefined => {
     const [from, to] = [toAddress(sender), toAddress(recipient)];
@@ -148,17 +162,29 @@ function summarize(
         changes.set(address, (changes.get(address) ?? 0n) + (isIncoming ? amount : -amount));
       }
     } else if (kind === APPROVAL && isOwn) {
-      const spender = toAddress(second);
+      const [token, spender] = [address, toAddress(second)];
+      const key = keyOf(token, 'token', spender);
       // The last one counts. If a permission for an item is taken back, it goes to nobody.
-      grants.set(
-        `${address} ${third ?? spender}`,
-        third
-          ? { kind: 'item', token: address, spender, id: BigInt(third) }
-          : { kind: 'token', token: address, spender, amount: readAmount(data) },
-      );
+      if (third) {
+        grants.set(keyOf(token, 'item', third), {
+          kind: 'item',
+          token,
+          spender,
+          id: BigInt(third),
+        });
+        // So the number in the transaction was an item, and not an amount.
+        grants.delete(key);
+      } else {
+        grants.set(key, { kind: 'token', token, spender, amount: readAmount(data) });
+      }
+    } else if (third && isOwn && (kind === SHARED_APPROVAL || kind === SHARED_PERMIT)) {
+      const [token, spender] = [toAddress(second), toAddress(third)];
+      // Permit2 has copies, so every contract counts. One that makes this up can warn of too much, but not hide anything.
+      const amount = readAmount(data);
+      grants.set(keyOf(address, token, spender), { kind: 'token', token, spender, amount });
     } else if (kind === APPROVAL_FOR_ALL && isOwn) {
       const spender = toAddress(second);
-      const key = `${address} ${spender} all`;
+      const key = keyOf(address, 'all', spender);
       if (readAmount(data) === 0n) grants.delete(key);
       else grants.set(key, { kind: 'all', token: address, spender });
     } else if (third && (kind === TRANSFER_SINGLE || kind === TRANSFER_BATCH)) {

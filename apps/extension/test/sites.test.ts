@@ -3,6 +3,7 @@ import {
   encodeFunctionData,
   erc20Abi,
   type Hex,
+  padHex,
   parseTransaction,
   recoverMessageAddress,
   recoverTransactionAddress,
@@ -842,6 +843,38 @@ describe('a transaction', () => {
     const { cautions, grants } = await examine();
     expect(grants).toMatchObject([{ limit: { amount: '0.000005' } }]);
     expect(cautions).toEqual([{ kind: 'person', isDangerous: true }]);
+  });
+
+  test('that gives a permission through another contract is just as dangerous', async () => {
+    // Permit2 spends tokens for others, and reports who else may: Approval(address,address,address,uint160,uint48)
+    const topics = [
+      '0xda9fa7c1b00402c17d0161b249b1ab8bbec047c5a52207b9c112deffd817036b',
+      ...[ME, USDC, ALICE].map((address) => padHex(address as Hex, { size: 32 })),
+    ];
+    const data = `${toHex(2n ** 160n - 1n, { size: 32 })}${'0'.repeat(64)}`;
+    kiwi.internet.chain(1).install(ROUTER, { logs: [{ address: ROUTER, topics, data }] });
+    await start({ ...call, value: '0x0' });
+    const { grants, cautions } = await examine();
+    expect(grants).toMatchObject([
+      { spender: ALICE, address: USDC, token: { symbol: 'USDC' }, limit: null },
+    ]);
+    expect(cautions).toEqual([
+      { kind: 'unlimited', isDangerous: true, symbol: 'USDC' },
+      { kind: 'person', isDangerous: true },
+    ]);
+  });
+
+  test('that changes nothing says so, unless Kiwi can read what it is for', async () => {
+    kiwi.internet.chain(1).install(ROUTER, {});
+    const id = await start({ ...call, value: '0x0' });
+    const mystery = await examine();
+    expect(mystery).toMatchObject({ changes: [], items: [], grants: [] });
+    expect(mystery.cautions).toEqual([{ kind: 'no-change', isDangerous: false }]);
+    await kiwi.tell('rejectSiteRequest', { id, isIgnored: false });
+    // Takes back a permission for a whole collection.
+    const data = `0xa22cb465${padHex(ALICE, { size: 32 }).slice(2)}${'0'.repeat(64)}`;
+    await start({ ...call, value: '0x0', data });
+    expect((await examine()).cautions).toEqual([]);
   });
 
   test('that nobody can try out is called dangerous, unless Kiwi can read it', async () => {

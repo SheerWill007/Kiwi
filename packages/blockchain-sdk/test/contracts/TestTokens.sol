@@ -102,6 +102,35 @@ contract Shared is Good {
     }
 }
 
+/// Lets others spend as well, but does not report it. Some old tokens are like this.
+contract Quiet is Good {
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function approve(address spender, uint256 value) external returns (bool) {
+        allowance[msg.sender][spender] = value;
+        return true;
+    }
+}
+
+/// Spends tokens for others, like Permit2. Whoever has allowed it to spend a token decides here who else may.
+contract Keeper {
+    mapping(address => mapping(address => mapping(address => uint160))) public allowance;
+
+    event Approval(
+        address indexed owner, address indexed token, address indexed spender, uint160 amount, uint48 expiration
+    );
+
+    function approve(address token, address spender, uint160 amount, uint48 expiration) external {
+        allowance[msg.sender][token][spender] = amount;
+        emit Approval(msg.sender, token, spender, amount, expiration);
+    }
+
+    function transferFrom(address from, address to, uint160 amount, address token) external {
+        allowance[from][token][msg.sender] -= amount;
+        Shared(token).transferFrom(from, to, amount);
+    }
+}
+
 /// An app that trades with everybody who uses it.
 contract App {
     receive() external payable {}

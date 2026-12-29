@@ -52,7 +52,8 @@ A website tries to read accounts, get a harmful signature, or wear the user down
 - **A page in the background that slips in its question:** it waits until the user comes back to it (**P7**).
 - **Another script or a frame in the page:** cannot listen to the line between Kiwi's scripts, nor use it (**P7**).
 - **Left over:** the user approves a harmful request that looks reasonable. A contract can notice that it is only being
-  tried out, and behave differently later. Kiwi has no list of dangerous websites.
+  tried out, and behave differently later. Some have permissions of their own kind, which Kiwi does not know. It also has
+  no list of dangerous websites.
 
 ## T3. Phishing
 

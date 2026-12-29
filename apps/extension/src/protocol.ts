@@ -468,6 +468,8 @@ export type SiteCaution =
   | { readonly kind: 'unknown-purpose'; readonly isDangerous: false }
   /** Nobody could try it out, so Kiwi does not know what it would do. */
   | { readonly kind: 'untried'; readonly isDangerous: true }
+  /** Kiwi has tried it out and sees no change, but cannot read either what it is for. */
+  | { readonly kind: 'no-change'; readonly isDangerous: false }
   /** Somebody could take all of a token, now and later. `null` if the token does not say what it is called. */
   | { readonly kind: 'unlimited'; readonly isDangerous: true; readonly symbol: string | null }
   /** Somebody could take everything in a collection, now and later. */

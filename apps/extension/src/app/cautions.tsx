@@ -79,6 +79,8 @@ function describe(caution: SiteCaution, symbol: string | undefined, network: str
       return 'Kiwi can show what this says, but not what the website can do with it. A signature can be worth as much as a transaction.';
     case 'untried':
       return `Kiwi could not try this out on ${network}, so it does not know what would happen.`;
+    case 'no-change':
+      return 'Kiwi cannot tell what this is for. Nothing changes for you now, but the contract could note something that it uses later.';
     case 'unlimited':
       return `This lets somebody take all ${caution.symbol === null ? 'that you have of a token' : `your ${caution.symbol}`}, now and at any time later. Most apps need only the amount that you want to use.`;
     case 'whole-collection':

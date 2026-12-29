@@ -18,6 +18,9 @@ const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3
 const FOR_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31';
 const SINGLE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62';
 const BATCH = '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb';
+/** The events of Permit2, for a permission from a transaction and for one from a signature. */
+const SHARED_APPROVAL = '0xda9fa7c1b00402c17d0161b249b1ab8bbec047c5a52207b9c112deffd817036b';
+const SHARED_PERMIT = '0xc6a377bfc4eb120024a8ac08eef205be16b817020812c73223e81d1bdb9708ec';
 
 const transaction: Transaction = {
   type: 'legacy',
@@ -165,9 +168,72 @@ describe('permissions that somebody would get', () => {
     expect((await effectsOf({ logs }))?.grants).toEqual([]);
   });
 
+  /** An amount, and the time until which it counts. */
+  const until = (amount: bigint): Hex =>
+    encodeAbiParameters([{ type: 'uint160' }, { type: 'uint48' }], [amount, 2 ** 40]);
+
+  test('are found in a contract that spends tokens for others, such as Permit2', async () => {
+    const most = 2n ** 160n - 1n;
+    const logs = [
+      log(APP, [SHARED_APPROVAL, ME, LISTED, ALICE], until(most)),
+      log(APP, [SHARED_PERMIT, ME, UNKNOWN, ALICE], until(7n)),
+      // Of somebody else, and one that is gone at the end.
+      log(APP, [SHARED_APPROVAL, ALICE, LISTED, APP], until(900n)),
+      log(APP, [SHARED_APPROVAL, ME, UNKNOWN, LISTED], until(5n)),
+      log(APP, [SHARED_APPROVAL, ME, UNKNOWN, LISTED], until(0n)),
+    ];
+    expect((await effectsOf({ logs }))?.grants).toEqual([
+      { kind: 'token', token: LISTED, spender: ALICE, amount: most },
+      { kind: 'token', token: UNKNOWN, spender: ALICE, amount: 7n },
+    ]);
+  });
+
+  test('cannot be hidden by a contract that makes up an event', async () => {
+    const logs = [
+      log(LISTED, [APPROVAL, ME, ALICE], word(500n)),
+      log(APP, [SHARED_APPROVAL, ME, LISTED, ALICE], until(500n)),
+      log(UNKNOWN, [SHARED_APPROVAL, ME, LISTED, ALICE], until(0n)),
+      log(UNKNOWN, [APPROVAL, ME, ALICE], word(0n)),
+    ];
+    const grant = { kind: 'token', token: LISTED, spender: ALICE, amount: 500n };
+    expect((await effectsOf({ logs }))?.grants).toEqual([grant, grant]);
+  });
+
+  const approve = (amount: bigint, spender: Address = ALICE) =>
+    encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
+
+  describe('are read from the transaction, if the token does not report them', () => {
+    const grantsAfter = async (data: Hex, logs: object[] = []) => {
+      const wish = { ...transaction, value: 0n, data };
+      return (await findEffects(nodeThatSays({ logs }, 1), wish, []))?.grants;
+    };
+
+    test('for an amount, and for a whole collection', async () => {
+      const grant = { token: APP, spender: ALICE };
+      expect(await grantsAfter(approve(5n))).toEqual([{ kind: 'token', ...grant, amount: 5n }]);
+      expect(await grantsAfter(approve(0n))).toEqual([]);
+      const forAll: Hex = `0xa22cb465${word(ALICE).slice(2)}${word(1n).slice(2)}`;
+      expect(await grantsAfter(forAll)).toEqual([{ kind: 'all', ...grant }]);
+    });
+
+    test('but what it reports counts more', async () => {
+      const logs = [log(APP, [APPROVAL, ME, ALICE], word(900n))];
+      expect(await grantsAfter(approve(5n), logs)).toEqual([
+        { kind: 'token', token: APP, spender: ALICE, amount: 900n },
+      ]);
+    });
+
+    test('and the number of a unique item is not taken for an amount', async () => {
+      const logs = [log(APP, [APPROVAL, ME, ALICE, 5n])];
+      expect(await grantsAfter(approve(5n), logs)).toEqual([
+        { kind: 'item', token: APP, spender: ALICE, id: 5n },
+      ]);
+      const gone = [log(APP, [APPROVAL, ME, NOBODY, 5n])];
+      expect(await grantsAfter(approve(5n, NOBODY), gone)).toEqual([]);
+    });
+  });
+
   test('are read from the transaction, if nobody can try it out', () => {
-    const approve = (amount: bigint) =>
-      encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [ALICE, amount] });
     const grants = (data: Hex) => grantsOf({ ...transaction, value: 0n, data });
     expect(grants(approve(5n))).toEqual([
       { kind: 'token', token: APP, spender: ALICE, amount: 5n },
