@@ -110,14 +110,15 @@ describe('importing', () => {
       { name: 'Imported account 1', kind: 'imported', number: null, address: foundry.address },
     ]);
     expect(view.hasPhrase).toBe(false);
+    // One after the other. If all of them ran at once, one could fail before anybody waits for it.
     for (const action of [
-      api.addAccount(imported),
-      api.previewKiwi3Accounts(imported, 1, 10),
-      api.addKiwi3Accounts(imported, [1]),
-      api.confirmBackup(imported, []),
-      api.revealPhrase(imported.vault, PASSWORD),
+      () => api.addAccount(imported),
+      () => api.previewKiwi3Accounts(imported, 1, 10),
+      () => api.addKiwi3Accounts(imported, [1]),
+      () => api.confirmBackup(imported, []),
+      () => api.revealPhrase(imported.vault, PASSWORD),
     ]) {
-      expect(await rejectionCode(action)).toBe('phrase-missing');
+      expect(await rejectionCode(action())).toBe('phrase-missing');
     }
   });
 
