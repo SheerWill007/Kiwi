@@ -877,6 +877,23 @@ describe('a transaction', () => {
     expect((await examine()).cautions).toEqual([]);
   });
 
+  test('that moves nothing but a unique item does change something', async () => {
+    // Transfer(address,address,uint256), with the number of the item as a topic
+    const topics = [
+      '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+      ...[ROUTER, ME, toHex(42)].map((part) => padHex(part as Hex, { size: 32 })),
+    ];
+    const logs = [{ address: ROUTER, topics, data: '0x' }];
+    kiwi.internet.chain(1).install(ROUTER, { logs });
+    await start({ ...call, value: '0x0' });
+    const { changes, items, cautions } = await examine();
+    expect({ changes, items }).toEqual({
+      changes: [],
+      items: [{ isIncoming: true, collection: ROUTER, id: '42' }],
+    });
+    expect(cautions).toEqual([]);
+  });
+
   test('that nobody can try out is called dangerous, unless Kiwi can read it', async () => {
     kiwi.internet.chain(1).answers['eth_simulateV1'] = undefined;
     const id = await start();

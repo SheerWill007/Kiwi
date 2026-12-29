@@ -209,8 +209,11 @@ test('a report says how a server is doing', async () => {
   expect(await reportOf({ ...GOOD, eth_chainId: '0x1' })).toEqual({ status: 'chain', chainId: 1 });
   expect(await reportOf({}, { instead: () => undefined })).toEqual({ status: 'silent' });
   expect(await reportOf({ ...GOOD, eth_blockNumber: 'soon' })).toEqual({ status: 'nonsense' });
-  // Stopped by its size. Waiting until the time is up would fill the memory, and would say "silent".
-  expect(await reportOf({}, { instead: endless })).toEqual({ status: 'nonsense' });
+  // Stopped by its size. Waiting until the time is up would fill the memory, and would say "silent". A slow computer
+  // needs more than a second to get that far.
+  const { url } = await start({}, { instead: endless });
+  const patient = new Connections({ timeout: 10_000 });
+  expect(await patient.inspect(url, CHAIN)).toEqual({ status: 'nonsense' });
   expect(await reportOf({}, text('{}', 429))).toEqual({ status: 'limit' });
   const tooMany = error(-32005, 'Rate limit exceeded');
   expect(await reportOf({ eth_chainId: tooMany })).toEqual({ status: 'limit' });
