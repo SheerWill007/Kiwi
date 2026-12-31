@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import {
   type Activity,
   addSent,
+  allowedIn,
   markRefused,
   nextNonce,
   packTransaction,
@@ -47,6 +48,7 @@ const sent = (digit: number, change: Partial<Sent> = {}): Sent => ({
   ...change,
 });
 const ITEM = { contract: ALICE, id: '7', amount: '1', name: 'Card', collection: 'Cards' };
+const ALBUM = { contract: ALICE, name: 'Album' };
 const statuses = (activity: Activity) => activity.map(({ status }) => status);
 const confirmed = { status: 'confirmed', block: 100, fee: 5n } as const;
 
@@ -148,9 +150,40 @@ describe('stored activity', () => {
       { ...sent(1), kind: 'send-item', item: { ...ITEM, id: '0x7' } },
       { ...sent(1), kind: 'send-item', item: { ...ITEM, contract: 'Cards' } },
       { ...sent(1), kind: 'send-item', item: { ...ITEM, name: 7 } },
+      { ...sent(1), kind: 'send-item', item: ITEM, collection: ALBUM },
+      { ...sent(1), kind: 'approve', item: ITEM },
+      { ...sent(1), kind: 'revoke', item: ITEM, collection: ALBUM },
+      { ...sent(1), collection: ALBUM },
+      { ...sent(1), kind: 'approve', collection: { ...ALBUM, contract: 'Album' } },
+      { ...sent(1), kind: 'approve', collection: { contract: ALICE } },
       null,
     ];
     expect(readActivity([...broken, sent(2)])).toEqual([sent(2)]);
     expect(() => readActivity({})).toThrow();
+  });
+});
+
+describe('permissions for NFTs', () => {
+  const approve = sent(4, { kind: 'approve', collection: ALBUM });
+
+  test('are read again with what they are for', () => {
+    const all = [
+      approve,
+      sent(5, { kind: 'revoke', collection: ALBUM }),
+      sent(6, { kind: 'revoke', item: ITEM }),
+      sent(7, { kind: 'approve' }),
+    ];
+    expect(readActivity(JSON.parse(JSON.stringify(all)))).toEqual(all);
+  });
+
+  test('say whom an account has allowed something, here and nowhere else', () => {
+    const all = [
+      approve,
+      sent(5, { kind: 'revoke', collection: ALBUM }),
+      sent(6, { kind: 'approve' }),
+      sent(7, { kind: 'approve', collection: ALBUM, chainId: 10 }),
+      sent(8, { kind: 'approve', collection: ALBUM, from: ALICE }),
+    ];
+    expect(allowedIn(all, 1, ME)).toEqual([{ contract: ALICE, operator: ALICE }]);
   });
 });

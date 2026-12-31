@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { followNews } from '../src/background/news.ts';
 import type { NewsSource } from '../src/background/services.ts';
 
-const calls = { retryLater: vi.fn(), refreshPages: vi.fn(), notify: vi.fn() };
+const calls = { keepWatch: vi.fn(), refreshPages: vi.fn(), notify: vi.fn() };
 /** Open connections, by key. */
 let open: Map<string, { tell: (news: News) => void; hangUp: () => void }>;
 let wanted: string | null;
@@ -40,11 +40,12 @@ test('there is one connection, for as long as it is the right one', async () => 
   wanted = 'second';
   await check();
   expect([...open.keys()]).toEqual(['second']);
+  expect(calls.keepWatch).toHaveBeenLastCalledWith(true);
   // The wallet is locked.
   wanted = null;
   await check();
   expect(open.size).toBe(0);
-  expect(calls.retryLater).not.toHaveBeenCalled();
+  expect(calls.keepWatch).toHaveBeenLastCalledWith(false);
 });
 
 test('an answer that comes too late changes nothing', async () => {
@@ -58,6 +59,7 @@ test('an answer that comes too late changes nothing', async () => {
   answer(await source());
   await first;
   expect(open.size).toBe(0);
+  expect(calls.keepWatch).toHaveBeenLastCalledWith(false);
 });
 
 test('pages load again, and the user is told only what they want to hear', async () => {
@@ -70,10 +72,10 @@ test('pages load again, and the user is told only what they want to hear', async
   expect(calls.notify).toHaveBeenCalledExactlyOnceWith('approvals');
 });
 
-test('a lost connection comes back later', async () => {
+test('a lost connection comes back with the next look at it', async () => {
   await check();
   open.get('first')?.hangUp();
-  expect(calls.retryLater).toHaveBeenCalledOnce();
+  expect(calls.keepWatch).toHaveBeenLastCalledWith(true);
   await check();
   expect([...open.keys()]).toEqual(['first']);
 });

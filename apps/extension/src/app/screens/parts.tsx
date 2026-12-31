@@ -1,7 +1,7 @@
 import { AccountRing, Exact, SeedRing, shortAddress } from '@kiwi-wallet/ui';
 import type { ReactNode } from 'react';
 
-import type { SentItem } from '../../protocol.ts';
+import type { SentCollection, SentItem } from '../../protocol.ts';
 import { nameItem } from '../nfts.ts';
 
 /** While Kiwi asks somebody and nobody can do anything else. */
@@ -16,19 +16,52 @@ export const Looking = ({ children }: { readonly children: ReactNode }) => (
 export const nameItems = (item: SentItem) =>
   item.amount === '1' ? nameItem(item) : `${item.amount} × ${nameItem(item)}`;
 
-/** Which item it is. Its name can be made up, and these cannot. */
+/** Which collection it is. Its name can be made up, and its address cannot. */
+export const CollectionFact = ({ name, contract }: SentCollection) => (
+  <Fact title="Collection">
+    {name && `${name}, `}
+    <span title={contract} className="font-mono text-sm">
+      {shortAddress(contract)}
+    </span>
+  </Fact>
+);
+
+/** The same for a single item. */
 export const ItemFacts = ({ item: { collection, contract, id } }: { readonly item: SentItem }) => (
   <>
-    <Fact title="Collection">
-      {collection && `${collection}, `}
-      <span title={contract} className="font-mono text-sm">
-        {shortAddress(contract)}
-      </span>
-    </Fact>
+    <CollectionFact name={collection} contract={contract} />
     <Fact title="Number">
       <span className="break-all">{id}</span>
     </Fact>
   </>
+);
+
+/** What a permission is for. */
+export const nameObject = ({
+  symbol,
+  item,
+  collection,
+}: {
+  readonly symbol: string;
+  readonly item: SentItem | null;
+  readonly collection: SentCollection | null;
+}): string => (item ? nameItem(item) : collection ? collection.name || 'NFTs' : symbol);
+
+/** Whether this address is the one that belongs to nobody. A permission for a single item ends by giving it to them. */
+export const isNobody = (address: string) => /^0x0{40}$/.test(address);
+
+/** A part of a screen under a heading of its own. */
+export const Part = ({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) => (
+  <section aria-label={title} className="flex flex-col gap-3 border-t border-line pt-5">
+    <h2 className="font-medium">{title}</h2>
+    {children}
+  </section>
 );
 
 export const Fact = ({

@@ -13,6 +13,7 @@
     "@kiwi-wallet/blockchain-sdk": "workspace:*",
     "@kiwi-wallet/ui": "workspace:*",
     "@kiwi-wallet/wallet-core": "workspace:*",
+    "@kiwi-wallet/walletconnect": "workspace:*",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -29,12 +30,14 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "catalog:",
     "typescript": "catalog:",
     "viem": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "ws": "8.23.4"
   }
 }

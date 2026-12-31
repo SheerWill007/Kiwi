@@ -13,7 +13,15 @@ import { useNetwork } from '../network.tsx';
 import { about } from '../numbers.ts';
 import { Value } from '../value.tsx';
 import { request, useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, ItemFacts, nameItems, Person } from './parts.tsx';
+import {
+  CollectionFact,
+  Fact,
+  isNobody,
+  ItemFacts,
+  nameItems,
+  nameObject,
+  Person,
+} from './parts.tsx';
 
 const ALL = 'all';
 
@@ -202,8 +210,7 @@ const EXPLANATION: Partial<Record<Review['kind'], string>> = {
     'This does the same as before, for a higher fee. The network takes only one of the two.',
   cancel:
     'This takes the place of the first one and does nothing. If the network is faster, the first one still happens.',
-  revoke:
-    'This address can then no longer spend the token. What it has already taken does not come back.',
+  revoke: 'This ends the permission. What has already been taken does not come back.',
 };
 /** Where the way back leads. */
 const BACK: Record<Review['kind'], string> = {
@@ -238,6 +245,7 @@ export function ReviewTransfer() {
     amount,
     symbol,
     item,
+    collection,
     fee,
     highestFee,
     cautions,
@@ -263,11 +271,12 @@ export function ReviewTransfer() {
           />
         </p>
       )}
-      {kind !== 'cancel' && (
-        <Person title={whoIs(does, symbol)} address={recipient} name={nameOf(recipient)} />
+      {kind !== 'cancel' && !isNobody(recipient) && (
+        <Person title={whoIs(review)} address={recipient} name={nameOf(recipient)} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         {item && <ItemFacts item={item} />}
+        {collection && <CollectionFact {...collection} />}
         <Fact title="Network">{network.name}</Fact>
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Fee">
@@ -296,8 +305,9 @@ export function ReviewTransfer() {
 }
 
 /** Who somebody is for a transaction. One that a website wanted can be sped up as well, so all of them occur here. */
-function whoIs(does: Review['does'], symbol: string): string {
-  if (does === 'revoke') return `May no longer spend your ${symbol}`;
-  if (does === 'approve') return `May spend your ${symbol}`;
+function whoIs({ does, ...review }: Review): string {
+  const what = `${review.collection ? 'take' : 'spend'} your ${nameObject(review)}`;
+  if (does === 'revoke') return `May no longer ${what}`;
+  if (does === 'approve') return `May ${what}`;
   return does === 'call' || does === 'create' ? 'The contract' : 'To';
 }

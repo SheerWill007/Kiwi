@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { PasswordField } from '../fields.tsx';
 import { Form, Submit } from '../Form.tsx';
 import { isPopup, isRequestWindow, Screen } from '../layout.tsx';
-import { siteName } from '../sites.tsx';
+import { nameAsker } from '../sites.tsx';
 import { request, useWallet } from '../wallet.ts';
 
 export function Unlock() {
@@ -16,7 +16,7 @@ export function Unlock() {
       // This window opens by itself, so it has to say why.
       intro={
         isRequestWindow() && waiting
-          ? `${siteName(waiting)} is asking for something. Unlock Kiwi to see what it is.`
+          ? `${nameAsker(waiting)} is asking for something. Unlock Kiwi to see what it is.`
           : undefined
       }
     >

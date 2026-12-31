@@ -9,6 +9,9 @@ stop the service worker while a question is still open.
 
 ## Decision
 
+This is about websites in the same browser. Apps outside of it follow the same rules, with a few differences that
+[0026](0026-apps-outside-the-browser.md) lists.
+
 **What the user allows**
 
 - A website sees **one account**, which the user chooses for it. Showing several would tell the website that they belong

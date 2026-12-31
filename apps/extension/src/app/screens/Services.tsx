@@ -202,8 +202,9 @@ function Names({ syncedAt }: { readonly syncedAt: number | null }) {
     return (
       <Part title="Names on all your devices">
         <p>
-          Devices with the same recovery phrase can share account names, networks and tokens. Kiwi
-          encrypts them first, so the server can’t read them. Keys are never part of this.
+          Devices with the same recovery phrase can share account names, networks and tokens, and
+          show each other what they are connected with. Kiwi encrypts all of it first, so the server
+          can’t read it. Keys are never part of this.
         </p>
         <Action key="start" busy="Turning on…" action={() => request('startSync', {})}>
           Turn it on
@@ -246,8 +247,8 @@ function Leave() {
   return (
     <Part title="Stop using this server">
       <p>
-        This deletes what the server has stored about your accounts, and the names for your other
-        devices. Your money and your accounts stay as they are.
+        This deletes what the server has stored about your accounts, and what your devices share
+        through it. Your money and your accounts stay as they are.
       </p>
       <Form
         className="flex flex-col items-start gap-3"

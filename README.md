@@ -35,19 +35,22 @@ The project is built in twelve phases. A feature stays out of the interface unti
   whoever made them.
 - Websites can connect to it. Each one sees the single account that you choose. Every signature and every transaction
   needs your yes in Kiwi's own window, which first tries out what the transaction would do.
+- Apps on a phone or in another browser can connect through WalletConnect, with the same rules. That needs a
+  [project ID](#extension) of your own.
+- It shows which marketplaces may take your NFTs, and takes such a permission back.
 - The web app connects to the extension like any other website. It never holds keys.
 - `wallet-core` creates recovery phrases, derives keys, encrypts a vault and signs.
 - Lint, compiler settings and tests keep `wallet-core` away from the network.
 - A strict content security policy covers both apps.
 - An optional server adds prices, payments that arrive, permissions to spend tokens, a search for your NFTs, and
-  encrypted names for your other devices. It is off until you enter the address of one, and there is no public one yet.
+  encrypted names and connections for your other devices. It is off until you enter the address of one, and there is no
+  public one yet.
 - The security model and threat model are written.
 
 **Planned**
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 9     | WalletConnect                                    |
 | 10    | Optional smart accounts, multisig and recovery   |
 | 11    | Swaps, bridges and buying                        |
 | 12    | Security review, end-to-end tests and deployment |
@@ -91,6 +94,7 @@ No software wallet can protect you from malware on your device. The
 | `apps/web`                   | Web app, without keys                           | Balances and sending       |
 | `packages/wallet-core`       | Keys, encryption, signing. No network access    | Working                    |
 | `packages/blockchain-sdk`    | Networks, balances, fees, broadcasting. No keys | Working                    |
+| `packages/walletconnect`     | Talks to apps outside the browser. No keys      | Working                    |
 | `packages/ui`                | Design tokens and components                    | Working                    |
 | `packages/shared-types`      | Types generated from the Rust API               | Working                    |
 | `backend/rust-api`           | Optional services                               | Working                    |
@@ -113,7 +117,7 @@ cd Kiwi
 pnpm install
 ```
 
-The apps need no settings or API keys.
+The apps need no settings or API keys, except for WalletConnect.
 
 ### Extension
 
@@ -126,6 +130,10 @@ pnpm build
 3. Choose **Load unpacked** and pick the `apps/extension/dist` folder.
 
 To rebuild after every change, run `pnpm dev:extension`. Then reload the extension to see the change.
+
+For WalletConnect, get a free project ID at [dashboard.walletconnect.com](https://dashboard.walletconnect.com), and write
+`KIWI_WALLETCONNECT_PROJECT_ID=…` into a file called `.env` in the main folder before you build. Without it, Kiwi hides
+that part. The ID is public, and ends up in the extension.
 
 ### Web app
 

@@ -12,8 +12,8 @@ one starts. A feature stays out of the interface until it works.
 | 5     | Balances, send, receive, history               | A real Sepolia transfer works end to end, including speed-up and cancel               | Almost done |
 | 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Done        |
 | 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Done        |
-| 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | In review   |
-| 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | Not started |
+| 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | Done        |
+| 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | In review   |
 | 10    | Smart contracts and account abstraction        | Unit, fuzz and invariant tests pass, Sepolia deployment only                          | Not started |
 | 11    | Swaps, bridges, buying                         | Hidden without a provider, exact-amount approvals by default                          | Not started |
 | 12    | Security review, end-to-end tests, deployment  | Every threat has a test or a written, accepted risk                                   | Not started |
@@ -22,21 +22,27 @@ one starts. A feature stays out of the interface until it works.
 proof is a real node on our own computer, copies of all seven networks, and transfers that were prepared but not
 sent on the live ones.
 
-**Not part of Phase 6:** the table for connected dApps comes with dApp permissions in Phase 9. A public server of Kiwi,
-and a container image to run one, belong to deployment in Phase 12. Until then, whoever wants the optional services runs
-[their own server](../backend/README.md).
+**Not part of Phase 6:** a public server of Kiwi, and a container image to run one, belong to deployment in Phase 12. Until
+then, whoever wants the optional services runs [their own server](../backend/README.md).
 
 **Not part of Phase 7:** a list of dangerous websites, tokens that a website adds to the wallet, several transactions in one
 question, and wallets inside frames. [Decision 0018](decisions/0018-what-a-website-may-do.md) and
 [0019](decisions/0019-what-the-user-sees-before-a-yes.md) say what that means. The proof on public networks waits for the
 same test money as Phase 5.
 
-**Not part of Phase 8:** animations, videos and sounds, prices of collections, NFTs that arrive in the history, and a
-list of who may take the user's NFTs, as there is one for tokens. What the user has added or hidden stays on one device.
+**Not part of Phase 8:** animations, videos and sounds, prices of collections, and NFTs that arrive in the history. What
+the user has added or hidden stays on one device.
 The proof with Alchemy itself used the demo key from its documentation, which everybody shares: on 29 December 2026 the
 finished extension showed what a public test account owns on all seven networks. A key of its own has not been tried
 yet. Decisions [0022](decisions/0022-where-nfts-come-from.md) to
 [0024](decisions/0024-unknown-collections-wait-outside.md) say what else that means.
+
+**Not part of Phase 9:** reading the QR code of an app, connecting and signing in with a single question, payments and
+messages through WalletConnect, and any network that is not for Ethereum accounts. WalletConnect needs a project ID, which
+is free and which only a person can get. Without one it stays hidden. The background code has worked with WalletConnect's
+real servers and a real website on 31 December 2026, but the finished extension has not: the public ID for tries does not
+work for extensions. Decisions [0025](decisions/0025-a-walletconnect-client-of-our-own.md) to
+[0028](decisions/0028-who-may-take-nfts.md) say what else that means.
 
 ## Rules for every phase
 

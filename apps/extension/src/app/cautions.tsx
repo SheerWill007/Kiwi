@@ -73,13 +73,19 @@ function describe(caution: SiteCaution, symbol: string | undefined, network: str
     case 'hidden-characters':
       return 'Some characters in here are invisible. Kiwi writes them out, such as [U+200B].';
     case 'other-site':
-      return `This signs you in to ${caution.of}, but another website is asking. It could then use that website as if it were you.`;
+      return `This signs you in to ${caution.of}, but somebody else is asking. They could then use that website as if they were you.`;
+    case 'unproven-site':
+      return `This signs you in to ${caution.of}. Kiwi can’t check that the app belongs to it. If it does not, somebody could then use that website as if they were you.`;
+    case 'seen-elsewhere':
+      return `WalletConnect has seen this app at ${caution.of}, and not where it says that it is. Imitations do that.`;
+    case 'reported':
+      return 'Others have reported this app as a fraud. It is probably there to steal from you.';
     case 'other-account':
       return 'This names another account than the one that signs.';
     case 'every-network':
       return 'This signature does not say which network it is for, so it may be good on all of them.';
     case 'unknown-purpose':
-      return 'Kiwi can show what this says, but not what the website can do with it. A signature can be worth as much as a transaction.';
+      return 'Kiwi can show what this says, but not what somebody can do with it. A signature can be worth as much as a transaction.';
     case 'untried':
       return `Kiwi could not try this out on ${network}, so it does not know what would happen.`;
     case 'no-change':

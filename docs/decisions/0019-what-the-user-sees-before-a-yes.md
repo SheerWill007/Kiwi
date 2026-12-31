@@ -35,7 +35,11 @@ machines, and what it is called says little about what it does.
   website sends without describing them are not part of a signature, so they are dropped before anybody sees them.
   [Decision 0006](0006-libraries-for-keys-and-signing.md) had left that open.
 - Permits let somebody spend a token without a transaction. Kiwi knows those of tokens (EIP-2612, DAI) and of Permit2, and
-  shows them like any other permission. About everything else it says that it does not know what the website can do with it.
+  shows them like any other permission.
+- Some tokens, such as USDC, can be paid with a signature that somebody else hands in later (EIP-3009). Kiwi shows it as the
+  payment that it is: how much, to whom, until when, and who can carry it out. The recipient is checked as in every other
+  payment.
+- About all other typed data, Kiwi says that it does not know what the website can do with it.
 
 **Warnings**
 
@@ -56,6 +60,5 @@ tokens, and an unusual fee. All others are only said. Too many questions teach p
 - A contract can notice that it is only being tried out, and behave differently later. A server can lie about the result.
   The window shows the most likely effect, not a promise.
 - Some contracts have permissions of their own kind, for example to borrow in somebody's name. Kiwi does not know them.
-- Typed data that Kiwi does not know is shown but not explained, such as orders of marketplaces and payments by signature
-  (EIP-3009).
+- Typed data that Kiwi does not know is shown but not explained, such as orders of marketplaces.
 - Kiwi has no list of dangerous websites.

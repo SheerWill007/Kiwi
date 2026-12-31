@@ -17,3 +17,8 @@ keywords = ["alchemy.com", "infura.io", "quiknode.pro", "ankr.com"]
 description = "Test vectors for wallet-core"
 targetRules = ["generic-api-key"]
 paths = ['''packages/wallet-core/test/vectors/[a-z0-9-]+\.json$''']
+
+[[allowlists]]
+description = "Published examples of WalletConnect"
+targetRules = ["generic-api-key", "jwt"]
+paths = ['''packages/walletconnect/test/vectors/specification\.json$''']

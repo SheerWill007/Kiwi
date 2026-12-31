@@ -53,10 +53,29 @@ export const BLOCKCHAIN_SDK_IMPORTS = {
     'isAddress',
     'multicall3Abi',
     'serializeTransaction',
+    'zeroAddress',
   ],
 };
 
-/** Every way out of the browser. In blockchain-sdk, only request.ts may use two of them: `fetch` and `WebSocket`. */
+/**
+ * Everything walletconnect may import, besides its own files. It has keys of its own for talking to apps, and must never
+ * see those of an account.
+ *
+ * @type {Record<string, typeof ANY_NAME | string[]>}
+ */
+export const WALLETCONNECT_IMPORTS = {
+  '@kiwi-wallet/shared-types': ANY_NAME,
+  '@noble/ciphers/chacha.js': ['chacha20poly1305'],
+  '@noble/curves/ed25519.js': ['ed25519', 'x25519'],
+  '@noble/hashes/hkdf.js': ['hkdf'],
+  '@noble/hashes/sha2.js': ['sha256'],
+  '@noble/hashes/utils.js': ['bytesToHex', 'concatBytes', 'hexToBytes', 'randomBytes'],
+};
+
+/**
+ * Every way out of the browser. In blockchain-sdk, only request.ts may use two of them: `fetch` and `WebSocket`. In
+ * walletconnect, relay.ts may use the second one and hint.ts the first.
+ */
 const WAYS_OUT = [
   'fetch',
   'XMLHttpRequest',
@@ -71,6 +90,12 @@ const WAYS_OUT = [
 
 export const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
 
+const PACKAGES_OF_THE_WALLET = [
+  '@kiwi-wallet/wallet-core',
+  '@kiwi-wallet/blockchain-sdk',
+  '@kiwi-wallet/walletconnect',
+];
+
 const plugins = {
   kiwi: {
     rules: {
@@ -84,15 +109,20 @@ const plugins = {
         allow: BLOCKCHAIN_SDK_IMPORTS,
         reason: 'blockchain-sdk must never handle keys, so it may use only the approved list.',
       }),
+      'walletconnect-imports': importBoundary({
+        root: 'packages/walletconnect/src',
+        allow: WALLETCONNECT_IMPORTS,
+        reason: 'walletconnect talks to strangers, so it may use only the approved list.',
+      }),
       'ui-imports': importBoundary({
         root: 'packages/ui',
-        deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/blockchain-sdk'],
+        deny: PACKAGES_OF_THE_WALLET,
         reason: 'Screens reach the wallet through an interface that each app provides.',
       }),
       'extension-pages-imports': importBoundary({
         root: 'apps/extension/src/app',
         files: ['apps/extension/src/protocol.ts', 'apps/extension/package.json'],
-        deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/blockchain-sdk'],
+        deny: PACKAGES_OF_THE_WALLET,
         reason: 'Only the service worker opens the vault. Pages send it requests.',
       }),
       'extension-page-scripts-imports': importBoundary({
@@ -103,7 +133,7 @@ const plugins = {
       }),
       'web-imports': importBoundary({
         root: 'apps/web',
-        deny: ['@kiwi-wallet/wallet-core'],
+        deny: ['@kiwi-wallet/wallet-core', '@kiwi-wallet/walletconnect'],
         reason:
           'Keys live in the extension only. See docs/decisions/0007-keys-only-in-the-extension.md.',
       }),
@@ -184,6 +214,28 @@ export const boundaries = [
   {
     name: 'kiwi/blockchain-sdk-request',
     files: ['packages/blockchain-sdk/src/request.ts'],
+    rules: { 'no-restricted-globals': 'off' },
+  },
+  {
+    name: 'kiwi/walletconnect',
+    files: [`packages/walletconnect/${CODE}`],
+    ignores: ['packages/walletconnect/test/**'],
+    plugins,
+    linterOptions: { noInlineConfig: true },
+    rules: {
+      'kiwi/walletconnect-imports': 'error',
+      'no-restricted-globals': [
+        'error',
+        ...WAYS_OUT.map((name) => ({
+          name,
+          message: 'Only relay.ts and hint.ts talk to servers.',
+        })),
+      ],
+    },
+  },
+  {
+    name: 'kiwi/walletconnect-servers',
+    files: ['packages/walletconnect/src/relay.ts', 'packages/walletconnect/src/hint.ts'],
     rules: { 'no-restricted-globals': 'off' },
   },
   {

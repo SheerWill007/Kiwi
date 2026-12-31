@@ -29,3 +29,7 @@ mark the old one as replaced.
 | [0022](0022-where-nfts-come-from.md)                     | Where NFTs come from, and whose they are     | Accepted |
 | [0023](0023-pictures-of-nfts-are-painted-again.md)       | Pictures of NFTs are painted again           | Accepted |
 | [0024](0024-unknown-collections-wait-outside.md)         | Unknown collections wait outside the gallery | Accepted |
+| [0025](0025-a-walletconnect-client-of-our-own.md)        | A WalletConnect client of our own            | Accepted |
+| [0026](0026-apps-outside-the-browser.md)                 | Apps outside this browser                    | Accepted |
+| [0027](0027-connections-on-other-devices.md)             | Connections on the user's other devices      | Accepted |
+| [0028](0028-who-may-take-nfts.md)                        | Who may take somebody's NFTs                 | Accepted |

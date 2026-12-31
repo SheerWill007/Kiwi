@@ -1,5 +1,5 @@
 import { buttonVariants, cn, Exact, Notice, SeedMark, shortAddress } from '@kiwi-wallet/ui';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 
 import type { FoundNfts, NftView, OtherCollection } from '../../protocol.ts';
@@ -21,7 +21,7 @@ import {
 } from '../nfts.ts';
 import { Picture } from '../picture.tsx';
 import { request, useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, Looking } from './parts.tsx';
+import { Fact, Looking, Part } from './parts.tsx';
 import { AmountInput, RecipientField } from './Send.tsx';
 
 /** The NFTs of the account in use, on the network in use. */
@@ -51,6 +51,11 @@ export function Nfts() {
         <Choice to="/nfts/add" title="Add one by hand">
           You need the address of its collection.
         </Choice>
+        {nfts && nfts.length > 0 && (
+          <Choice to="/permissions" title="Who may take them">
+            Marketplaces that you allowed to once still can.
+          </Choice>
+        )}
       </ul>
     </Screen>
   );
@@ -227,13 +232,6 @@ function describeOwner(amount: string | undefined, hasFailed: boolean, network: 
   const what = amount === '1' ? 'this is' : `${shortCount(amount)} of these are`;
   return `${network} confirms that ${what} yours.`;
 }
-
-const Part = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
-  <section aria-label={title} className="flex flex-col gap-3 border-t border-line pt-5">
-    <h2 className="font-medium">{title}</h2>
-    {children}
-  </section>
-);
 
 /** Only changes what Kiwi shows. The item stays where it is. */
 function TakeOut({ contract, id, isAdded }: Pick<NftView, 'contract' | 'id' | 'isAdded'>) {

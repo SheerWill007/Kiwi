@@ -11,7 +11,7 @@ import { Choice, Screen } from '../layout.tsx';
 import { ask, request, useOpenWallet } from '../wallet.ts';
 
 export function Settings() {
-  const { hasPhrase, backedUp, services } = useOpenWallet();
+  const { hasPhrase, backedUp, services, canLink } = useOpenWallet();
   return (
     <Screen title="Settings" back="/">
       <AutoLock />
@@ -33,8 +33,13 @@ export function Settings() {
             ? `${services.host}${services.isConnected ? '' : ', not for this account'}`
             : 'Prices, incoming payments and more. Off.'}
         </Choice>
-        <Choice to="/sites" title="Connected websites" />
-        {services?.isConnected && <Choice to="/permissions" title="Who may spend your tokens" />}
+        <Choice
+          to="/sites"
+          title={canLink ? 'Connected websites and apps' : 'Connected websites'}
+        />
+        <Choice to="/permissions" title="Permissions you gave">
+          Who may take your tokens and NFTs
+        </Choice>
         <Choice to="/settings/erase" title="Erase this wallet" />
       </ul>
       <p className="mt-auto text-sm text-moss">Kiwi {version}, early build, not audited</p>

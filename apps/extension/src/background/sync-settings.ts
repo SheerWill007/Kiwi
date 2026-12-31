@@ -16,6 +16,10 @@ export interface Agreed {
 /** How this device takes part in the exchange of names and settings. Part of the encrypted wallet. */
 export interface SyncSettings extends Agreed {
   readonly session: ServicesSession;
+  /** Names this device among those of the user. Made up at random, or empty until it is needed. */
+  readonly device: string;
+  /** What the others know about the connections of this device, as a hash. Empty before the first time. */
+  readonly told: string;
   /** Milliseconds since 1970, or 0 before the first time. */
   readonly syncedAt: number;
 }
@@ -23,12 +27,12 @@ export interface SyncSettings extends Agreed {
 /** Reads settings that were stored earlier. */
 export function readSync(value: unknown): SyncSettings | null {
   if (value === null) return null;
-  const { session, version, base, skipped, syncedAt } = value as SyncSettings;
+  const { session, device, told, version, base, skipped, syncedAt } = value as SyncSettings;
   const isValid =
-    typeof session.token === 'string' &&
+    [session.token, device, told].every((text) => typeof text === 'string') &&
     [session.expiresAt, version, syncedAt].every(Number.isSafeInteger) &&
     typeof base === 'object' &&
     Array.isArray(skipped);
   if (!isValid) throw new TypeError('These settings cannot be read.');
-  return { session, version, base, skipped, syncedAt };
+  return { session, device, told, version, base, skipped, syncedAt };
 }

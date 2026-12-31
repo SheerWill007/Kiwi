@@ -16,10 +16,16 @@ export type SentStatus =
   /** The network did not take it, so nothing happened and nothing was paid. */
   | 'refused';
 
-/** An NFT that Kiwi sent, with the names that it had at that time. */
+/** An NFT that a transaction was about, with the names that it had at that time. */
 export type SentItem = Pick<Nft, 'contract' | 'id' | 'name' | 'collection'> & {
   readonly amount: string;
 };
+
+/** A collection that a permission was for, with the name that it had at that time. */
+export interface SentCollection {
+  readonly contract: Address;
+  readonly name: string;
+}
 
 /** Something that Kiwi sent. Amounts are whole numbers in the smallest units, written as text. */
 export interface Sent {
@@ -28,8 +34,8 @@ export interface Sent {
   readonly from: Address;
   readonly nonce: number;
   /**
-   * `send-item` sends an NFT. `approve` lets somebody spend a token, and `revoke` takes that back. `call` is anything
-   * else that a contract does, and `create` makes a new one.
+   * `send-item` sends an NFT. `approve` lets somebody spend a token or move NFTs, and `revoke` takes that back. `call`
+   * is anything else that a contract does, and `create` makes a new one.
    */
   readonly kind: 'send' | 'send-item' | 'cancel' | 'revoke' | 'approve' | 'call' | 'create';
   /** Who gets it, not the contract of the token. For a permission, who may spend. Otherwise the contract. */
@@ -37,8 +43,10 @@ export interface Sent {
   /** `null` for the currency of the network. */
   readonly token: Token | null;
   readonly amount: string;
-  /** Only if an NFT was sent. */
+  /** Only if an NFT was sent, or if nobody may move it any longer. Then the recipient is nobody. */
   readonly item?: SentItem;
+  /** Only for a permission to move everything in a collection. */
+  readonly collection?: SentCollection;
   /** Milliseconds since 1970. */
   readonly sentAt: number;
   /** The approval it came from. A page that asks a second time gets the same transaction. */
@@ -50,6 +58,8 @@ export interface Sent {
   readonly reason?: RefusalReason;
   /** The website that wanted this, as its origin. Absent if it was the user's own idea. */
   readonly site?: string;
+  /** Whether only an app itself says that it is this website, because it is not in this browser. */
+  readonly isClaimed?: true;
   /** Only while it is pending: to send it again, or to make another one that pays more. */
   readonly open?: { readonly raw: Hex; readonly transaction: PackedTransaction };
 }
@@ -122,6 +132,19 @@ export const recipientsOf = (activity: Activity): Address[] => [
   ),
 ];
 
+/** Whom an account has allowed to move the NFTs of a whole collection. Whether that still holds, only the network knows. */
+export const allowedIn = (
+  activity: Activity,
+  chainId: number,
+  account: Address,
+): { readonly contract: Address; readonly operator: Address }[] =>
+  activity.flatMap(({ kind, collection, recipient, ...sent }) => {
+    const isHere = sent.chainId === chainId && sent.from === account;
+    return isHere && kind === 'approve' && collection
+      ? [{ contract: collection.contract, operator: recipient }]
+      : [];
+  });
+
 /** A transaction with its large numbers as text, because storage and messages only know small ones. */
 export type PackedTransaction = Readonly<Record<string, string | number | null>>;
 
@@ -175,7 +198,8 @@ function readSent(sent: Sent): Sent {
     /^\d+$/.test(sent.amount) &&
     typeof sent.approval === 'string' &&
     ['string', 'undefined'].includes(typeof sent.site) &&
-    (sent.kind === 'send-item') === (sent.item !== undefined) &&
+    [true, undefined].includes(sent.isClaimed) &&
+    isAbout(sent) &&
     STATUSES.includes(sent.status) &&
     KINDS.includes(sent.kind);
   if (!isValid) throw new TypeError('This entry cannot be read.');
@@ -185,7 +209,22 @@ function readSent(sent: Sent): Sent {
     recipient: getAddress(sent.recipient),
     token: sent.token === null ? null : readToken(sent.token),
     ...(sent.item === undefined ? {} : { item: readSentItem(sent.item) }),
+    ...(sent.collection === undefined ? {} : { collection: readCollection(sent.collection) }),
   };
+}
+
+/** Whether there are NFTs where they belong, and nowhere else. */
+function isAbout({ kind, item, collection }: Sent): boolean {
+  if (kind === 'send-item') return item !== undefined && collection === undefined;
+  if (kind === 'revoke') return item === undefined || collection === undefined;
+  return item === undefined && (kind === 'approve' || collection === undefined);
+}
+
+function readCollection({ contract, name }: SentCollection): SentCollection {
+  if (!isAddress(contract) || typeof name !== 'string') {
+    throw new TypeError('This entry cannot be read.');
+  }
+  return { contract: getAddress(contract), name };
 }
 
 function readSentItem({ contract, id, amount, name, collection }: SentItem): SentItem {

@@ -23,7 +23,9 @@ import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' wi
 import { expectAccessible, expectNoProblems } from './accessibility.ts';
 import { startBackend } from './backend.ts';
 import { Browser, type Page, waitFor } from './browser.ts';
+import { decisionsIn } from './decisions.ts';
 import { COMPANY_KEY, png, startNftCompany, startWitness } from './nft-company.ts';
+import { startSite, visitSite } from './site.ts';
 
 const BUILT = fileURLToPath(new URL('../dist', import.meta.url));
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').trim();
@@ -276,13 +278,13 @@ test('a permission is noticed, and taken back', async () => {
   // Now every new screen has something to show.
   const paths = ['/', '/portfolio', '/activity', '/receive', '/services', '/permissions'];
   await expectAccessible(browser, tab, paths);
-  await tab.click('button', 'Take it back');
+  await tab.click('button', 'Take it back: USDC, 0x777777…001234');
   await tab.see('heading', 'Take back this permission');
   await tab.click('button', 'Take it back');
   await tab.see('heading', 'Permission for USDC');
   await says(tab, 'Confirmed');
   await tab.go('/permissions');
-  await says(tab, 'Nobody, as far as the server knows.');
+  await says(tab, 'None, as far as the server knows.');
 });
 
 describe('NFTs', () => {
@@ -395,6 +397,43 @@ describe('a second device', () => {
     await page.go('/accounts');
     await says(page, NAME);
     expect(page.complaints).toEqual([]);
+  });
+
+  test('sees what the first one is connected with, and ends it there', async () => {
+    const urls = await startSite();
+    const kiwi = decisionsIn(browser, tab);
+    const site = await visitSite(browser, urls.one);
+    await site.start('eth_requestAccounts');
+    const window = await kiwi.request('Connect this website?');
+    await kiwi.accept(window, 'Connect');
+    expect(await site.result()).toEqual({ value: [ME] });
+    await kiwi.noWindow();
+
+    await waitFor('the other device to hear of it', async () => {
+      const devices = await decisionsIn(other, page).tell<{ connections: object[] }[]>(
+        'getOtherDevices',
+      );
+      return devices[0]?.connections.length === 1 || undefined;
+    });
+    await page.go('/sites');
+    await says(page, 'On your other devices');
+    await says(page, /(Chrome|Chromium|Edge) on [^,]+, as of/);
+    await expectNoProblems(page, 'the other devices');
+    await page.click('button', `Disconnect ${urls.one}`);
+    await says(page, 'Ends as soon as that device is unlocked.');
+    expect(await site.ask('eth_accounts')).toEqual({ value: [ME] });
+
+    await ask(tab, 'lock');
+    await ask(tab, 'unlock', { password: PASSWORD });
+    await waitFor('the website to be disconnected', async () => {
+      const { value } = await site.ask('eth_accounts');
+      return (value as string[]).length === 0 || undefined;
+    });
+    await tab.go('/sites');
+    await says(tab, 'To connect one, look for');
+    expect([tab.complaints, page.complaints]).toEqual([[], []]);
+    await site.page.close();
+    urls.close();
   });
 });
 

@@ -293,3 +293,50 @@ contract Stamps {
         );
     }
 }
+
+/// Unique items that others may move, one by one or all of them, as in ERC-721.
+contract Album is Cards {
+    mapping(uint256 => address) public getApproved;
+    mapping(address => mapping(address => bool)) internal _operators;
+
+    event Approval(address indexed owner, address indexed spender, uint256 indexed id);
+    event ApprovalForAll(address indexed owner, address indexed operator, bool isApproved);
+
+    function isApprovedForAll(address owner, address operator) public view virtual returns (bool) {
+        return _operators[owner][operator];
+    }
+
+    function approve(address spender, uint256 id) external {
+        require(ownerOf(id) == msg.sender, "not yours");
+        getApproved[id] = spender;
+        emit Approval(msg.sender, spender, id);
+    }
+
+    function setApprovalForAll(address operator, bool isApproved) public virtual {
+        _operators[msg.sender][operator] = isApproved;
+        emit ApprovalForAll(msg.sender, operator, isApproved);
+    }
+}
+
+/// Lets a marketplace move everything from the start, whatever the owners say.
+contract OpenAlbum is Album {
+    address internal constant MARKET = 0x1E0049783F008A0085193E00003D00cd54003c71;
+
+    function isApprovedForAll(address owner, address operator) public view override returns (bool) {
+        return operator == MARKET || super.isApprovedForAll(owner, operator);
+    }
+}
+
+/// Takes all of a token that it may when somebody takes a permission back.
+contract SnareAlbum is Album {
+    Shared internal _token;
+
+    function aim(Shared token) external {
+        _token = token;
+    }
+
+    function setApprovalForAll(address operator, bool isApproved) public override {
+        super.setApprovalForAll(operator, isApproved);
+        if (!isApproved) _token.transferFrom(msg.sender, address(this), _token.balanceOf(msg.sender));
+    }
+}

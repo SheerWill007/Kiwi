@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT device, version, contents, updated_at FROM connected_dapps\n         WHERE user_id = $1 ORDER BY updated_at DESC, device",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "device",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connected_dapps",
+            "name": "device"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "connected_dapps",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "contents",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "connected_dapps",
+            "name": "contents"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "connected_dapps",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7291bc488b8c6deef693d1a03aa62706f52677d03d8f52fc4e19821d1e24c92e"
+}

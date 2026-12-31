@@ -20,6 +20,8 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
   const codes = new Map<string, ApiSchemas['Challenge']>();
   const sessions = new Map<string, User>();
   const metadata = new Map<string, ApiSchemas['Metadata']>();
+  /** What each device is connected with, encrypted. By the address of the wallet, and then by device. */
+  const lists = new Map<string, Map<string, ApiSchemas['DeviceList']>>();
   const notifications = new Map<string, ApiSchemas['Notifications']>();
   /** Everything that was asked, as "GET networks". */
   const asked: string[] = [];
@@ -56,6 +58,7 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
   const leave = ({ address: who }: User) => {
     for (const [token, user] of sessions) if (user.address === who) sessions.delete(token);
     metadata.delete(who);
+    lists.delete(who);
     notifications.delete(who);
   };
 
@@ -121,6 +124,8 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
       case 'PUT account/notifications':
         notifications.set(user.address, body as ApiSchemas['Notifications']);
         return [204];
+      case 'GET connected-dapps':
+        return [200, { lists: [...(lists.get(user.address) ?? [])].map(([, list]) => list) }];
       case 'GET metadata':
         return stored ? [200, stored] : [404];
       case 'PUT metadata': {
@@ -130,8 +135,29 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
         return [200, { version: basedOn + 1 }];
       }
       default:
-        return [404];
+        return question.includes(' connected-dapps/')
+          ? answerDevice(question, user, body as ApiSchemas['NewDeviceList'])
+          : [404];
     }
+  }
+
+  /** The list of one device. */
+  function answerDevice(
+    question: string,
+    { address }: { readonly address: string },
+    body: ApiSchemas['NewDeviceList'],
+  ): [number, unknown?] {
+    const device = question.split('/')[1] ?? '';
+    const own = lists.get(address) ?? new Map<string, ApiSchemas['DeviceList']>();
+    lists.set(address, own);
+    if (question.startsWith('DELETE')) {
+      own.delete(device);
+      return [204];
+    }
+    if (body.basedOn !== (own.get(device)?.version ?? 0)) return [409];
+    const version = body.basedOn + 1;
+    own.set(device, { device, version, contents: body.contents, updatedAt: at(now()) });
+    return [200, { version }];
   }
 
   async function answer(
@@ -165,7 +191,7 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
       default: {
         const token = headers.get('authorization')?.replace('Bearer ', '') ?? '';
         const user = sessions.get(token);
-        const needs: Purpose = question.endsWith('metadata') ? 'metadata' : 'account';
+        const needs: Purpose = /metadata|connected-dapps/.test(question) ? 'metadata' : 'account';
         const isAllowed = question.startsWith('DELETE') || user?.purpose === needs;
         return user && isAllowed ? answerUser(question, search, token, user, body) : [401];
       }
@@ -196,6 +222,7 @@ export function fakeServices(now: () => number, address = 'https://kiwi.example/
     before,
     sessions,
     metadata,
+    lists,
     notifications,
   };
 }

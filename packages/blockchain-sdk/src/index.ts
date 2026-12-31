@@ -1,6 +1,7 @@
 export {
   type Activity,
   addSent,
+  allowedIn,
   markRefused,
   nextNonce,
   type PackedTransaction,
@@ -9,6 +10,7 @@ export {
   readActivity,
   recipientsOf,
   type Sent,
+  type SentCollection,
   type SentItem,
   type SentStatus,
   settle,
@@ -37,6 +39,7 @@ export {
   type TransferErrorCode,
 } from './errors.ts';
 export { transferFee } from './fees.ts';
+export { type Marketplace, marketplacesOn } from './marketplaces.ts';
 export { BUILT_IN, isChainId, type Network } from './networks.ts';
 export {
   hideWebAddresses,
@@ -45,6 +48,12 @@ export {
   readWords,
   type Trait,
 } from './nft-metadata.ts';
+export {
+  findNftPermissions,
+  type NftPermission,
+  prepareNftRevoke,
+  type Suspicion,
+} from './nft-permissions.ts';
 export {
   addNfts,
   choiceFor,
@@ -70,7 +79,7 @@ export {
   prepareNftTransfer,
   readNftId,
 } from './nfts.ts';
-export { readPermit } from './permits.ts';
+export { readPermit, readSignedPayment, type SignedPayment } from './permits.ts';
 export { isRead, readFor } from './reads.ts';
 export {
   type Caution,

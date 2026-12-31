@@ -24,7 +24,7 @@ import { ReviewTransfer, Send } from './screens/Send.tsx';
 import { Services } from './screens/Services.tsx';
 import { ChangePassword, SaveBackup, Settings } from './screens/Settings.tsx';
 import { SiteRequests } from './screens/SiteRequests.tsx';
-import { Sites } from './screens/Sites.tsx';
+import { FollowLink, Sites } from './screens/Sites.tsx';
 import { Tokens } from './screens/Tokens.tsx';
 import { Unlock } from './screens/Unlock.tsx';
 import { Welcome } from './screens/Welcome.tsx';
@@ -128,6 +128,7 @@ function WithWallet() {
       <Route path="/networks/:position/server" element={<OwnServer />} />
 
       <Route path="/sites" element={<Sites />} />
+      <Route path="/sites/link" element={<FollowLink />} />
       <Route path="/services" element={<Services />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/password" element={<ChangePassword />} />

@@ -9,6 +9,7 @@ export {
 export { MIN_PASSWORD_LENGTH } from './vault/vault.ts';
 export { AUTO_LOCK_MINUTES, type AutoLockMinutes, type Settings } from './wallet/contents.ts';
 export { MAX_NAME_LENGTH } from './wallet/names.ts';
+export type { SyncPlace } from './wallet/sync.ts';
 export {
   type AccountView,
   addAccount,

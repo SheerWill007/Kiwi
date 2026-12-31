@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P8**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P9**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -51,9 +51,16 @@ A website tries to read accounts, get a harmful signature, or wear the user down
   (**P7**).
 - **A page in the background that slips in its question:** it waits until the user comes back to it (**P7**).
 - **Another script or a frame in the page:** cannot listen to the line between Kiwi's scripts, nor use it (**P7**).
+- **An app that comes through WalletConnect to get around all of this:** it lands in the same queue and the same window, and
+  the tests for websites run for apps as well (**P9**).
+- **A flood of messages from an app:** more than a person could answer are thrown away, and questions that nobody has
+  answered in time go away by themselves (**P9**).
+- **A signature that is a payment:** Kiwi reads payments by signature (EIP-3009) and shows them as what they are (**P9**).
+- **An old permission for a marketplace that thieves can use later:** Kiwi asks the collections of the user who may take
+  something, marks contracts with a known flaw, and takes permissions back (**P9**).
 - **Left over:** the user approves a harmful request that looks reasonable. A contract can notice that it is only being
   tried out, and behave differently later. Some have permissions of their own kind, which Kiwi does not know. It also has
-  no list of dangerous websites.
+  no list of dangerous websites. Somebody who may take an NFT, but whom Kiwi has no reason to ask about, does not turn up.
 
 ## T3. Phishing
 
@@ -62,10 +69,16 @@ A fake Kiwi site or prompt asks for the recovery phrase, or a fake dApp copies a
 - Approvals show the origin reported by the browser. Names with letters of other alphabets are shown in the way that
   nobody can mistake, with a warning (**P7**).
 - A message that signs in to another website than the one that asks is called dangerous (**P7**).
+- **A link from a stranger:** websites cannot open one in Kiwi. The user has to paste it, and the screen says that a link
+  from somebody else is a trap (**P9**).
+- **An app that pretends to be a well-known one:** Kiwi shows its name and address as its own words, and says that it cannot
+  check them. It warns if WalletConnect's server has seen the app somewhere else, or if others have reported it. Signing in
+  to a website always needs a second confirmation there (**P9**).
 - Kiwi never asks for the recovery phrase except on the import screen, and says so (**P3**).
 - The website never asks for any secret, and says so (**P3**).
 - **Left over:** a user who types the phrase into a fake site. No wallet can undo that. A website can draw a window that
-  looks like Kiwi's inside its page.
+  looks like Kiwi's inside its page. A user who pastes the link of a thief is connected with a thief, and nobody can tell
+  them who it is.
 
 ## T4. Dishonest RPC nodes
 
@@ -118,6 +131,8 @@ A valid signature is used twice, or on another network.
   gets a warning (**P7**).
 - Signing in to the optional server uses a code that works once and expires after five minutes. The signed text names
   the server and the purpose, so it is worthless elsewhere (**P6**).
+- A message of an app that the relay brings twice counts once (**P9**). The proof with which Kiwi introduces itself to the
+  relay is good for that relay and one day (**P9**).
 - **Left over:** contracts that check signatures badly.
 
 ## T7. Signature confusion
@@ -175,8 +190,9 @@ A dependency, build tool, CI action or release is compromised.
 - A test lists everything the bundled `wallet-core` can reach, dependencies included (**P2**).
 - Dependency audits, licence checks and secret scanning run in CI (**P1**).
 - Reproducible extension builds and signed releases (P12).
-- The networking code is our own, around one `fetch` and one `WebSocket` in a single file. A test lists everything the
-  service worker can reach (**P4**, **P6**).
+- The networking code is our own: one file for nodes and the optional server, and two for WalletConnect. A test lists
+  everything that the service worker can reach (**P4**, **P6**, **P9**).
+- WalletConnect works without any package of the company behind it, and lint refuses to import one (**P9**).
 - The two scripts that run inside websites import nothing. A test lists what they can reach, and that nothing else runs
   there (**P7**).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
@@ -204,6 +220,10 @@ The browser stops the service worker mid-request.
 - A request that was not approved before a restart is asked again, never assumed (**P7**).
 - An answer that did not reach its page is delivered when Kiwi runs again. A test in real Chrome stops it at many moments
   after a yes (**P7**).
+- The connection to the relay ends with the service worker. Chrome calls every 30 seconds while something is connected, and
+  Kiwi then connects again and gets what came in between (**P9**).
+- What an app says counts as taken only after what it changes was stored. So the relay brings it again after a stop, or while
+  the wallet is locked (**P9**).
 - **Left over:** closing the browser drops pending requests, which is the safe outcome.
 
 ## T13. Privacy leaks
@@ -223,11 +243,14 @@ Someone links addresses to each other or to a person.
 - A website sees one account, never several that belong together, and always the same network until it is connected
   (**P7**).
 - It hears only about its own changes, not that something else has happened in the wallet (**P7**).
-- The list of connected websites is encrypted (**P7**).
+- The list of connected websites is encrypted (**P7**), and so is that of apps (**P9**).
+- The name by which the relay knows a wallet is made up, and thrown away with the last connection (**P9**).
 - **The creator of an NFT who wants to know who looks at it:** neither the wallet nor the server ever opens an address
   from its metadata. A test with the real programs counts the visits on such a website, and there are none (**P8**).
 - Which NFT somebody looks at stays out of the browser history, and off the disk (**P8**).
-- **Left over:** every website can see that Kiwi is installed. RPC nodes and the optional backend see the addresses they
+- What the user's devices tell each other about websites and apps is encrypted, and its size says little (**P9**).
+- **Left over:** every website can see that Kiwi is installed. The relay of WalletConnect learns the IP address, and when
+  somebody uses a connection. RPC nodes and the optional backend see the addresses they
   are asked about, and a recipient or a transaction before the user approves. A server that looks for NFTs passes on the
   addresses of its accounts to Alchemy, without their IP addresses. Accounts that are used one after the other come from
   the same IP address. Everything on a blockchain is public.
@@ -244,9 +267,12 @@ Somebody runs a server to trick or watch its users, or breaks into one.
   away, and the rest is only pixels (**P8**).
 - **False payments, prices and tokens:** they are only shown. Balances come from the user's own nodes, every amount is
   shown next to its value, and whether a token is verified is decided in the wallet (**P6**).
-- **Reading names and settings:** they arrive encrypted. The server can neither read nor change them (**P6**).
+- **Reading names, settings and connections:** they arrive encrypted. The server can neither read nor change them (**P6**,
+  **P9**).
 - **Bringing back old settings:** the version is part of the encryption, and nothing that a device knows gets lost if
   the server returns an older one (**P6**).
+- **Ending connections, or mixing up devices:** a wish to end one can only come from a device of the user. The name of the
+  device is part of the encryption, and an old wish means a connection that no longer exists (**P9**).
 - **A stolen database:** contains no secret and no usable session, only which accounts connected, when, and what is
   public about them (**P6**).
 - **A website that uses the session of a user:** sessions are no cookies, and changes are refused if they come from a

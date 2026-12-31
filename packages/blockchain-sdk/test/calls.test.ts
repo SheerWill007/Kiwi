@@ -7,6 +7,7 @@ import { describeTransaction, meaningOf, readCall } from '../src/calls.ts';
 const ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const ALICE = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const CONTRACT = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+const NOBODY = '0x0000000000000000000000000000000000000000';
 const transaction = (change: Partial<Transaction>) =>
   ({
     type: 'eip1559',
@@ -63,7 +64,23 @@ describe('what a transaction does', () => {
     [
       'a permission for a whole collection',
       { data: encode('setApprovalForAll(address,bool)', ALICE, true) },
-      { kind: 'call', recipient: CONTRACT, token: null, amount: 0n },
+      { kind: 'approve', recipient: ALICE, token: null, amount: 0n, collection: CONTRACT },
+    ],
+    [
+      'a permission for a whole collection that ends',
+      { data: encode('setApprovalForAll(address,bool)', ALICE, false) },
+      { kind: 'revoke', recipient: ALICE, token: null, amount: 0n, collection: CONTRACT },
+    ],
+    [
+      'an item that nobody may move any longer',
+      { data: encode('approve(address,uint256)', NOBODY, 9n) },
+      {
+        kind: 'revoke',
+        recipient: NOBODY,
+        token: null,
+        amount: 0n,
+        item: { contract: CONTRACT, id: 9n, amount: 1n },
+      },
     ],
     [
       'a unique item',

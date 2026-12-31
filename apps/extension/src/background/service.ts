@@ -3,7 +3,10 @@ import * as core from '@kiwi-wallet/wallet-core';
 
 import type { SiteMessage, SiteReply } from '../page/wire.ts';
 import type { RequestName, WalletState } from '../protocol.ts';
+import { linkedApps, type WalletConnectWay } from './linked-apps.ts';
+import { NO_APPS } from './linked-settings.ts';
 import { nftRequests } from './nfts.ts';
+import { questions } from './questions.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 import { type NewsSource, serviceRequests, viewServices } from './services.ts';
@@ -22,7 +25,7 @@ export type WalletService = Handlers & {
   news(): Promise<NewsSource | null>;
   /** Answers a website, or keeps its request until the user has decided. */
   answerSite(page: SitePage, message: SiteMessage): Promise<SiteReply | Later<SiteReply>>;
-  /** Runs when something may have changed for websites. */
+  /** Runs when something may have changed for websites and apps. */
   refreshSites(): Promise<void>;
   /** Runs when a window was closed. */
   windowClosed(window: number): Promise<void>;
@@ -36,6 +39,10 @@ interface Parts {
   readonly inTurn: InTurn;
   readonly now?: () => number;
   readonly openServices?: (server: string) => sdk.Services;
+  /** `null` if this copy of Kiwi was built without an ID for WalletConnect. */
+  readonly walletConnect?: WalletConnectWay | null;
+  /** What to call this device on the user's others. */
+  readonly nameDevice?: () => Promise<string>;
 }
 
 const MINUTE = 60_000;
@@ -53,6 +60,8 @@ export function createWalletService({
   inTurn,
   now = Date.now,
   openServices = (server) => new sdk.Services(server),
+  walletConnect = null,
+  nameDevice = () => Promise.resolve('Another browser'),
 }: Parts): WalletService {
   /**
    * The session, unless its time is up. Computers sleep through alarms, so this does not rely on one. If more
@@ -118,7 +127,7 @@ export function createWalletService({
   const updateNetworks = (change: (networks: sdk.NetworkSettings) => sdk.NetworkSettings) =>
     update((wallet) => changePart(wallet, 'networks', change));
 
-  const services = serviceRequests({ openServices, now, requireOpen, update });
+  const services = serviceRequests({ openServices, now, requireOpen, update, nameDevice });
   const { asAccount } = services;
   const transfers = transferRequests({
     storage,
@@ -130,22 +139,27 @@ export function createWalletService({
   });
   const { sendDraft } = transfers;
   const needs = { storage, connections, windows, inTurn, now, requireOpen, update, sendDraft };
-  const sites = siteRequests(needs);
+  const queue = questions(needs, (asker) =>
+    'topic' in asker ? linked.sourceOf(asker) : sites.sourceOf(asker),
+  );
+  const sites = siteRequests(needs, queue);
+  const linked = linkedApps(needs, walletConnect, queue);
 
   return {
     async getState(): Promise<WalletState> {
-      const waiting = await sites.waitingSite();
+      const canLink = walletConnect !== null;
+      const common = { waiting: await queue.waiting(), canLink };
       const vault = await storage.loadVault();
-      if (vault === undefined) return { status: 'empty', waiting };
+      if (vault === undefined) return { status: 'empty', ...common };
       const session = await activeSession();
-      if (!session) return { status: 'locked', waiting };
+      if (!session) return { status: 'locked', ...common };
       try {
         const view = await core.viewWallet({ vault, sessionKey: session.sessionKey });
         const { accounts, selected, hasPhrase, backedUp, autoLockMinutes } = view;
         const networks = readPart(view, 'networks');
         return {
           status: 'unlocked',
-          waiting,
+          ...common,
           accounts,
           selected,
           hasPhrase,
@@ -158,7 +172,7 @@ export function createWalletService({
       } catch {
         // The key is for an older vault, so the browser stopped in the middle of a password change.
         await storage.clearSession();
-        return { status: 'locked', waiting };
+        return { status: 'locked', ...common };
       }
     },
 
@@ -184,7 +198,13 @@ export function createWalletService({
     },
     async restoreBackup({ backup, password }) {
       await requireEmpty();
-      return open(await core.unlockWallet(backup, password));
+      const wallet = await core.unlockWallet(backup, password);
+      // The device that has made this backup may still be in use. Two devices would answer every question of an app, and
+      // would write over each other's list of connections.
+      const alone = await changePart(wallet, 'linked', () => NO_APPS);
+      return open(
+        await changePart(alone, 'sync', (sync) => sync && { ...sync, device: '', told: '' }),
+      );
     },
 
     async unlock({ password }) {
@@ -253,12 +273,22 @@ export function createWalletService({
     ...transfers.requests,
     ...services.requests,
     ...nftRequests({ connections, requireOpen, update, asAccount }),
+    ...queue.requests,
     ...sites.requests,
+    ...linked.requests,
     afterwards: (name, inTurn) => services.afterwards(name, inTurn),
     news: () => services.news(),
     answerSite: (page, message) => sites.answerSite(page, message),
-    refreshSites: () => sites.refreshSites(),
-    windowClosed: (window) => sites.windowClosed(window),
+    async refreshSites() {
+      // Answers that got stuck, because the browser stopped the service worker at that very moment.
+      void queue.deliverAll();
+      await inTurn(async () => {
+        const here = await queue.lookIfOpen();
+        if (here) await queue.settle(here);
+      });
+      await Promise.all([sites.refreshSites(), linked.refresh()]);
+    },
+    windowClosed: (window) => queue.windowClosed(window),
 
     // These need the password even while the wallet is open.
     revealPhrase: async ({ password }) => core.revealPhrase((await requireOpen()).vault, password),

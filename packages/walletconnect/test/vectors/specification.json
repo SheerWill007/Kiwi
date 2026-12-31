@@ -1,0 +1,17 @@
+{
+  "source": "Examples that WalletConnect has published at https://specs.walletconnect.com, for the link of an app (Pairing URI) and for the name of a client (Crypto Authentication). Nobody uses these keys.",
+  "link": {
+    "symKey": "587d5484ce2a2a6ee3ba1962fdd7e8588e06200c46823bd18fbd67def96ad303"
+  },
+  "name": {
+    "seed": "58e0254c211b858ef7896b00e3f36beeb13d568d47c6031c4218b87718061295",
+    "iss": "did:key:z6MkodHZwneVRShtaLf8JKYkxpDGp1vGZnpGmdBpX8M2exxH",
+    "claims": {
+      "sub": "c479fe5dc464e771e78b193d239a65b58d278cad1c34bfb0b5716e5bb514928e",
+      "aud": "wss://relay.walletconnect.com",
+      "iat": 1656910097,
+      "exp": 1656996497
+    },
+    "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJkaWQ6a2V5Ono2TWtvZEhad25lVlJTaHRhTGY4SktZa3hwREdwMXZHWm5wR21kQnBYOE0yZXh4SCIsInN1YiI6ImM0NzlmZTVkYzQ2NGU3NzFlNzhiMTkzZDIzOWE2NWI1OGQyNzhjYWQxYzM0YmZiMGI1NzE2ZTViYjUxNDkyOGUiLCJhdWQiOiJ3c3M6Ly9yZWxheS53YWxsZXRjb25uZWN0LmNvbSIsImlhdCI6MTY1NjkxMDA5NywiZXhwIjoxNjU2OTk2NDk3fQ.bAKl1swvwqqV_FgwvD4Bx3Yp987B9gTpZctyBviA-EkAuWc8iI8SyokOjkv9GJESgid4U8Tf2foCgrQp2qrxBA"
+  }
+}

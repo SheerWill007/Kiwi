@@ -1,8 +1,8 @@
 # Kiwi extension
 
-The wallet itself. It creates, imports, backs up and locks accounts, connects to networks, shows balances, and
-sends and receives. With the [optional server](../../backend/README.md) it also shows prices, payments that arrived, and
-who may spend a token.
+The wallet itself. It creates, imports, backs up and locks accounts, connects to networks, shows balances and NFTs, sends
+and receives, and answers websites and apps. With the [optional server](../../backend/README.md) it also shows prices,
+payments that arrived, and who may spend a token.
 
 | Folder            | What it is                                                                                                                              |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,6 +15,9 @@ who may spend a token.
 [Decision 0008](../../docs/decisions/0008-how-the-extension-keeps-a-wallet-open.md) explains how the parts work
 together, and [decision 0012](../../docs/decisions/0012-from-a-wish-to-a-confirmed-transfer.md) how a transfer goes
 through them.
+
+Apps connect through WalletConnect only if the extension was built with `KIWI_WALLETCONNECT_PROJECT_ID`, from the
+environment or from `.env` in the main folder. The tests use an ID and a relay of their own.
 
 ## Rules for screens
 

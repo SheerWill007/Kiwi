@@ -540,3 +540,76 @@ describe('several pages', () => {
     ]);
   });
 });
+
+describe('permissions to move them', () => {
+  const OPENSEA = '0x1E0049783F008A0085193E00003D00cd54003c71';
+  const BROKEN = '0x9A1D00bEd7CD04BCDA516d721A596eb22Aac6834';
+  const permissions = () =>
+    within(screen.getByRole('region', { name: 'For NFTs on Ethereum' })).getAllByRole('listitem');
+
+  test('are listed with who has them, and can be taken back', async () => {
+    chain().allow(CARDS, FIRST, OPENSEA);
+    chain().allow(STAMPS, FIRST, BROKEN);
+    await connect(nft(), STAMP);
+    const { user } = await browser.open('/nfts');
+    await user.click(await screen.findByRole('link', { name: /^Who may take them/ }));
+    await shows('Permissions you gave');
+    await sees(/the 2 collections in your gallery about OpenSea, Magic Eden \(2024\), Blur/);
+    const [stamps, cards] = permissions();
+    expect(stamps?.textContent).toMatch(/^Kiwi StampsEverything in it, now and later/);
+    expect(stamps?.textContent).toMatch(/Thieves have found a way/);
+    expect(cards?.textContent).toMatch(/^Kiwi CardsEverything.*OpenSea, with this contract:0x1E00/);
+    expect(cards?.textContent).not.toMatch(/Thieves/);
+    expect(await problems()).toEqual([]);
+
+    await user.click(button('Take it back: Kiwi Cards, OpenSea'));
+    await shows('Take back this permission');
+    const who = screen.getByRole('region', { name: 'May no longer take your Kiwi Cards' });
+    expect(who.textContent).toContain(OPENSEA);
+    expect(main()).toContain('CollectionKiwi Cards, 0x5FbDB2…180aa3');
+    expect(main()).not.toContain('0 ETH');
+    expect(await problems()).toEqual([]);
+    await user.click(button('Take it back'));
+    await shows('Permission for Kiwi Cards');
+    expect(main()).toContain('Taken back from');
+    expect(chain().waiting()).toHaveLength(1);
+    chain().mine();
+    cleanup();
+    await browser.open('/permissions');
+    await sees(/Others can be missing here/);
+    expect(permissions()).toHaveLength(1);
+  });
+
+  test('for a single item end with nobody', async () => {
+    chain().allow(CARDS, FIRST, ALICE, 7n);
+    await connect(nft());
+    const { user } = await browser.open('/permissions');
+    await sees('Only the item with the number 7');
+    await sees(/asked the collection in your gallery about/);
+    await user.click(button('Take it back: Kiwi Cards #7, 0x3C44Cd…4293BC'));
+    await shows('Take back this permission');
+    await sees('Kiwi Cards #7');
+    expect(main()).not.toContain('0x0000');
+    await user.click(button('Take it back'));
+    await shows('Permission for Kiwi Cards #7');
+    await sees('Nobody may take it any longer.');
+    await user.click(link('Back'));
+    await sees('Nobody may take it any longer');
+    expect(await problems()).toEqual([]);
+  });
+
+  test('say what they are based on, also if that is nothing', async () => {
+    await browser.open('/permissions');
+    await sees('Your gallery on Ethereum is empty, so there was nothing to ask about.');
+    await sees(/A blockchain has no list of them. The optional server can keep one./);
+    expect(screen.queryByText(/Others can be missing here/)).toBeNull();
+  });
+
+  test('are unknown while nobody answers', async () => {
+    await connect(nft());
+    browser.internet.disconnect();
+    await browser.open('/permissions');
+    await sees('Kiwi could not ask Ethereum. Please try again later.');
+    expect(screen.queryByText('None that Kiwi knows of.')).toBeNull();
+  });
+});

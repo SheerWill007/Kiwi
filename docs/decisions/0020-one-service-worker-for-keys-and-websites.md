@@ -28,7 +28,9 @@ Signing stays in the service worker. What protects it is that only our own code 
   and tests list everything that the finished files can reach.
 - Messages of websites arrive through one function that accepts them only in one exact form. No name that a website sends
   is ever used to find a function.
-- What comes from websites is data for the wallet. It becomes text on a screen, or something that `wallet-core` checks
+- Messages of apps outside the browser ([0026](0026-apps-outside-the-browser.md)) are opened and read by a package that has
+  no key of an account, and then go the same way as those of websites.
+- What comes from websites and apps is data for the wallet. It becomes text on a screen, or something that `wallet-core` checks
   field by field.
 - Keys are opened for one signature and overwritten afterwards, as far as JavaScript can do that.
 

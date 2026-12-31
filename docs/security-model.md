@@ -12,13 +12,14 @@ make it secure.
 
 ## Where each secret lives
 
-| Secret                       | On disk                    | In memory                                                                                       | Removed                             |
-| ---------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Recovery phrase, private key | Only inside the vault      | Inside `wallet-core`, while signing or exporting. In the page, while the user types or reads it | Right after use, as far as possible |
-| Password                     | Never                      | While Argon2id runs                                                                             | Right after                         |
-| Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                                                                   | Right after                         |
-| Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked                                            | Lock, auto-lock, browser close      |
-| Session with the server      | Only inside the vault      | Service worker, while it asks. The server stores a hash                                         | Disconnecting, or after 30 days     |
+| Secret                       | On disk                    | In memory                                                                                       | Removed                              |
+| ---------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Recovery phrase, private key | Only inside the vault      | Inside `wallet-core`, while signing or exporting. In the page, while the user types or reads it | Right after use, as far as possible  |
+| Password                     | Never                      | While Argon2id runs                                                                             | Right after                          |
+| Wrapping key (from Argon2id) | Never                      | While it unwraps the data key                                                                   | Right after                          |
+| Data key                     | Only wrapped, in the vault | Service worker and `storage.session`, while unlocked                                            | Lock, auto-lock, browser close       |
+| Session with the server      | Only inside the vault      | Service worker, while it asks. The server stores a hash                                         | Disconnecting, or after 30 days      |
+| Key of a connected app       | Only inside the vault      | Service worker, while unlocked. The app has the same key                                        | Disconnecting, or after a quiet week |
 
 JavaScript cannot guarantee that memory is erased. Strings cannot be overwritten, and the engine may
 have made copies. `wallet-core` keeps secrets in byte arrays where it can and overwrites them after
@@ -40,14 +41,16 @@ use. That shortens the exposure, but it does not end it.
 
 ## Who can do what
 
-| Party                 | Can                                                                                    | Cannot                                            |
-| --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Web page              | Ask for anything, and see that Kiwi is installed                                       | See accounts before approval, or fake its origin  |
-| RPC node              | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients | Alter an approved transaction, or get a signature |
-| Optional server       | Show wrong prices, history or pictures, see which accounts connected and from where    | Receive a secret, sign, or stop the user sending  |
-| Web app host          | Show wrong information, and ask for signatures like any site                           | Get a key, because the web app has none           |
-| Extension release     | Replace the extension's code                                                           | Nothing limits this one. See the threat model     |
-| Malware on the device | Read anything while the wallet is unlocked                                             | Open a locked vault that has a strong password    |
+| Party                   | Can                                                                                          | Cannot                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Web page                | Ask for anything, and see that Kiwi is installed                                             | See accounts before approval, or fake its origin  |
+| App outside the browser | Ask for the same as a web page, and claim to be anybody                                      | See accounts before approval, or prove who it is  |
+| Relay of WalletConnect  | See the IP address, when Kiwi is used and which messages belong together, and hold them back | Read, change or invent a message                  |
+| RPC node                | Lie about balances and fees, refuse service, log IP addresses, accounts and recipients       | Alter an approved transaction, or get a signature |
+| Optional server         | Show wrong prices, history or pictures, see which accounts connected and from where          | Receive a secret, sign, or stop the user sending  |
+| Web app host            | Show wrong information, and ask for signatures like any site                                 | Get a key, because the web app has none           |
+| Extension release       | Replace the extension's code                                                                 | Nothing limits this one. See the threat model     |
+| Malware on the device   | Read anything while the wallet is unlocked                                                   | Open a locked vault that has a strong password    |
 
 ## Rules
 
@@ -102,6 +105,8 @@ use. That shortens the exposure, but it does not end it.
 - Collections that nobody vouches for wait outside the gallery, without pictures and without web addresses. See
   [decision 0024](decisions/0024-unknown-collections-wait-outside.md).
 - A transfer that would take anything besides the item is not prepared.
+- Kiwi asks collections who may take the user's NFTs, and says what that answer is based on. Taking a permission back is
+  tried out first. See [decision 0028](decisions/0028-who-may-take-nfts.md).
 
 **Websites**
 
@@ -117,6 +122,19 @@ use. That shortens the exposure, but it does not end it.
 - Two scripts run inside websites. They hold nothing, import nothing, and can only pass messages on. See
   [decision 0017](decisions/0017-how-websites-talk-to-kiwi.md).
 
+**Apps outside the browser**
+
+- Everything that an app asks goes through the same queue, window and rules as the requests of websites. See
+  [decision 0026](decisions/0026-apps-outside-the-browser.md).
+- Nobody can say who an app is. Kiwi repeats what it says as its own words, and never vouches for it.
+- Only the user can start a connection, by pasting a link. It is good for five minutes and for one question.
+- Everything between an app and Kiwi is encrypted with a key that only the two of them have. A message that somebody has
+  changed is thrown away.
+- An app that gets no yes for about a week is disconnected. Kiwi talks to the relay only while the wallet is unlocked and
+  something is connected.
+- `packages/walletconnect` cannot reach a key of an account. Two of its files reach a server, each only its own. See
+  [decision 0025](decisions/0025-a-walletconnect-client-of-our-own.md).
+
 **Networks**
 
 - A server is used only with HTTPS or on this computer, and only after it has said the right chain ID.
@@ -130,11 +148,13 @@ use. That shortens the exposure, but it does not end it.
 
 - Nothing is asked until the user enters the address of a server, and then only for accounts that they connect.
 - What an account signs to connect names this server and works once. The wallet writes the text itself.
-- Names and settings for other devices are encrypted before they leave, with a key that comes from the recovery phrase.
-  See [decision 0015](decisions/0015-names-on-several-devices.md).
+- Names, settings and connections for other devices are encrypted before they leave, with keys that come from the recovery
+  phrase. See decisions [0015](decisions/0015-names-on-several-devices.md) and
+  [0027](decisions/0027-connections-on-other-devices.md).
 - No column of the database can hold a secret of a wallet, and a test looks for one. Leaving deletes every row.
 - The logs contain no address, session or name. A test with the real programs searches them.
-- Permissions to spend a token can only be taken back with Kiwi, never given.
+- Permissions to take tokens or NFTs can only be taken back in Kiwi's own screens. Giving one needs a website or an app
+  that asks for it.
 
 **Extension**
 
@@ -143,8 +163,8 @@ use. That shortens the exposure, but it does not end it.
 - It asks for two permissions: `storage` for the vault, and `alarms` for the auto-lock. A third one, `notifications`,
   is asked for only when the user turns messages on. Its two scripts on all websites with HTTPS are why Chrome warns that
   it could read and change data there.
-- The list of transfers, of tokens and of connected websites is part of the encrypted vault. So are the address of the
-  optional server and the sessions there.
+- The list of transfers, of tokens and of connected websites and apps is part of the encrypted vault. So are the address of
+  the optional server and the sessions there.
 - The service worker answers Kiwi's own pages and, through a separate door, websites. Chrome says who is asking. Requests
   that open the vault or change a setting are not behind that second door.
 - Addresses and account names stay out of the browser history. Chrome keeps the address and title of every

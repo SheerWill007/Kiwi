@@ -11,6 +11,7 @@ import type {
   OwnWords,
   RefusalReason,
   Sent,
+  SentCollection,
   SentItem,
   ServerReport,
   ServicesErrorCode,
@@ -24,12 +25,14 @@ import type {
   WalletErrorCode,
   WalletView,
 } from '@kiwi-wallet/wallet-core';
+import type { WalletConnectErrorCode } from '@kiwi-wallet/walletconnect';
 
 export type {
   Caution,
   Network,
   NotificationChoice,
   RefusalReason,
+  SentCollection,
   SentItem,
   SentStatus,
   ServerReport,
@@ -150,6 +153,10 @@ const REQUESTS = {
   chooseCollection: { contract: 'text', isShown: 'flag' },
   /** `name` is only for the activity. What gets signed is the number. */
   prepareNftTransfer: { contract: 'text', id: 'text', name: 'text', to: 'text', amount: 'text' },
+  /** Who may move NFTs of the account without asking, as far as Kiwi can find that out. */
+  getNftPermissions: {},
+  /** Takes such a permission back. An empty `id` stands for the whole collection. */
+  prepareNftRevoke: { contract: 'text', id: 'text', operator: 'text' },
 
   // These need the optional server. Without one they only say that there is none.
   connectServices: { server: 'text' },
@@ -170,11 +177,15 @@ const REQUESTS = {
   /** Stops on this device, or on every one and deletes what is on the server. */
   stopSync: { isEverywhere: 'flag' },
   syncNow: {},
+  /** What the user's other devices are connected with. Nothing if they exchange nothing. */
+  getOtherDevices: {},
+  /** Ends a connection of another device. That happens there, as soon as it is unlocked. */
+  endElsewhere: { device: 'text', connection: 'text' },
 
   // Websites. What they want comes from them, but only these requests of Kiwi's own pages can decide about it.
   /** What a website is waiting for, the oldest first. */
   getSiteRequest: {},
-  /** Finds out what a transaction or a permit would do. A transaction can only be approved after that. */
+  /** Finds out what a transaction or a signature would do. A transaction can only be approved after that. */
   examineSiteRequest: { id: 'text' },
   /**
    * Says yes. `choice` is the account that a website gets to see, or the ID of the transaction that was shown. It is
@@ -191,6 +202,13 @@ const REQUESTS = {
   setSiteAccount: { origin: 'text', address: 'text' },
   disconnectSite: { origin: 'text' },
   disconnectAllSites: {},
+
+  // Apps that are not in this browser. They talk to Kiwi through WalletConnect.
+  /** Follows a link that the user has copied from an app. Done when the app has asked, and Kiwi's window shows that. */
+  linkApp: { link: 'text' },
+  getLinkedApps: {},
+  setLinkedAppAccount: { topic: 'text', address: 'text' },
+  unlinkApp: { topic: 'text' },
 } as const satisfies Record<string, Record<string, keyof Kinds>>;
 
 export type RequestName = keyof typeof REQUESTS;
@@ -238,6 +256,8 @@ interface Answers {
   getNftPicture: string | null;
   findNfts: FoundNfts;
   prepareNftTransfer: Review;
+  getNftPermissions: NftPermissionsView;
+  prepareNftRevoke: Review;
 
   getPrices: PricesView;
   getPayments: PaymentsView;
@@ -245,12 +265,15 @@ interface Answers {
   getApprovals: ApprovalsView;
   findListedTokens: ListedTokenView[];
   getNotifications: NotificationChoice;
+  getOtherDevices: readonly OtherDeviceView[];
+  endElsewhere: readonly OtherDeviceView[];
 
   /** `null` if nobody is waiting. */
   getSiteRequest: SiteRequestView | null;
   examineSiteRequest: SiteReview;
   getSites: SiteView[];
   getSiteInTab: { readonly origin: string; readonly site: SiteView | null } | null;
+  getLinkedApps: LinkedAppView[];
 }
 
 /**
@@ -376,6 +399,30 @@ export interface NftNow {
 }
 
 /** Items of the user from one collection. */
+/** Somebody who may move NFTs of the account without asking. */
+export interface NftPermissionView {
+  readonly contract: string;
+  /** What the collection calls itself, or nothing. */
+  readonly collection: string;
+  /** The number of a single item. Empty for everything in the collection, now and later. */
+  readonly id: string;
+  readonly operator: string;
+  /** The marketplace that this contract belongs to, if Kiwi knows it. */
+  readonly marketplace: string | null;
+  /** Whether thieves have found a way to use that contract. */
+  readonly isBroken: boolean;
+}
+
+export interface NftPermissionsView {
+  /** The most dangerous ones first. */
+  readonly permissions: readonly NftPermissionView[];
+  /** How many collections Kiwi has asked, and about which marketplaces. */
+  readonly collections: number;
+  readonly marketplaces: readonly string[];
+  /** Who has said which collections there are. */
+  readonly source: NftsView['source'];
+}
+
 export interface FoundNfts {
   readonly contract: string;
   /** What the collection calls itself, or nothing. */
@@ -399,14 +446,18 @@ export type ActivityEntry = Pick<
   'hash' | 'from' | 'nonce' | 'kind' | 'recipient' | 'token' | 'amount' | 'sentAt' | 'status'
 > & {
   readonly symbol: string;
-  /** The NFT that was sent. */
+  /** The NFT that was sent, or that nobody may move any longer. */
   readonly item: SentItem | null;
+  /** The collection that a permission was for. */
+  readonly collection: SentCollection | null;
   readonly block: number | null;
   readonly fee: string | null;
   /** Why the network refused it. */
   readonly reason: RefusalReason | null;
   /** The website that wanted this, as its origin. */
   readonly site: string | null;
+  /** Whether only an app itself says that it is this website, because it is not in this browser. */
+  readonly isClaimed: boolean;
 };
 
 /** What the user has to see before they approve. It describes the transaction that will be signed. */
@@ -422,12 +473,52 @@ export interface Review {
   readonly token: TokenView | null;
   readonly amount: string;
   readonly symbol: string;
-  /** The NFT that is sent. */
+  /** The NFT that is sent, or that nobody may move any longer. Then the recipient is nobody. */
   readonly item: SentItem | null;
+  /** The collection that a permission is for. */
+  readonly collection: SentCollection | null;
   /** In the currency of the network: what it will probably cost, and the most it may. */
   readonly fee: string;
   readonly highestFee: string;
   readonly cautions: readonly SiteCaution[];
+}
+
+/** An app that may see an account, through WalletConnect. */
+export interface LinkedAppView {
+  /** Names the connection. */
+  readonly topic: string;
+  /** What it says about itself. */
+  readonly name: string;
+  readonly origin: string | null;
+  readonly account: string;
+  readonly networks: readonly string[];
+  /** Milliseconds since 1970. */
+  readonly connectedAt: number;
+  /** When it is over, unless the user approves something for it until then. */
+  readonly expiresAt: number;
+  /** Whether the app has heard of the connection. */
+  readonly isReached: boolean;
+}
+
+/** Another device with the same wallet, and what may see an account there. */
+export interface OtherDeviceView {
+  readonly device: string;
+  /** Such as "Chrome on Windows". */
+  readonly name: string;
+  /** When it has said this, in milliseconds since 1970. */
+  readonly toldAt: number;
+  readonly connections: readonly {
+    readonly id: string;
+    readonly kind: 'site' | 'app';
+    /** What an app calls itself. Empty for a website. */
+    readonly name: string;
+    readonly origin: string | null;
+    /** What this device calls the account, or `null` if it does not have it. */
+    readonly account: string | null;
+    readonly since: number;
+    /** Whether the user has ended it, and the other device does not know yet. */
+    readonly isEnding: boolean;
+  }[];
 }
 
 /** A website that may see an account. */
@@ -440,23 +531,50 @@ export interface SiteView {
   readonly connectedAt: number;
 }
 
-/** What a website is waiting for. The browser says which website it is. */
+/** Who is asking for something. */
+export type AskerView =
+  /** The browser says which website it is. */
+  | { readonly kind: 'site'; readonly origin: string }
+  /** An app that is not in this browser. It says this about itself, and Kiwi cannot check it. */
+  | {
+      readonly kind: 'app';
+      /** Can be empty. */
+      readonly name: string;
+      /** The website where it says that it is at home. */
+      readonly origin: string | null;
+    };
+
+/** What a website or an app is waiting for. */
 export interface SiteRequestView {
   readonly id: string;
-  readonly origin: string;
+  readonly asker: AskerView;
   /** How many others are waiting after this one. */
   readonly more: number;
-  /** Whether the user has said no to this website a moment ago. */
+  /** Whether the user has said no to them a moment ago. */
   readonly isInsistent: boolean;
   /** The account that this is about. For a new connection, the one in use. */
   readonly account: string;
   /** The network that this is about. */
   readonly network: { readonly chainId: number; readonly name: string };
+  /** What is odd about whoever asks, whatever it is that they want. */
+  readonly cautions: readonly SiteCaution[];
   readonly wish: SiteWish;
 }
 
 export type SiteWish =
   | { readonly kind: 'connect'; readonly cautions: readonly SiteCaution[] }
+  /** An app wants to connect through WalletConnect. */
+  | {
+      readonly kind: 'link';
+      /** The networks that it would use. */
+      readonly networks: readonly string[];
+      /**
+       * Networks that it needs and Kiwi does not have, in WalletConnect's words, such as `eip155:43114`. If there are
+       * any, it cannot be connected.
+       */
+      readonly missing: readonly string[];
+      readonly cautions: readonly SiteCaution[];
+    }
   | {
       readonly kind: 'message';
       /** `null` if it is no text. */
@@ -471,8 +589,8 @@ export type SiteWish =
       /** Who will use the signature, in their own words. */
       readonly domain: readonly TypedDataField[];
       readonly message: readonly TypedDataField[];
-      /** Whether it lets somebody spend a token. `examineSiteRequest` says more. */
-      readonly isPermit: boolean;
+      /** Lets somebody spend a token, or pays somebody. `examineSiteRequest` says more about both. */
+      readonly purpose: 'permit' | 'payment' | 'unknown';
       readonly cautions: readonly SiteCaution[];
     }
   /** `examineSiteRequest` says what it would do. */
@@ -483,11 +601,20 @@ export type SiteWish =
     }
   | { readonly kind: 'add-network'; readonly network: AddedNetwork };
 
-/** What Kiwi has found out about a transaction or a permit. All amounts are exact decimal numbers. */
+/** What Kiwi has found out about a transaction or a signature. All amounts are exact decimal numbers. */
 export interface SiteReview {
   /** Approves this one, once. */
   readonly id: string;
-  /** Absent for a permit, because nothing is sent. */
+  /** Only for a signature that pays somebody. Whoever has it can carry out the payment. */
+  readonly payment: {
+    readonly recipient: string;
+    /** Between which times that is possible, in milliseconds since 1970. `null` if there is no such limit. */
+    readonly after: number | null;
+    readonly before: number | null;
+    /** Whether nobody else than the recipient can do it. */
+    readonly isForRecipient: boolean;
+  } | null;
+  /** Absent for a signature, because nothing is sent. */
   readonly transaction: {
     readonly kind: Sent['kind'];
     /** Who gets it, or the contract. */
@@ -554,6 +681,12 @@ export type SiteCaution =
   | { readonly kind: 'hidden-characters'; readonly isDangerous: false }
   /** It signs the user in to another website. */
   | { readonly kind: 'other-site'; readonly isDangerous: true; readonly of: string }
+  /** It signs the user in to a website, and nobody can say whether the app belongs to it. */
+  | { readonly kind: 'unproven-site'; readonly isDangerous: true; readonly of: string }
+  /** WalletConnect's server has seen the app at another website than the one it names. */
+  | { readonly kind: 'seen-elsewhere'; readonly isDangerous: true; readonly of: string }
+  /** Others have reported the app to WalletConnect. */
+  | { readonly kind: 'reported'; readonly isDangerous: true }
   | { readonly kind: 'other-account'; readonly isDangerous: true }
   /** The signature is good on every network. */
   | { readonly kind: 'every-network'; readonly isDangerous: false }
@@ -575,8 +708,10 @@ export type SiteCaution =
 export type Answer<N extends RequestName> = N extends keyof Answers ? Answers[N] : null;
 
 export type WalletState = {
-  /** The origin of the website that has been waiting longest for a decision. */
-  readonly waiting: string | null;
+  /** Who has been waiting longest for a decision. */
+  readonly waiting: AskerView | null;
+  /** Whether this copy of Kiwi can connect apps through WalletConnect. */
+  readonly canLink: boolean;
 } & (
   | { readonly status: 'empty' }
   | { readonly status: 'locked' }
@@ -605,6 +740,7 @@ export interface ServicesView {
 
 export type ErrorCode =
   | WalletErrorCode
+  | WalletConnectErrorCode
   | NetworkErrorCode
   | ServicesErrorCode
   | TransferErrorCode

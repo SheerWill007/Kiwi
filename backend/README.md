@@ -1,7 +1,7 @@
 # The optional server
 
-Prices, payments that arrive, permissions to spend tokens, NFTs, news, and a place for encrypted names. Kiwi creates,
-signs and sends without it. There is no public server yet, so whoever wants these services runs this one.
+Prices, payments that arrive, permissions to spend tokens, NFTs, news, and a place for what the user's devices tell each
+other, encrypted. Kiwi creates, signs and sends without it. There is no public server yet, so whoever wants these services runs this one.
 
 It has not been audited, and it is meant for a few people. [Decision 0014](../docs/decisions/0014-the-optional-server.md)
 says what it learns about them.

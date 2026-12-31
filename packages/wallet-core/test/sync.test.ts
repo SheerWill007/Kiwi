@@ -8,7 +8,7 @@ import { hashMessage, recoverAddress } from 'viem';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import * as api from '../src/index.ts';
-import type { OpenWallet } from '../src/index.ts';
+import type { OpenWallet, SyncPlace } from '../src/index.ts';
 import { Signer } from '../src/signer.ts';
 import type { KdfSettings } from '../src/vault/kdf.ts';
 import { rejectionCode } from './errors.ts';
@@ -20,6 +20,7 @@ vi.mock('../src/vault/kdf.ts', async (load) => ({
     sha256(concatBytes(utf8ToBytes(password), salt)),
 }));
 
+const DEVICE = '00000000-0000-4000-8000-000000000001';
 const PASSWORD = 'a long enough password';
 const PHRASE = foundry.accounts[0]?.phrase ?? '';
 /** The bytes behind the phrase, turned into a key by Node's own cryptography. */
@@ -56,37 +57,64 @@ describe('the address for sync', () => {
 
 describe('names and settings', () => {
   const TEXT = '{"names":["Savings 🥝"]}';
+  const version = (number: number) => ({ kind: 'settings', version: number }) as const;
 
   test('can be read on another device with the same phrase, and nowhere else', async () => {
-    const sealed = await api.sealForSync(phone, TEXT, 3);
-    expect(await api.openFromSync(laptop, sealed, 3)).toBe(TEXT);
-    expect(await rejectionCode(api.openFromSync(stranger, sealed, 3))).toBe('sync-unreadable');
+    const sealed = await api.sealForSync(phone, TEXT, version(3));
+    expect(await api.openFromSync(laptop, sealed, version(3))).toBe(TEXT);
+    expect(await rejectionCode(api.openFromSync(stranger, sealed, version(3)))).toBe(
+      'sync-unreadable',
+    );
     expect(sealed).not.toContain(bytesToHex(utf8ToBytes('Savings')));
     // The same text never looks the same twice.
-    expect(await api.sealForSync(phone, TEXT, 3)).not.toBe(sealed);
+    expect(await api.sealForSync(phone, TEXT, version(3))).not.toBe(sealed);
   });
 
-  test('follow the written format, so that nobody depends on Kiwi to read them', async () => {
-    const bytes = hexToBytes(await api.sealForSync(phone, TEXT, 7));
-    const key = derived('kiwi-wallet/sync/contents/1');
-    const cipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
-    cipher.setAAD(utf8ToBytes('["kiwi-sync",1,7]'));
+  test.each<[string, SyncPlace, string, string]>([
+    [
+      'follow the written format',
+      { kind: 'settings', version: 7 },
+      'kiwi-wallet/sync/contents/1',
+      '["kiwi-sync",1,7]',
+    ],
+    [
+      'are kept apart from the connections of a device, which have a format as well',
+      { kind: 'connections', device: DEVICE, version: 7 },
+      'kiwi-wallet/sync/connections/1',
+      `["kiwi-connections",1,"${DEVICE}",7]`,
+    ],
+  ])('%s, so that nobody depends on Kiwi to read them', async (_, place, purpose, context) => {
+    const bytes = hexToBytes(await api.sealForSync(phone, TEXT, place));
+    const cipher = createDecipheriv('aes-256-gcm', derived(purpose), bytes.subarray(0, 12));
+    cipher.setAAD(utf8ToBytes(context));
     cipher.setAuthTag(bytes.subarray(-16));
     const text = Buffer.concat([cipher.update(bytes.subarray(12, -16)), cipher.final()]);
     expect(text.toString('utf8')).toBe(TEXT);
   });
 
   test('cannot be passed off as another version, or changed', async () => {
-    const sealed = await api.sealForSync(phone, TEXT, 3);
+    const sealed = await api.sealForSync(phone, TEXT, version(3));
     const changed = sealed.slice(0, -1) + (sealed.endsWith('0') ? '1' : '0');
-    for (const [text, version] of [
+    for (const [text, number] of [
       [sealed, 4],
       [changed, 3],
       [sealed.slice(0, 40), 3],
       ['', 3],
       ['no hexadecimal', 3],
     ] as const) {
-      expect(await rejectionCode(api.openFromSync(phone, text, version))).toBe('sync-unreadable');
+      const opened = api.openFromSync(phone, text, version(number));
+      expect(await rejectionCode(opened)).toBe('sync-unreadable');
+    }
+  });
+
+  test('of one device cannot be passed off as those of another', async () => {
+    const own = { kind: 'connections', device: DEVICE, version: 3 } as const;
+    const sealed = await api.sealForSync(phone, TEXT, own);
+    expect(await api.openFromSync(laptop, sealed, own)).toBe(TEXT);
+    const other = DEVICE.replace('1', '2');
+    for (const place of [{ ...own, device: other }, { ...own, version: 4 }, version(3)]) {
+      const opened = api.openFromSync(phone, sealed, place);
+      expect(await rejectionCode(opened)).toBe('sync-unreadable');
     }
   });
 });
@@ -94,7 +122,8 @@ describe('names and settings', () => {
 test('a wallet without a recovery phrase has no such address', async () => {
   const wallet = await api.importPrivateKey(PASSWORD, foundry.privateKey);
   expect(await rejectionCode(api.syncAddress(wallet))).toBe('phrase-missing');
-  expect(await rejectionCode(api.sealForSync(wallet, '{}', 1))).toBe('phrase-missing');
+  const sealed = api.sealForSync(wallet, '{}', { kind: 'settings', version: 1 });
+  expect(await rejectionCode(sealed)).toBe('phrase-missing');
 });
 
 describe('names from another device', () => {

@@ -19,9 +19,11 @@ type ServiceRequests = Pick<
   | 'connectServices'
   | 'disconnectAccount'
   | 'disconnectServices'
+  | 'endElsewhere'
   | 'findListedTokens'
   | 'getApprovals'
   | 'getNotifications'
+  | 'getOtherDevices'
   | 'getPayments'
   | 'getPortfolio'
   | 'getPrices'
@@ -38,6 +40,8 @@ interface Needs {
   readonly requireOpen: () => Promise<core.OpenWallet>;
   /** Changes the wallet and stores it. */
   readonly update: (change: (wallet: core.OpenWallet) => Promise<core.OpenWallet>) => Promise<null>;
+  /** What to call this device on the others. */
+  readonly nameDevice: () => Promise<string>;
 }
 
 const NATIVE_DECIMALS = 18;
@@ -54,6 +58,16 @@ const CHANGES_SHARED: ReadonlySet<RequestName> = new Set<RequestName>([
   'removeNetwork',
   'renameAccount',
   'setServer',
+]);
+
+/** After these, a website or an app may be connected in another way than before. */
+const CHANGES_CONNECTIONS: ReadonlySet<RequestName> = new Set<RequestName>([
+  'acceptSiteRequest',
+  'disconnectAllSites',
+  'disconnectSite',
+  'setLinkedAppAccount',
+  'setSiteAccount',
+  'unlinkApp',
 ]);
 
 const isSignedOut = (error: unknown) =>
@@ -236,7 +250,10 @@ export function serviceRequests(needs: Needs) {
 
     async startSync() {
       const server = await requireServer();
-      return new Later((inTurn) => sync.start(inTurn, server));
+      return new Later(async (inTurn) => {
+        await sync.start(inTurn, server);
+        return null;
+      });
     },
     async stopSync({ isEverywhere }) {
       const server = await requireServer();
@@ -244,7 +261,18 @@ export function serviceRequests(needs: Needs) {
     },
     async syncNow() {
       await requireOpen();
+      return new Later(async (inTurn) => {
+        await sync.run(inTurn);
+        return null;
+      });
+    },
+    async getOtherDevices() {
+      await requireOpen();
       return new Later((inTurn) => sync.run(inTurn));
+    },
+    async endElsewhere(ending) {
+      await requireOpen();
+      return new Later((inTurn) => sync.run(inTurn, [ending]));
     },
 
     // The same question for everybody, so it says nothing about what the user owns.
@@ -363,6 +391,7 @@ export function serviceRequests(needs: Needs) {
     /** Tells the other devices about a change. Nobody waits for that, and the next time makes up for a problem. */
     async afterwards(name: RequestName, inTurn: InTurn): Promise<void> {
       if (CHANGES_SHARED.has(name)) await sync.run(inTurn);
+      if (CHANGES_CONNECTIONS.has(name)) await sync.tell(inTurn);
     },
     /** How to hear about news for the account in use. Nothing while the wallet is locked or not connected. */
     async news(): Promise<NewsSource | null> {

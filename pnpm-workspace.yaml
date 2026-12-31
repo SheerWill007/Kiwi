@@ -24,6 +24,11 @@ catalog:
   vite: 8.4.6
   vitest: 5.1.2
 
+# viem asks for exactly 8.23.1, which has known flaws. This line can go once viem asks for a newer one. Kiwi itself does not
+# use that part of viem: only tests open a WebSocket in Node.
+overrides:
+  viem>ws: 8.23.4
+
 # Supply-chain rules. See docs/decisions/0003-dependency-policy.md.
 minimumReleaseAge: 4320 # 3 days, in minutes
 minimumReleaseAgeStrict: true

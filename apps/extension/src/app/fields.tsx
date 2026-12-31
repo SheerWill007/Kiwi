@@ -62,6 +62,21 @@ export function PhraseField(props: TextProps) {
   );
 }
 
+/** The link of an app. It holds the key of a line to that app, so the browser must not remember it. */
+export function LinkField() {
+  return (
+    <Field
+      label="Link from the app"
+      hint="It begins with wc: and is quite long."
+      error={useFieldError('link')}
+    >
+      {(control) => (
+        <Textarea name="link" rows={3} className="font-mono" {...SECRET} {...control} />
+      )}
+    </Field>
+  );
+}
+
 /** A private key. Hidden like a password, because it is pasted and not read. */
 export function KeyField() {
   return (

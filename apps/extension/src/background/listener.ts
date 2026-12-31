@@ -1,5 +1,6 @@
 import { NetworkError, ServicesError, TransferError } from '@kiwi-wallet/blockchain-sdk';
 import { WalletError } from '@kiwi-wallet/wallet-core';
+import { WalletConnectError } from '@kiwi-wallet/walletconnect';
 
 import { readRequest, type Reply, type Request } from '../protocol.ts';
 import { type InTurn, Later, ServiceError } from './requests.ts';
@@ -39,7 +40,14 @@ export function createListener(
 }
 
 /** Their messages are written for the user. */
-const KNOWN = [WalletError, NetworkError, ServicesError, TransferError, ServiceError] as const;
+const KNOWN = [
+  WalletError,
+  NetworkError,
+  ServicesError,
+  TransferError,
+  WalletConnectError,
+  ServiceError,
+] as const;
 
 async function attempt(action: () => Promise<unknown>): Promise<Reply> {
   try {

@@ -29,7 +29,8 @@ export function readItems(text: string): Items {
 
 const ACCOUNT_KINDS = { phrase: 'account', kiwi3: 'kiwi3', imported: undefined } as const;
 
-function keyOfAccount({ kind, number }: core.AccountView): string | undefined {
+/** The name of an account that means the same on every device. */
+export function keyOfAccount({ kind, number }: core.AccountView): string | undefined {
   const name = ACCOUNT_KINDS[kind];
   // An imported key exists on this device only.
   return name === undefined ? undefined : `${name} ${String(number)}`;

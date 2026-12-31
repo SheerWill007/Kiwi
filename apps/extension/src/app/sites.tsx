@@ -1,18 +1,48 @@
-import { useEffect, useState } from 'react';
+import { cn } from '@kiwi-wallet/ui';
+import { type ReactNode, useEffect, useState } from 'react';
+
+import type { AskerView } from '../protocol.ts';
 
 /** How a website is called on screen. One without encryption exists only on this computer, and shows it. */
 export const siteName = (origin: string): string => origin.replace(/^https:\/\//, '');
 
-/** The website that asks, as the browser reports it. It is the one thing here that no website can choose. */
-export function Site({ origin, note }: { readonly origin: string; readonly note?: string }) {
-  return (
-    <div className="border-l-2 border-kiwi pl-3.5">
-      <p className="text-sm text-moss">Website</p>
-      <p className="text-lg leading-snug font-medium break-all">{siteName(origin)}</p>
-      {note !== undefined && <p className="mt-0.5 text-sm text-moss">{note}</p>}
-    </div>
-  );
+/** Whoever asks, in a sentence. What an app calls itself is not a fact. */
+export function nameAsker(asker: AskerView): string {
+  if (asker.kind === 'site') return siteName(asker.origin);
+  const name = asker.origin === null ? asker.name : siteName(asker.origin);
+  return name === '' ? 'An app' : `An app that calls itself ${name}`;
 }
+
+/** Who is asking. The browser says which website it is, and that is the one thing here that no website can choose. */
+export const Asker = ({ asker, note }: { readonly asker: AskerView; readonly note?: string }) =>
+  asker.kind === 'site' ? (
+    <Named by="Website" name={siteName(asker.origin)} note={note} isSure />
+  ) : (
+    <Named by="App, through WalletConnect" name={asker.name || 'No name'} note={note}>
+      {asker.origin === null
+        ? 'It does not name a website.'
+        : `It says that it is ${siteName(asker.origin)}.`}
+    </Named>
+  );
+
+interface NamedProps {
+  readonly by: string;
+  readonly name: string;
+  readonly note: string | undefined;
+  readonly isSure?: boolean;
+  readonly children?: ReactNode;
+}
+
+const Named = ({ by, name, note, isSure = false, children }: NamedProps) => (
+  <div className={cn('border-l-2 pl-3.5', isSure ? 'border-kiwi' : 'border-edge')}>
+    <p className="text-sm text-moss">{by}</p>
+    <p className={cn('text-lg leading-snug font-medium', isSure ? 'break-all' : 'break-words')}>
+      {name}
+    </p>
+    {children !== undefined && <p className="break-words">{children}</p>}
+    {note !== undefined && <p className="mt-0.5 text-sm text-moss">{note}</p>}
+  </div>
+);
 
 const SETTLE = 600;
 
