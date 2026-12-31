@@ -1,6 +1,8 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
+import type { OtherDeviceView } from '../protocol.ts';
+import { deviceLists, type Ending } from './devices.ts';
 import type { InTurn } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 import { apply, collect, isSame, merge, readItems, writeItems } from './shared.ts';
@@ -13,6 +15,8 @@ interface Needs {
   readonly requireOpen: () => Promise<core.OpenWallet>;
   /** Changes the wallet and stores it. */
   readonly update: (change: (wallet: core.OpenWallet) => Promise<core.OpenWallet>) => Promise<null>;
+  /** What to call this device on the others. */
+  readonly nameDevice: () => Promise<string>;
 }
 
 export type Sync = ReturnType<typeof syncing>;
@@ -26,10 +30,11 @@ const hasCode = (error: unknown, code: sdk.ServicesErrorCode) =>
   error instanceof sdk.ServicesError && error.code === code;
 
 /**
- * Exchanges names and settings with the other devices of the user. The server in between only sees encrypted text:
- * the key comes from the recovery phrase, which every device has and no server ever gets.
+ * Exchanges names, settings and lists of connections with the other devices of the user. The server in between only
+ * sees encrypted text: the key comes from the recovery phrase, which every device has and no server ever gets.
  */
-export function syncing({ openServices, now, requireOpen, update }: Needs) {
+export function syncing({ openServices, now, requireOpen, update, nameDevice }: Needs) {
+  const devices = deviceLists({ now, requireOpen, update, nameDevice });
   const view = async () => core.viewWallet(await requireOpen());
   const turnOff = () => update((wallet) => changePart(wallet, 'sync', () => null));
   const save = (change: Partial<SyncSettings>) =>
@@ -44,6 +49,27 @@ export function syncing({ openServices, now, requireOpen, update }: Needs) {
     const text = sdk.signInText(server, address, 'metadata', challenge);
     const signature = await core.signForSync(wallet, new TextEncoder().encode(text));
     return services.signIn(address, 'metadata', challenge, signature);
+  }
+
+  /** The session, or a new one if its time is over. If the server has ended it, the user wanted that. */
+  async function withSession<T>(
+    inTurn: InTurn,
+    server: string,
+    ask: (services: sdk.Services, session: sdk.ServicesSession) => Promise<T>,
+  ): Promise<T | undefined> {
+    let session = readPart(await view(), 'sync')?.session;
+    if (!session) return undefined;
+    if (session.expiresAt - now() < SOON) {
+      const next = await signIn(server);
+      await inTurn(() => save({ session: next }));
+      session = next;
+    }
+    try {
+      return await ask(openServices(server), session);
+    } catch (error) {
+      if (hasCode(error, 'services-signed-out')) await inTurn(turnOff);
+      throw error;
+    }
   }
 
   /** Takes over what the others have changed, and returns what all of them should have now. */
@@ -67,22 +93,16 @@ export function syncing({ openServices, now, requireOpen, update }: Needs) {
   }
 
   /** One attempt. Says whether it is done, or whether another device was faster. */
-  async function exchange(inTurn: InTurn, server: string, sync: SyncSettings): Promise<boolean> {
-    const services = openServices(server);
-    let { session } = sync;
-    if (session.expiresAt - now() < SOON) {
-      const next = await signIn(server);
-      await inTurn(() => save({ session: next }));
-      session = next;
-    }
-    const remote = await services.metadata(session).catch(async (error: unknown) => {
-      if (hasCode(error, 'services-signed-out')) await inTurn(turnOff);
-      throw error;
-    });
+  async function exchange(
+    inTurn: InTurn,
+    services: sdk.Services,
+    session: sdk.ServicesSession,
+    sync: SyncSettings,
+  ): Promise<boolean> {
+    const remote = await services.metadata(session);
     if (!remote && sync.version > 0) {
       // The user has deleted it on another device. Bringing it back would be the opposite of what they wanted.
       await services.leave(session);
-      await inTurn(turnOff);
       throw new sdk.ServicesError(
         'services-signed-out',
         'Another device has deleted these settings.',
@@ -91,11 +111,15 @@ export function syncing({ openServices, now, requireOpen, update }: Needs) {
 
     const version = remote?.version ?? 0;
     const theirs = remote
-      ? readItems(await core.openFromSync(await requireOpen(), remote.contents, version))
+      ? readItems(await core.openFromSync(await requireOpen(), remote.contents, placeOf(version)))
       : {};
     const merged = await inTurn(() => takeOver(theirs, version));
     if (!merged || (remote && isSame(merged, theirs))) return true;
-    const contents = await core.sealForSync(await requireOpen(), writeItems(merged), version + 1);
+    const contents = await core.sealForSync(
+      await requireOpen(),
+      writeItems(merged),
+      placeOf(version + 1),
+    );
     try {
       await services.setMetadata(session, version, contents);
     } catch (error) {
@@ -106,38 +130,73 @@ export function syncing({ openServices, now, requireOpen, update }: Needs) {
     return true;
   }
 
-  /** Brings this device and the others to the same state. Does nothing if sync is off. */
-  async function run(inTurn: InTurn): Promise<null> {
+  /** Asks the server, as long as there is one and the user wants this. */
+  async function ifOn<T>(
+    inTurn: InTurn,
+    ask: (services: sdk.Services, session: sdk.ServicesSession, sync: SyncSettings) => Promise<T>,
+  ): Promise<T | undefined> {
+    const { server } = readPart(await view(), 'services');
+    if (server === null) return undefined;
+    return withSession(inTurn, server, async (services, session) => {
+      const sync = readPart(await view(), 'sync');
+      return sync ? ask(services, session, sync) : undefined;
+    });
+  }
+
+  /**
+   * Brings this device and the others to the same state, and says what the others are connected with. `more` are
+   * connections of theirs that the user has just ended. Does nothing if sync is off.
+   */
+  async function run(
+    inTurn: InTurn,
+    more: readonly Ending[] = [],
+  ): Promise<readonly OtherDeviceView[]> {
     for (let tries = 0; tries < TRIES; tries++) {
-      const now = await view();
-      const [{ server }, sync] = [readPart(now, 'services'), readPart(now, 'sync')];
-      if (server === null || !sync || (await exchange(inTurn, server, sync))) return null;
+      // The settings come first, because they show whether the user has deleted everything on another device.
+      const isDone = await ifOn(inTurn, (services, session, sync) =>
+        exchange(inTurn, services, session, sync),
+      );
+      if (isDone === undefined) return [];
+      if (!isDone) continue;
+      const others = await ifOn(inTurn, (services, session) =>
+        devices.exchange(inTurn, services, session, more),
+      );
+      return others ?? [];
     }
     throw new sdk.ServicesError('services-conflict', 'Other devices are faster. Please try again.');
   }
 
   return {
     run,
-    async start(inTurn: InTurn, server: string): Promise<null> {
+    /** Tells the others what this device is connected with, if that is something new. */
+    async tell(inTurn: InTurn): Promise<void> {
+      const sync = readPart(await view(), 'sync');
+      if (sync && (await devices.hasNews(sync))) await run(inTurn);
+    },
+    async start(inTurn: InTurn, server: string): Promise<void> {
       const session = await signIn(server);
-      const fresh = { session, version: 0, base: {}, skipped: [], syncedAt: 0 };
+      const device = crypto.randomUUID();
+      const fresh = { session, device, told: '', version: 0, base: {}, skipped: [], syncedAt: 0 };
       await inTurn(() => update((wallet) => changePart(wallet, 'sync', () => fresh)));
-      return run(inTurn);
+      await run(inTurn);
     },
     /** Stops here, or on every device. Only the second one deletes what is on the server. */
     async stop(inTurn: InTurn, server: string, isEverywhere: boolean): Promise<null> {
       const sync = readPart(await view(), 'sync');
-      if (sync) {
-        const services = openServices(server);
-        const ended = isEverywhere
-          ? services.leave(sync.session)
-          : // Without an answer, the session ends by itself. That is no reason to keep going here.
-            services.signOut(sync.session).catch(() => null);
-        await ended.catch((error: unknown) => {
+      const services = openServices(server);
+      if (sync && isEverywhere) {
+        await services.leave(sync.session).catch((error: unknown) => {
           if (!hasCode(error, 'services-signed-out')) throw error;
         });
+      } else if (sync) {
+        // Without an answer, the session ends by itself, and the list goes after a while. That is no reason to keep
+        // going here.
+        await services.deleteConnectedDapps(sync.session, sync.device).catch(() => null);
+        await services.signOut(sync.session).catch(() => null);
       }
       return inTurn(turnOff);
     },
   };
 }
+
+const placeOf = (version: number): core.SyncPlace => ({ kind: 'settings', version });

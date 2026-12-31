@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // For WebSocket, fetch and crypto. There is no document here, because no page uses this package directly.
+  "compilerOptions": { "lib": ["ES2023", "WebWorker"] },
+  "include": ["src"]
+}

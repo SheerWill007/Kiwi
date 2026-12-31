@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { readPermit } from '../src/permits.ts';
+import { readPermit, readSignedPayment } from '../src/permits.ts';
 
 const COIN = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const OTHER = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
@@ -56,5 +56,52 @@ describe('everything else', () => {
     ['a permit with nonsense for an amount', 'Permit', { spender: APP, value: 'all of it' }],
   ])('is not called a permit: %s', (_, kind, message) => {
     expect(read(kind, message)).toBeUndefined();
+  });
+});
+
+describe('a payment by signature, as in EIP-3009', () => {
+  const pay = (primaryType: string, change: object = {}, verifyingContract: unknown = COIN) =>
+    readSignedPayment({
+      primaryType,
+      domain: { name: 'USD Coin', version: '2', chainId: 1, verifyingContract },
+      message: {
+        from: ME.toLowerCase(),
+        to: APP,
+        value: '1500000',
+        validAfter: 0,
+        validBefore: '0x6b49d200',
+        nonce: `0x${'12'.repeat(32)}`,
+        ...change,
+      },
+    });
+
+  test.each([
+    ['TransferWithAuthorization', false],
+    ['ReceiveWithAuthorization', true],
+  ])('%s says who gets what, and until when', (kind, isForRecipient) => {
+    expect(pay(kind)).toEqual({
+      token: COIN,
+      from: ME,
+      to: APP,
+      amount: 1_500_000n,
+      after: 0n,
+      before: 1_800_000_000n,
+      isForRecipient,
+    });
+  });
+
+  test.each<[string, string, object?, unknown?]>([
+    ['another kind', 'CancelAuthorization'],
+    ['one without a recipient', 'TransferWithAuthorization', { to: undefined }],
+    ['one with nonsense for an amount', 'TransferWithAuthorization', { value: 'all of it' }],
+    ['one without an end', 'ReceiveWithAuthorization', { validBefore: null }],
+    ['one that names no token', 'TransferWithAuthorization', {}, 'USDC'],
+  ])('is not seen in %s', (_, kind, change, token) => {
+    expect(pay(kind, change, token)).toBeUndefined();
+  });
+
+  test('is no permission to spend, and a permission is no payment', () => {
+    expect(read('TransferWithAuthorization', { spender: APP, value: 1 })).toBeUndefined();
+    expect(pay('Permit', { spender: APP })).toBeUndefined();
   });
 });

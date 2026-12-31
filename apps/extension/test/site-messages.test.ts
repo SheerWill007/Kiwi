@@ -21,7 +21,8 @@ const ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 const OTHER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 const APP = 'https://app.example';
 
-const describeText = (text: string, origin = APP) => describeMessage(toHex(text), origin, ME);
+const site = (origin: string) => ({ kind: 'site', origin }) as const;
+const describeText = (text: string, origin = APP) => describeMessage(toHex(text), site(origin), ME);
 const kinds = (text: string, origin?: string) =>
   describeText(text, origin).cautions.map(({ kind }) => kind);
 
@@ -42,7 +43,7 @@ describe('a message', () => {
     ['a zero', '0x68650068'],
     ['an escape character', '0x1b5b33316d'],
   ])('with %s is called unreadable, and never shown as text', (_, bytes) => {
-    expect(describeMessage(bytes, APP, ME)).toEqual({
+    expect(describeMessage(bytes, site(APP), ME)).toEqual({
       kind: 'message',
       text: null,
       bytes,
@@ -51,7 +52,7 @@ describe('a message', () => {
   });
 
   test('that is empty is an empty text', () => {
-    expect(describeMessage('0x', APP, ME)).toMatchObject({ text: '', cautions: [] });
+    expect(describeMessage('0x', site(APP), ME)).toMatchObject({ text: '', cautions: [] });
   });
 
   test.each([
@@ -111,8 +112,8 @@ describe('typed data', () => {
   const chainId = { name: 'chainId', type: 'uint256' };
 
   test('that Kiwi cannot explain says so', () => {
-    const { isPermit, cautions, title } = describeTypedData(data([chainId], { chainId: 1 }), 1);
-    expect({ isPermit, title }).toEqual({ isPermit: false, title: 'Mail' });
+    const { purpose, cautions, title } = describeTypedData(data([chainId], { chainId: 1 }), 1);
+    expect({ purpose, title }).toEqual({ purpose: 'unknown', title: 'Mail' });
     expect(cautions).toEqual([{ kind: 'unknown-purpose', isDangerous: false }]);
   });
 

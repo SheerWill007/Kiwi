@@ -20,7 +20,7 @@ import {
   toText,
 } from './contents.ts';
 import { checkName, freeName, nameLike } from './names.ts';
-import { openSync, sealSync, syncSigner } from './sync.ts';
+import { openSync, sealSync, type SyncPlace, syncSigner } from './sync.ts';
 
 /** An unlocked wallet. The functions here take one and return a new one. They keep nothing themselves. */
 export interface OpenWallet {
@@ -342,12 +342,16 @@ export function signForSync(wallet: OpenWallet, message: Uint8Array): Promise<He
 }
 
 /** Encrypts a text that only a wallet with the same recovery phrase can read. */
-export function sealForSync(wallet: OpenWallet, text: string, version: number): Promise<string> {
-  return withEntropy(wallet, (entropy) => sealSync(entropy, text, version));
+export function sealForSync(wallet: OpenWallet, text: string, place: SyncPlace): Promise<string> {
+  return withEntropy(wallet, (entropy) => sealSync(entropy, text, place));
 }
 
-export function openFromSync(wallet: OpenWallet, sealed: string, version: number): Promise<string> {
-  return withEntropy(wallet, (entropy) => openSync(entropy, sealed, version));
+export function openFromSync(
+  wallet: OpenWallet,
+  sealed: string,
+  place: SyncPlace,
+): Promise<string> {
+  return withEntropy(wallet, (entropy) => openSync(entropy, sealed, place));
 }
 
 async function withEntropy<T>(wallet: OpenWallet, use: (entropy: Bytes) => Promise<T>): Promise<T> {

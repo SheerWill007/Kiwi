@@ -27,10 +27,12 @@ flowchart TD
   web[apps/web] --> ui
   ext --> core[packages/wallet-core]
   ext --> sdk[packages/blockchain-sdk]
+  ext --> wc[packages/walletconnect]
   web --> sdk
   ui --> types[packages/shared-types]
   core --> types
   sdk --> types
+  wc --> types
   api[backend/rust-api] -. generates .-> types
   api --> common[backend/common]
   indexer[backend/blockchain-indexer] --> common
@@ -40,6 +42,7 @@ flowchart TD
 | ---------------- | ------------------------------------------------------- | ---------------------------------------------------- |
 | `wallet-core`    | Phrases, keys, vault encryption, signing                | Touch the network, storage, DOM or browser           |
 | `blockchain-sdk` | Networks, balances, fees, simulation, broadcasting      | Receive, hold or derive a key                        |
+| `walletconnect`  | Talks to apps outside the browser, through a relay      | See a key of an account, or keep anything            |
 | `ui`             | Design tokens and components                            | Import `wallet-core` or `blockchain-sdk`             |
 | `shared-types`   | API types generated from the Rust API, shared contracts | Contain behaviour                                    |
 | `apps/*`         | Wire the packages together for one platform             | Contain wallet logic of their own                    |
@@ -49,7 +52,7 @@ Lint enforces what each package may import, and tests check that it does. `walle
 described in [decision 0002](decisions/0002-wallet-core-boundary.md). Keeping behaviour out of
 `shared-types` and wallet logic out of the apps is left to review.
 
-Only the extension's service worker calls `wallet-core` and `blockchain-sdk`. The pages that draw the interface
+Only the extension's service worker calls `wallet-core`, `blockchain-sdk` and `walletconnect`. The pages that draw the interface
 send it requests and get back names, addresses and amounts. That keeps keys out of them, except for a phrase or key that
 the user asked to see. The pages cannot connect to anything themselves.
 
@@ -157,6 +160,38 @@ the browser reports. Questions that only read something get their answer at once
 Decisions [0017](decisions/0017-how-websites-talk-to-kiwi.md), [0018](decisions/0018-what-a-website-may-do.md) and
 [0019](decisions/0019-what-the-user-sees-before-a-yes.md) have the details.
 
+### App outside the browser
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App
+  participant Relay as Relay of WalletConnect
+  participant SW as Service worker
+  App->>User: Link with a key for one question
+  User->>SW: Pastes the link
+  SW->>Relay: Whatever comes for this key, please
+  App->>Relay: May I connect? (encrypted)
+  Relay->>SW: The same
+  SW->>User: Kiwi's own window: who it says it is, which networks
+  User->>SW: Yes, with this account
+  SW->>SW: Agree on a new key, store the connection encrypted
+  SW->>Relay: Yes, and what the app may use (encrypted)
+  Relay->>App: The same
+  loop Until one of them ends it, or about a week after the last yes
+    App->>Relay: Request (encrypted)
+    Relay->>SW: The same
+    SW->>User: Like the request of a website
+    User->>SW: Yes or no
+    SW->>Relay: Answer (encrypted)
+    Relay->>App: The same
+  end
+```
+
+From the moment that a request is open, it goes the same way as the request of a website, with the same rules. Only
+nobody can say who the app is. Decisions [0025](decisions/0025-a-walletconnect-client-of-our-own.md) and
+[0026](decisions/0026-apps-outside-the-browser.md) have the details.
+
 ### Optional backend
 
 ```mermaid
@@ -185,7 +220,8 @@ sequenceDiagram
 The backend answers with display data only. Nothing it returns can change what gets signed, and no
 endpoint accepts a recovery phrase, private key or wallet password. The user decides for every account whether it
 connects. [Decision 0014](decisions/0014-the-optional-server.md) covers what the server may know,
-[0015](decisions/0015-names-on-several-devices.md) the encrypted exchange of names between devices, and
+[0015](decisions/0015-names-on-several-devices.md) the encrypted exchange of names between devices,
+[0027](decisions/0027-connections-on-other-devices.md) that of connections, and
 [0016](decisions/0016-how-the-server-finds-payments.md) how the indexer works.
 
 ### NFTs

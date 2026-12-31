@@ -48,6 +48,10 @@ pub async fn forget(pool: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query!("DELETE FROM users WHERE last_seen_on < current_date - 90")
         .execute(pool)
         .await?;
+    // A device that is gone. One that is still in use writes its list again now and then.
+    sqlx::query!("DELETE FROM connected_dapps WHERE updated_at < now() - interval '90 days'")
+        .execute(pool)
+        .await?;
     sqlx::query!("DELETE FROM audit_events WHERE happened_at < now() - interval '180 days'")
         .execute(pool)
         .await?;

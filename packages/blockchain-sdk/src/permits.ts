@@ -25,6 +25,42 @@ export function readPermit({ primaryType, domain, message }: Data): Grant[] | un
   return undefined;
 }
 
+/** A payment that somebody else carries out later, with a signature of the owner (EIP-3009). */
+export interface SignedPayment {
+  readonly token: Address;
+  readonly from: Address;
+  readonly to: Address;
+  readonly amount: bigint;
+  /** Seconds since 1970. Before that and after that, the token refuses it. */
+  readonly after: bigint;
+  readonly before: bigint;
+  /** Whether nobody else than the recipient can carry it out. */
+  readonly isForRecipient: boolean;
+}
+
+/** Reads a payment by signature, as USDC and others have them. `undefined` if it is something else. */
+export function readSignedPayment({
+  primaryType,
+  domain,
+  message,
+}: Data): SignedPayment | undefined {
+  const isForRecipient = primaryType === 'ReceiveWithAuthorization';
+  if (!isForRecipient && primaryType !== 'TransferWithAuthorization') return undefined;
+  try {
+    return {
+      token: toAddress(domain['verifyingContract']),
+      from: toAddress(message['from']),
+      to: toAddress(message['to']),
+      amount: toAmount(message['value']),
+      after: toAmount(message['validAfter']),
+      before: toAmount(message['validBefore']),
+      isForRecipient,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** EIP-2612, and what DAI had before that. The token itself checks the signature. */
 function readTokenPermit(domain: Data['domain'], message: Data['message']): Grant {
   const token = toAddress(domain['verifyingContract']);

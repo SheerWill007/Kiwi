@@ -611,6 +611,189 @@
         ]
       }
     },
+    "/api/v1/connected-dapps": {
+      "get": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "The encrypted connections of every device",
+        "operationId": "getConnectedDapps",
+        "responses": {
+          "200": {
+            "description": "One list for each device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceLists"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/connected-dapps/{device}": {
+      "put": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Replace the encrypted connections of a device",
+        "operationId": "setConnectedDapps",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "description": "Made up by the device",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDeviceList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "This is not hexadecimal, or empty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No device has such a name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This is not based on the latest version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 64 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "metadata"
+        ],
+        "summary": "Delete the encrypted connections of a device",
+        "operationId": "deleteConnectedDapps",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "description": "Made up by the device",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Nothing is left"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No device has such a name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "tags": [
@@ -1111,6 +1294,50 @@
           }
         }
       },
+      "DeviceList": {
+        "type": "object",
+        "description": "The list of one device",
+        "required": [
+          "device",
+          "version",
+          "contents",
+          "updatedAt"
+        ],
+        "properties": {
+          "contents": {
+            "type": "string",
+            "description": "Encrypted by the wallet, in hexadecimal."
+          },
+          "device": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grows with every change."
+          }
+        }
+      },
+      "DeviceLists": {
+        "type": "object",
+        "required": [
+          "lists"
+        ],
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceList"
+            },
+            "description": "The latest first."
+          }
+        }
+      },
       "ErrorBody": {
         "type": "object",
         "description": "The one shape every failed request returns.",
@@ -1426,6 +1653,25 @@
             }
           }
         }
+      },
+      "NewDeviceList": {
+        "type": "object",
+        "required": [
+          "basedOn",
+          "contents"
+        ],
+        "properties": {
+          "basedOn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that this one is based on, or 0 if there is none yet."
+          },
+          "contents": {
+            "type": "string",
+            "description": "Encrypted by the wallet, in hexadecimal."
+          }
+        },
+        "additionalProperties": false
       },
       "NewMetadata": {
         "type": "object",
@@ -1887,7 +2133,7 @@
     },
     {
       "name": "metadata",
-      "description": "Encrypted names and settings"
+      "description": "What the wallet has encrypted for its other devices"
     },
     {
       "name": "public",

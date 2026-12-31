@@ -14,14 +14,17 @@ allows an optional exchange of these through the server. The server must not be 
   networks that the user added, and which tokens they added or hid. **Never:** a key, the phrase, the password, an
   address of an account, an imported account, or the user's own servers. A network whose server address has anything
   after the host stays on its device as well, because that is often a personal key.
-- **The wallet encrypts it first.** Two keys come from the bytes behind the phrase with HKDF-SHA256, through WebCrypto:
+  What each device is connected with is exchanged as well, in lists of their own
+  ([0027](0027-connections-on-other-devices.md)).
+- **The wallet encrypts it first.** Three keys come from the bytes behind the phrase with HKDF-SHA256, through WebCrypto:
 
-  | Purpose           | `info` of HKDF                | Used for                               |
-  | ----------------- | ----------------------------- | -------------------------------------- |
-  | Who is asking     | `kiwi-wallet/sync/identity/1` | Signing in, with an address of its own |
-  | What is exchanged | `kiwi-wallet/sync/contents/1` | AES-256-GCM, with a new random IV      |
+  | Purpose              | `info` of HKDF                   | Used for                               |
+  | -------------------- | -------------------------------- | -------------------------------------- |
+  | Who is asking        | `kiwi-wallet/sync/identity/1`    | Signing in, with an address of its own |
+  | What is exchanged    | `kiwi-wallet/sync/contents/1`    | AES-256-GCM, with a new random IV      |
+  | Lists of the devices | `kiwi-wallet/sync/connections/1` | The same                               |
 
-  Accounts are derived in another way (BIP-32), so neither of these can ever be the key of an account. Nothing has to be
+  Accounts are derived in another way (BIP-32), so none of these can ever be the key of an account. Nothing has to be
   typed on the second device, because both have the phrase already.
 
 - **The address that signs in is no account.** It holds no money and appears on no blockchain. The server is not told

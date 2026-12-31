@@ -7,6 +7,7 @@ mod account;
 mod app;
 mod auth;
 pub mod config;
+mod dapps;
 mod error;
 mod gate;
 mod health;
@@ -55,7 +56,7 @@ const MAX_BODY: usize = 600 * 1024;
         (name = "system", description = "Service status"),
         (name = "session", description = "Signing in with a signature of the wallet"),
         (name = "account", description = "What belongs to the account that signed in"),
-        (name = "metadata", description = "Encrypted names and settings"),
+        (name = "metadata", description = "What the wallet has encrypted for its other devices"),
         (name = "public", description = "The same for everybody"),
     )
 )]
@@ -95,6 +96,11 @@ fn api() -> OpenApiRouter<App> {
             metadata::get_metadata,
             metadata::set_metadata,
             metadata::delete_metadata
+        ))
+        .routes(routes!(dapps::get_connected_dapps))
+        .routes(routes!(
+            dapps::set_connected_dapps,
+            dapps::delete_connected_dapps
         ))
         .routes(routes!(prices::get_prices))
         .routes(routes!(tokens::find_tokens))

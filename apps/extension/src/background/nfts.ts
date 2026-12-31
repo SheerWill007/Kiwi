@@ -1,13 +1,20 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
-import type { NftsView, NftView, OtherCollection } from '../protocol.ts';
+import type { NftPermissionsView, NftsView, NftView, OtherCollection } from '../protocol.ts';
 import { type Handlers, type InTurn, Later } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
 
 type NftRequests = Pick<
   Handlers,
-  'addNfts' | 'chooseCollection' | 'findNfts' | 'getNft' | 'getNftPicture' | 'getNfts' | 'removeNft'
+  | 'addNfts'
+  | 'chooseCollection'
+  | 'findNfts'
+  | 'getNft'
+  | 'getNftPermissions'
+  | 'getNftPicture'
+  | 'getNfts'
+  | 'removeNft'
 >;
 
 interface Needs {
@@ -56,6 +63,7 @@ export function nftRequests({ connections, requireOpen, update, asAccount }: Nee
       ask: connections.to(network),
       isConnected: server !== null && sessions[view.selected] !== undefined,
       added: sdk.listAddedNfts(settings, chainId),
+      allowed: sdk.allowedIn(readPart(view, 'activity'), chainId, view.selected),
       choiceFor: (contract: sdk.Nft['contract']) => sdk.choiceFor(settings, chainId, contract),
     };
   }
@@ -93,10 +101,16 @@ export function nftRequests({ connections, requireOpen, update, asAccount }: Nee
     }
   }
 
-  async function search(inTurn: InTurn, place: Here, page: string): Promise<Page> {
+  /** Goes from page to page until there is enough, or no more. */
+  async function search(
+    inTurn: InTurn,
+    place: Here,
+    page: string,
+    isEnough: (nfts: Page['nfts']) => boolean,
+  ): Promise<Page> {
     let found = await askServer(inTurn, place, page);
     for (let asked = 1; asked < MOST_PAGES; asked += 1) {
-      if (found.next === null || found.nfts.some((nft) => isWanted(place, nft))) break;
+      if (found.next === null || isEnough(found.nfts)) break;
       const more = await askServer(inTurn, place, found.next);
       // What is there already stays, and the user can try to go on from here.
       if (more.source === 'failed') break;
@@ -150,7 +164,8 @@ export function nftRequests({ connections, requireOpen, update, asAccount }: Nee
     async getNfts({ page }) {
       const place = await here();
       return new Later(async (inTurn): Promise<NftsView> => {
-        const { nfts: served, next, source } = await search(inTurn, place, page);
+        const isSomething = (nfts: Page['nfts']) => nfts.some((nft) => isWanted(place, nft));
+        const { nfts: served, next, source } = await search(inTurn, place, page, isSomething);
         // What was added by hand comes first. The server may know some of it as well, and then it knows more.
         const byHand = page === '' ? place.added : [];
         const all = [
@@ -189,6 +204,42 @@ export function nftRequests({ connections, requireOpen, update, asAccount }: Nee
           amount: amount.toString(),
           total: collection.total === null ? null : collection.total.toString(),
           words: words ? withoutAddresses(words) : null,
+        };
+      });
+    },
+    async getNftPermissions() {
+      const place = await here();
+      const { ask, account, chainId, added, allowed } = place;
+      return new Later(async (inTurn): Promise<NftPermissionsView> => {
+        const { nfts: served, source } = await search(inTurn, place, '', () => false);
+        // Collections that only want to be noticed can say anything about permissions as well.
+        const items = [...added, ...served.filter((nft) => isWanted(place, nft))];
+        const collections = [...new Set([...items, ...allowed].map(({ contract }) => contract))];
+        const marketplaces = sdk.marketplacesOn(chainId);
+        const operators = [...marketplaces, ...allowed].map((one) =>
+          'operator' in one ? one.operator : one.address,
+        );
+        const found = await sdk.findNftPermissions(ask, account, { items, collections, operators });
+        const named = [...new Set(found.map(({ contract }) => contract))];
+        // Nothing depends on the names, so a problem there costs only them.
+        const names = await sdk.nameCollections(ask, named).catch(() => new Map<string, string>());
+        const permissions = found.map(({ contract, id, operator }) => {
+          const known = marketplaces.find(({ address }) => address === operator);
+          const name = names.get(contract) ?? items.find(isFrom(contract))?.collection ?? '';
+          return {
+            contract,
+            collection: sdk.hideWebAddresses(name),
+            id: id ?? '',
+            operator,
+            marketplace: known?.name ?? null,
+            isBroken: known?.isBroken ?? false,
+          };
+        });
+        return {
+          permissions: permissions.sort((one, other) => rank(one) - rank(other)),
+          collections: collections.length,
+          marketplaces: [...new Set(marketplaces.map(({ name }) => name))],
+          source,
         };
       });
     },
@@ -243,6 +294,11 @@ export function nftRequests({ connections, requireOpen, update, asAccount }: Nee
       ),
   };
 }
+
+const isFrom = (contract: string) => (nft: sdk.NftPlace) => nft.contract === contract;
+/** What is most dangerous comes first. */
+const rank = ({ isBroken, id }: { readonly isBroken: boolean; readonly id: string }) =>
+  isBroken ? 0 : id === '' ? 1 : 2;
 
 const isSame = (one: sdk.NftPlace) => (other: sdk.NftPlace) =>
   one.contract === other.contract && one.id === other.id;

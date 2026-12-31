@@ -24,6 +24,13 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'walletconnect',
+          environment: 'node',
+          include: ['packages/walletconnect/test/**/*.test.ts'],
+        },
+      },
+      {
+        test: {
           name: 'repo',
           environment: 'node',
           include: ['scripts/**/*.test.ts'],

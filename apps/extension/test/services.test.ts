@@ -29,6 +29,7 @@ const HASH = `0x${'ab'.repeat(32)}`;
 
 const directly: InTurn = (action) => action();
 const now = async <T>(later: Promise<Later<T>>) => (await later).run(directly);
+const placeOf = (version: number) => ({ kind: 'settings', version }) as const;
 const codeOf = (promise: Promise<unknown>) =>
   promise.then(
     () => 'no error',
@@ -574,19 +575,21 @@ describe('names and settings on several devices', () => {
       ...server.metadata,
     ];
     const wallet = await importPhrase(PASSWORD, PHRASE);
-    const { items, format } = JSON.parse(await openFromSync(wallet, contents, version)) as {
+    const { items, format } = JSON.parse(
+      await openFromSync(wallet, contents, placeOf(version)),
+    ) as {
       items: object;
       format: number;
     };
     const newer = JSON.stringify({ format, items: { ...items, 'contact 1': 'Alice' } });
-    const sealed = await sealForSync(wallet, newer, version + 1);
+    const sealed = await sealForSync(wallet, newer, placeOf(version + 1));
     server.metadata.set(address, { version: version + 1, contents: sealed });
 
     await sync(device);
     await change(device, 'renameAccount', { address: ME, name: 'Rent' });
     const last = [...server.metadata.values()][0] ?? { contents: '', version: 0 };
     expect(last.version).toBe(version + 2);
-    expect(JSON.parse(await openFromSync(wallet, last.contents, last.version))).toEqual({
+    expect(JSON.parse(await openFromSync(wallet, last.contents, placeOf(last.version)))).toEqual({
       format,
       items: { 'account 0': 'Rent', 'contact 1': 'Alice' },
     });

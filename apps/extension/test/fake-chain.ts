@@ -34,6 +34,7 @@ const GAS = 21_000n;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const TRANSFER_SINGLE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62';
 const APPROVAL = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
+const APPROVAL_FOR_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31';
 /** Kiwi puts this contract here while it tries something out. It answers with the balance of its caller. */
 const PROBE = '0x6b69776900000000000000000000000000000001';
 const same = (address: string) => address.toLowerCase();
@@ -59,6 +60,8 @@ interface Collection {
   readonly uri?: string;
   /** Whether it only says yes to a transfer, and does nothing of its own. */
   readonly pretends?: boolean;
+  /** Somebody who may move everything here from the start, whatever the owners say. */
+  readonly opensTo?: string;
 }
 const INTERFACES = { erc721: '0x80ac58cd', erc1155: '0xd9b67a26', list: '0x780e9d63' } as const;
 const text = (value: string) => encodeAbiParameters([{ type: 'string' }], [value]);
@@ -69,6 +72,8 @@ export function fakeChain(chainId: number) {
   const tokens = new Map<string, Token & { owned: Map<string, bigint> }>();
   /** For each item, how many of it somebody owns. */
   const collections = new Map<string, Collection & { items: Map<bigint, Map<string, bigint>> }>();
+  /** Who may move what in a collection: "collection owner operator" for all of it, "collection id" for an item. */
+  const allowed = new Map<string, string>();
   const used = new Map<string, number>();
   const contracts = new Set<string>();
   const programs = new Map<string, Program>();
@@ -114,11 +119,31 @@ export function fakeChain(chainId: number) {
     return { from, to, id, amount: typeof amount === 'bigint' ? amount : 1n };
   };
 
+  /** What a call would change about the permissions of a collection. An empty text takes one back. */
+  const permissionIn = (from: string, to: string, data?: Hex) => {
+    const call = collections.has(same(to)) ? readNftData(data) : undefined;
+    if (call?.functionName === 'setApprovalForAll') {
+      const [operator, isAllowed] = call.args;
+      const key = [to, from, operator].map(same).join(' ');
+      const topics = [APPROVAL_FOR_ALL, padHex(from as Hex), padHex(operator)];
+      const log = { address: to, topics, data: word(isAllowed ? 1n : 0n) };
+      return { key, operator: isAllowed ? same(operator) : '', log };
+    }
+    if (call?.functionName === 'approve') {
+      const [operator, id] = call.args;
+      const topics = [APPROVAL, padHex(from as Hex), padHex(operator), word(id)];
+      const log = { address: to, topics, data: '0x' };
+      return { key: `${same(to)} ${String(id)}`, operator: same(operator), log };
+    }
+    return undefined;
+  };
+
   /** Runs calls one after the other, on a copy of the balances. */
   function simulate(calls: readonly CallTo[]): object[] {
     const changes = new Map<string, bigint>();
     const add = (key: string, amount: bigint) =>
       changes.set(key, (changes.get(key) ?? 0n) + amount);
+    const permissions = new Map(allowed);
     return calls.map(({ from = '', to, data, value = '0x0' }) => {
       const [me, target] = [same(from), same(to)];
       const answer = (returnData: Hex, logs: readonly object[] = []) => ({
@@ -143,6 +168,17 @@ export function fakeChain(chainId: number) {
       const collection = collections.get(target);
       const item = collection && itemIn(data);
       if (collection?.pretends) return answer('0x', program?.logs);
+      const permission = permissionIn(from, to, data);
+      if (permission) {
+        permissions.set(permission.key, permission.operator);
+        return answer('0x', [permission.log, ...(program?.logs ?? [])]);
+      }
+      const isQuestion = ['getApproved', 'isApprovedForAll'].includes(
+        readNftData(data)?.functionName ?? '',
+      );
+      if (collection && isQuestion) {
+        return answer(askCollection(target, data ?? '0x', permissions));
+      }
       if (item) {
         const people = [item.from, item.to].map((one) => padHex(one));
         const isUnique = collection.standard === 'erc721';
@@ -160,7 +196,8 @@ export function fakeChain(chainId: number) {
         return answer(word(1n), [{ address: to, topics, data: word(call.args[1]) }]);
       }
       const transfer = transferIn(data) ?? { to, amount: BigInt(value) };
-      const address = token ? to : `0x${'e'.repeat(40)}`;
+      // Networks with EIP-7708 report their own currency at this address.
+      const address = token ? to : `0x${'f'.repeat(39)}e`;
       if (token) add(`${target} ${me}`, -transfer.amount);
       const topics = [TRANSFER, padHex(from as Hex), padHex(transfer.to as Hex)];
       return answer('0x', [{ address, topics, data: word(transfer.amount) }]);
@@ -168,11 +205,11 @@ export function fakeChain(chainId: number) {
   }
 
   /** What a collection answers. Like a real one, it says nothing about an item that does not exist. */
-  function askCollection(address: string, data: Hex): Hex {
+  function askCollection(address: string, data: Hex, permissions = allowed): Hex {
     const collection = collections.get(address);
     const call = readNftData(data);
     if (!collection || !call) return '0x';
-    const { standard, name, canList = false, uri = '', items } = collection;
+    const { standard, name, canList = false, uri = '', opensTo = '', items } = collection;
     const ownedBy = (owner: string) =>
       [...items].filter(([, owners]) => (owners.get(same(owner)) ?? 0n) > 0n).map(([id]) => id);
     switch (call.functionName) {
@@ -187,6 +224,13 @@ export function fakeChain(chainId: number) {
       case 'tokenURI':
       case 'uri':
         return text(uri);
+      case 'isApprovedForAll': {
+        const key = [address, ...call.args].map(same).join(' ');
+        const isOpen = same(call.args[1]) === same(opensTo);
+        return word(isOpen || (permissions.get(key) ?? '') !== '' ? 1n : 0n);
+      }
+      case 'getApproved':
+        return padHex((permissions.get(`${address} ${String(call.args[0])}`) ?? '0x') as Hex);
       case 'ownerOf': {
         const owners = [...(items.get(call.args[0]) ?? [])].filter(([, amount]) => amount > 0n);
         return owners[0] ? padHex(owners[0][0] as Hex) : '0x';
@@ -311,6 +355,11 @@ export function fakeChain(chainId: number) {
       collections.set(same(address), { ...collection, items: new Map(items) });
       contracts.add(same(address));
     },
+    /** Lets somebody move an item, or everything in a collection. */
+    allow: (collection: string, owner: string, operator: string, id?: bigint) => {
+      const key = id === undefined ? [collection, owner, operator] : [collection, String(id)];
+      allowed.set(key.map(same).join(' '), same(operator));
+    },
     balance,
     /** Makes a block out of everything that is waiting, and some empty ones after it. */
     mine: (more = 0) => {
@@ -320,7 +369,9 @@ export function fakeChain(chainId: number) {
         const transfer = transferIn(call.data);
         const item = itemIn(call.data);
         const owners = item && collections.get(same(call.to))?.items.get(item.id);
-        if (owners) move(owners, item.to, from, item.amount);
+        const permission = permissionIn(from, call.to, call.data);
+        if (permission) allowed.set(permission.key, permission.operator);
+        else if (owners) move(owners, item.to, from, item.amount);
         else if (token && transfer) move(token.owned, transfer.to, from, transfer.amount);
         else move(money, call.to, from, BigInt(call.value ?? 0));
         money.set(from, balance(from) - GAS * GWEI);

@@ -7,7 +7,12 @@ import ts from 'typescript';
 import tseslint from 'typescript-eslint';
 import { describe, expect, test } from 'vitest';
 
-import { BLOCKCHAIN_SDK_IMPORTS, WALLET_CORE_GLOBALS, WALLET_CORE_IMPORTS } from './boundaries.js';
+import {
+  BLOCKCHAIN_SDK_IMPORTS,
+  WALLET_CORE_GLOBALS,
+  WALLET_CORE_IMPORTS,
+  WALLETCONNECT_IMPORTS,
+} from './boundaries.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -236,10 +241,56 @@ describe('blockchain-sdk', () => {
   });
 });
 
+describe('walletconnect', () => {
+  const file = 'packages/walletconnect/src/probe.ts';
+
+  test('accepts its own files and the approved list', async () => {
+    const code = `
+      import type { Address } from '@kiwi-wallet/shared-types';
+      import { x25519 } from '@noble/curves/ed25519.js';
+      import { seal } from './channel.ts';
+      export const x = (address: Address) => [x25519, seal, address];
+    `;
+    expect(await brokenRules(file, code)).toEqual([]);
+  });
+
+  test.each([
+    `import '@kiwi-wallet/wallet-core';`,
+    `import '@kiwi-wallet/blockchain-sdk';`,
+    `import '../../wallet-core/src/index.ts';`,
+    `import '../../../apps/extension/src/background/service.ts';`,
+    `import { secp256k1 } from '@noble/curves/secp256k1.js';`,
+    `import { HDKey } from '@scure/bip32';`,
+    `import { privateKeyToAccount } from 'viem/accounts';`,
+    `import * as x from '@noble/curves/ed25519.js'; export { x };`,
+    `import SignClient from '@walletconnect/sign-client'; export { SignClient };`,
+    `/* eslint-disable */ import '@kiwi-wallet/wallet-core';`,
+  ])('has nothing to do with accounts, and nobody else to help: %s', async (code) => {
+    expect(await brokenRules(file, code)).toContain('kiwi/walletconnect-imports');
+  });
+
+  test.each(['fetch', 'WebSocket', 'XMLHttpRequest', 'navigator', 'globalThis', 'self'])(
+    'reaches servers in two files only, so %s is refused elsewhere',
+    async (name) => {
+      const code = `export const x = ${name};`;
+      expect(await brokenRules(file, code)).toContain('no-restricted-globals');
+      for (const allowed of ['relay', 'hint']) {
+        const way = `packages/walletconnect/src/${allowed}.ts`;
+        expect(await brokenRules(way, code)).not.toContain('no-restricted-globals');
+      }
+    },
+  );
+
+  test('lists only approved packages in package.json', async () => {
+    expect(await dependencies('walletconnect')).toSatisfy(areApproved(WALLETCONNECT_IMPORTS));
+  });
+});
+
 describe('ui and shared-types', () => {
   test.each([
     ['ui', '@kiwi-wallet/wallet-core'],
     ['ui', '@kiwi-wallet/blockchain-sdk'],
+    ['ui', '@kiwi-wallet/walletconnect'],
     ['ui', '../../wallet-core/src/index.ts'],
     ['shared-types', '@kiwi-wallet/wallet-core'],
     ['shared-types', 'viem'],
@@ -264,6 +315,7 @@ describe('where keys may be used', () => {
     `import '../../../../../packages/wallet-core/src/index.ts';`,
     `import { createWalletService } from '../../background/service.ts';`,
     `import '@kiwi-wallet/blockchain-sdk';`,
+    `import '@kiwi-wallet/walletconnect';`,
   ])('the pages of the extension refuse: %s', async (code) => {
     expect(await brokenRules(PAGE, code)).toContain('kiwi/extension-pages-imports');
   });
@@ -313,6 +365,7 @@ describe('where keys may be used', () => {
   test.each([
     `import { unlockWallet } from '@kiwi-wallet/wallet-core';`,
     `import '../../../packages/wallet-core/src/index.ts';`,
+    `import '@kiwi-wallet/walletconnect';`,
   ])('the web app refuses: %s', async (code) => {
     expect(await brokenRules('apps/web/src/probe.ts', code)).toContain('kiwi/web-imports');
   });
@@ -333,13 +386,19 @@ describe('every package', () => {
     }
   });
 
-  test.each(['ethers', '@web3modal/ethers', '@reown/appkit', '@reown/appkit-adapter-wagmi'])(
-    'refuses the banned package %s',
-    async (source) => {
-      const code = `import '${source}';`;
-      expect(await brokenRules('apps/web/src/probe.ts', code)).toContain('no-restricted-imports');
-    },
-  );
+  test.each([
+    'ethers',
+    '@web3modal/ethers',
+    '@reown/appkit',
+    '@reown/appkit-adapter-wagmi',
+    '@reown/walletkit',
+    '@walletconnect/sign-client',
+  ])('refuses the banned package %s', async (source) => {
+    const code = `import '${source}';`;
+    for (const file of ['apps/web/src/probe.ts', 'apps/extension/src/background/probe.ts']) {
+      expect(await brokenRules(file, code)).toContain('no-restricted-imports');
+    }
+  });
 });
 
 async function dependencies(name: string): Promise<string[]> {

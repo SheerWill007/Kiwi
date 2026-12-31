@@ -17,7 +17,7 @@ import { useHistory } from '../history.ts';
 import { isPopup, Screen, StepLink } from '../layout.tsx';
 import { useNetwork } from '../network.tsx';
 import { dollars, worth } from '../numbers.ts';
-import { siteName } from '../sites.tsx';
+import { nameAsker, siteName } from '../sites.tsx';
 import { Value } from '../value.tsx';
 import { ask, checkConnection, request, useOpenWallet, useWallet } from '../wallet.ts';
 import { History } from './Activity.tsx';
@@ -165,7 +165,7 @@ function Waiting() {
   return (
     <Notice>
       <p>
-        <span className="break-all">{siteName(waiting)}</span> is waiting for your answer.
+        <span className="break-words">{nameAsker(waiting)}</span> is waiting for your answer.
       </p>
       <Button
         variant="quiet"

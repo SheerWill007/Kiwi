@@ -33,8 +33,9 @@ export default defineConfig(
           paths: [{ name: 'ethers', message: 'Use viem.' }],
           patterns: [
             {
-              group: ['@web3modal/*', '@reown/appkit', '@reown/appkit-*'],
-              message: 'These are for dApps. A wallet uses @reown/walletkit.',
+              group: ['@web3modal/*', '@reown/*', '@walletconnect/*'],
+              message:
+                'Kiwi has a client of its own. See docs/decisions/0025-a-walletconnect-client-of-our-own.md.',
             },
           ],
         },

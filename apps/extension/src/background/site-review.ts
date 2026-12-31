@@ -36,20 +36,23 @@ export async function examineTransaction(
   const isTried = effects !== null;
   const { changes, items, grants } = effects ?? sdk.statedEffects(transaction);
 
-  const { kind, recipient, token, item } = sdk.describeTransaction(transaction);
+  const { kind, recipient, token, item, collection } = sdk.describeTransaction(transaction);
+  // What the activity will be about.
+  const contract = item?.contract ?? collection;
   const meaning = sdk.meaningOf(transaction);
   const named = await nameTokens(place, [
     token,
     ...[...changes, ...grants].map((one) => one.token),
   ]);
   const collections = await nameCollections(place, [
-    ...(item ? [item.contract] : []),
+    ...(contract ? [contract] : []),
     ...items.map(({ collection }) => collection),
     ...collectionsIn(grants),
   ]);
 
   // Anybody can make a collection, so what it does when an item moves is as unknown as the rest.
-  const isMystery = !isTried && ['call', 'create', 'transfer-item'].includes(meaning.kind);
+  const isMystery =
+    !isTried && ['call', 'create', 'release-item', 'transfer-item'].includes(meaning.kind);
   const isEmpty = changes.length + items.length === 0;
   // A contract can have permissions of its own kind, and then nothing here shows them.
   const isSilent = isTried && meaning.kind === 'call' && isEmpty && grants.length === 0;
@@ -76,7 +79,7 @@ export async function examineTransaction(
     priced,
     token: token && (named.get(token) ?? null),
     // Only the contract is asked. What an item calls itself would have to come from somewhere else.
-    ...(item && { names: { name: '', collection: collections.get(item.contract) ?? '' } }),
+    ...(contract && { names: { name: '', collection: collections.get(contract) ?? '' } }),
     findings: {
       transaction: {
         kind,
@@ -86,6 +89,7 @@ export async function examineTransaction(
         symbol: network.symbol,
         data: transaction.data,
       },
+      payment: null,
       // Without a trial, an empty list would sound as if nothing could happen.
       changes:
         !isTried && isEmpty
@@ -104,8 +108,50 @@ export async function examineTransaction(
   };
 }
 
-/** Finds out who could spend what with a signature. Nothing is sent, but it is worth as much as a transaction. */
-export async function examinePermit(place: Place, data: TypedData): Promise<Findings> {
+/** Finds out what somebody could do with a signature. Nothing is sent, but it is worth as much as a transaction. */
+export async function examineSignature(
+  place: Place,
+  data: TypedData,
+  account: Address,
+): Promise<Findings> {
+  const payment = sdk.readSignedPayment(data);
+  return payment ? examinePayment(place, payment, account) : examinePermit(place, data);
+}
+
+/** The recipient can be an app or a person, like with every other payment. */
+async function examinePayment(
+  place: Place,
+  { token, from, to, amount, after, before, isForRecipient }: sdk.SignedPayment,
+  account: Address,
+): Promise<Findings> {
+  const { ask, network, tokens, people } = place;
+  const named = await nameTokens(place, [token]);
+  const listed = tokens.map(({ address }) => address);
+  const cautions: SiteCaution[] = [
+    // The token would refuse it, so whoever asks for that wants something else.
+    ...(from === account ? [] : [{ kind: 'other-account', isDangerous: true } as const]),
+    ...sdk.compareRecipient(to, { people, tokens: [...listed, token] }),
+    ...(await sdk.inspectRecipient(ask, to)),
+    ...[...named.values()].flatMap((one) => aboutToken(one, network)),
+  ];
+  return {
+    transaction: null,
+    payment: { recipient: to, after: toTime(after), before: toTime(before), isForRecipient },
+    changes: amount === 0n ? [] : [viewChange({ token, amount: -amount }, named, network.symbol)],
+    items: [],
+    grants: [],
+    cautions: tidy(cautions),
+  };
+}
+
+/** Milliseconds since 1970, or `null` if that is not a time that anybody will see. */
+function toTime(seconds: bigint): number | null {
+  const time = Number(seconds) * 1000;
+  return seconds > 0n && time < LAST_DAY ? time : null;
+}
+const LAST_DAY = Date.UTC(2200, 0);
+
+async function examinePermit(place: Place, data: TypedData): Promise<Findings> {
   const all = sdk.readPermit(data) ?? [];
   // A permission for nothing takes an earlier one back.
   const grants = all.filter((grant) => grant.kind !== 'token' || grant.amount > 0n);
@@ -120,6 +166,7 @@ export async function examinePermit(place: Place, data: TypedData): Promise<Find
   ];
   return {
     transaction: null,
+    payment: null,
     changes: [],
     items: [],
     grants: grants.map((grant) => viewGrant(grant, named, collections)),

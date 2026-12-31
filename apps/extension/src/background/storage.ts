@@ -22,6 +22,10 @@ export interface Draft {
   readonly names?: ItemNames;
   /** The website that wants this, or `null` if it is the user's own idea. */
   readonly site: string | null;
+  /** Whether only an app itself says that it is this website, because it is not in this browser. */
+  readonly isClaimed?: true;
+  /** The question that this is the answer to. */
+  readonly question?: string;
   /** Milliseconds since 1970. */
   readonly createdAt: number;
 }

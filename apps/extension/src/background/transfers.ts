@@ -1,13 +1,13 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
-import type { Hex } from '@kiwi-wallet/shared-types';
+import type { Address, Hex } from '@kiwi-wallet/shared-types';
 
 import type { Review, SiteCaution } from '../protocol.ts';
 import { aboutFee, aboutToken, aboutWork, NATIVE_DECIMALS } from './cautions.ts';
 import { type Handlers, type InTurn, Later, ServiceError } from './requests.ts';
 import { changePart, readPart } from './settings.ts';
-import type { ItemNames, WalletStorage } from './storage.ts';
+import type { Draft, ItemNames, WalletStorage } from './storage.ts';
 
 type TransferRequests = Pick<
   Handlers,
@@ -20,6 +20,7 @@ type TransferRequests = Pick<
   | 'getTokens'
   | 'hideToken'
   | 'lookUpToken'
+  | 'prepareNftRevoke'
   | 'prepareNftTransfer'
   | 'prepareReplacement'
   | 'prepareRevoke'
@@ -77,7 +78,7 @@ export function transferRequests(needs: Needs) {
     tokens: readonly sdk.TokenView[],
     { transaction, fee, highestFee }: sdk.Priced,
     cautions: readonly SiteCaution[],
-    { site = null, names }: { readonly site?: string | null; readonly names?: ItemNames } = {},
+    { site = null, isClaimed, names }: Partial<Pick<Draft, 'site' | 'isClaimed' | 'names'>> = {},
   ): Promise<Review> {
     // The wallet may have been locked since.
     await requireOpen();
@@ -87,7 +88,7 @@ export function transferRequests(needs: Needs) {
     if (address !== null && !token && site === null) {
       throw new sdk.TransferError('token', 'This token is not in your list.');
     }
-    const { kind: does, recipient, amount, item } = describe(transaction, token, names);
+    const { kind: does, recipient, amount, ...about } = describe(transaction, token, names);
     const id = crypto.randomUUID();
     const packed = sdk.packTransaction(transaction);
     const shown = token && plainToken(token);
@@ -97,6 +98,7 @@ export function transferRequests(needs: Needs) {
       token: shown,
       ...(names && { names }),
       site,
+      ...(isClaimed && { isClaimed }),
       createdAt: now(),
     });
     return {
@@ -109,7 +111,8 @@ export function transferRequests(needs: Needs) {
       token,
       amount: sdk.formatAmount(amount, token?.decimals ?? NATIVE_DECIMALS),
       symbol: token?.symbol ?? network.symbol,
-      item: item ?? null,
+      item: about.item ?? null,
+      collection: about.collection ?? null,
       fee: sdk.formatAmount(fee, NATIVE_DECIMALS),
       highestFee: sdk.formatAmount(highestFee, NATIVE_DECIMALS),
       cautions,
@@ -133,21 +136,20 @@ export function transferRequests(needs: Needs) {
     const transaction = sdk.unpackTransaction(draft.transaction);
     // wallet-core refuses one that is for another network, or from an account that is not in the wallet.
     const { raw, hash } = await core.signTransaction(wallet, transaction, chainId);
-    const { kind, recipient, amount, item } = describe(transaction, draft.token, draft.names);
+    const { amount, ...described } = describe(transaction, draft.token, draft.names);
     const sent: sdk.Sent = {
       hash,
       chainId: transaction.chainId,
       from: transaction.from,
       nonce: transaction.nonce,
-      kind,
-      recipient,
+      ...described,
       token: draft.token,
       amount: amount.toString(),
-      ...(item && { item }),
       sentAt: now(),
       approval: id,
       status: 'pending',
       ...(draft.site === null ? {} : { site: draft.site }),
+      ...(draft.isClaimed && { isClaimed: draft.isClaimed }),
       open: { raw, transaction: draft.transaction },
     };
     // Before it is sent. If the browser stops now, Kiwi still knows about it and can find out more later.
@@ -334,8 +336,13 @@ export function transferRequests(needs: Needs) {
         const prepared = await sdk.prepareReplacement(ask, network, old, kind);
         const cautions = aboutFee(prepared, network);
         // Whoever cancels does so on their own account.
-        const site = kind === 'speed-up' ? (sent.site ?? null) : null;
-        const more = { site, ...(sent.item && { names: namesOf(sent.item) }) };
+        const wanted = kind === 'speed-up' && sent.site !== undefined ? sent : undefined;
+        const more = {
+          site: wanted?.site ?? null,
+          ...(wanted?.isClaimed && { isClaimed: wanted.isClaimed }),
+          ...(sent.item && { names: namesOf(sent.item) }),
+          ...(sent.collection && { names: { name: '', collection: sent.collection.name } }),
+        };
         return inTurn(() => review(kind, network, shown, prepared, cautions, more));
       });
     },
@@ -354,6 +361,31 @@ export function transferRequests(needs: Needs) {
         const prepared = await sdk.prepareRevoke(ask, network, permission, nonce);
         const cautions = [...aboutWork(prepared, network), ...aboutFee(prepared, network)];
         return inTurn(() => review('revoke', network, [token], prepared, cautions));
+      });
+    },
+
+    async prepareNftRevoke({ contract, id, operator }) {
+      const { ask, account, network, tokens, activity } = await here();
+      const listed = sdk.listTokens(tokens, network.chainId).map((token) => token.address);
+      return new Later(async (inTurn) => {
+        const permission = {
+          contract: sdk.checkRecipient(contract),
+          id: id === '' ? null : sdk.readNftId(id),
+          operator: sdk.checkRecipient(operator),
+        };
+        const nonce = sdk.nextNonce(activity, network.chainId, account);
+        const [priced, called] = await Promise.all([
+          sdk.prepareNftRevoke(ask, network, account, permission, nonce, listed),
+          sdk.nameCollections(ask, [permission.contract]).catch(() => new Map<Address, string>()),
+        ]);
+        const cautions: SiteCaution[] = [
+          ...(priced.isTried ? [] : [{ kind: 'untried', isDangerous: true } as const]),
+          ...aboutWork(priced, network),
+          ...aboutFee(priced, network),
+        ];
+        const collection = sdk.hideWebAddresses(called.get(permission.contract) ?? '');
+        const names = { name: '', collection };
+        return inTurn(() => review('revoke', network, [], priced, cautions, { names }));
       });
     },
 
@@ -377,12 +409,14 @@ export function transferRequests(needs: Needs) {
           amount: sdk.formatAmount(BigInt(amount), token?.decimals ?? NATIVE_DECIMALS),
           symbol: token?.symbol ?? network.symbol,
           item: rest.item ?? null,
+          collection: rest.collection ?? null,
           sentAt,
           status,
           block: rest.block ?? null,
           fee: rest.fee === undefined ? null : sdk.formatAmount(BigInt(rest.fee), NATIVE_DECIMALS),
           reason: rest.reason ?? null,
           site: rest.site ?? null,
+          isClaimed: rest.isClaimed ?? false,
         }));
     },
     async followActivity() {
@@ -425,9 +459,12 @@ function describe(
   transaction: Parameters<typeof sdk.describeTransaction>[0],
   token: sdk.Token | null,
   names: ItemNames = { name: '', collection: '' },
-): Pick<sdk.Sent, 'kind' | 'recipient' | 'item'> & { readonly amount: bigint } {
-  const { token: address, item, ...described } = sdk.describeTransaction(transaction);
+): Pick<sdk.Sent, 'kind' | 'recipient' | 'item' | 'collection'> & { readonly amount: bigint } {
+  const { token: address, item, collection, ...described } = sdk.describeTransaction(transaction);
   if (address !== null && !token) return { kind: 'call', recipient: address, amount: 0n };
+  if (collection) {
+    return { ...described, collection: { contract: collection, name: names.collection } };
+  }
   if (!item) return described;
   const { contract, id, amount } = item;
   const sent = { contract, id: id.toString(), amount: amount.toString(), ...namesOf(names) };

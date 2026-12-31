@@ -1,8 +1,8 @@
-import { readPermit } from '@kiwi-wallet/blockchain-sdk';
+import { readPermit, readSignedPayment } from '@kiwi-wallet/blockchain-sdk';
 import type { Address, Hex } from '@kiwi-wallet/shared-types';
 import { readTypedData, type TypedData, type TypedDataField } from '@kiwi-wallet/wallet-core';
 
-import type { SiteCaution, SiteWish } from '../protocol.ts';
+import type { AskerView, SiteCaution, SiteWish } from '../protocol.ts';
 
 type MessageWish = Extract<SiteWish, { kind: 'message' }>;
 type TypedDataWish = Extract<SiteWish, { kind: 'typed-data' }>;
@@ -34,14 +34,14 @@ export function showHidden(text: string): string {
 }
 
 /** What a message says, and what is wrong with it. */
-export function describeMessage(bytes: Hex, origin: string, account: Address): MessageWish {
+export function describeMessage(bytes: Hex, asker: AskerView, account: Address): MessageWish {
   const text = readText(toBytes(bytes));
   if (text === null) {
     const cautions = [{ kind: 'unreadable', isDangerous: true }] as const;
     return { kind: 'message', text, bytes, cautions };
   }
   const shown = showHidden(text);
-  const cautions: SiteCaution[] = [...checkSignIn(text, origin, account)];
+  const cautions: SiteCaution[] = [...checkSignIn(text, asker, account)];
   if (shown !== text) cautions.push({ kind: 'hidden-characters', isDangerous: false });
   return { kind: 'message', text: shown, bytes, cautions };
 }
@@ -65,14 +65,17 @@ const SIGN_IN =
 
 /**
  * A website could show the user the sign-in message of another one, and then use the signature there. The message
- * names the website it is for, and the browser says who is really asking.
+ * names the website it is for, and the browser says who is really asking. About an app outside the browser, nobody can
+ * say that. Even if it names the same website, it could be anybody.
  */
-function checkSignIn(text: string, origin: string, account: Address): SiteCaution[] {
+function checkSignIn(text: string, asker: AskerView, account: Address): SiteCaution[] {
   const [, domain, address] = SIGN_IN.exec(text) ?? [];
   if (domain === undefined || address === undefined) return [];
   const cautions: SiteCaution[] = [];
-  if (domain.toLowerCase() !== new URL(origin).host) {
-    cautions.push({ kind: 'other-site', isDangerous: true, of: showHidden(domain) });
+  const isOther = asker.origin === null || domain.toLowerCase() !== new URL(asker.origin).host;
+  if (isOther || asker.kind === 'app') {
+    const kind = isOther ? 'other-site' : 'unproven-site';
+    cautions.push({ kind, isDangerous: true, of: showHidden(domain) });
   }
   if (address.toLowerCase() !== account.toLowerCase()) {
     cautions.push({ kind: 'other-account', isDangerous: true });
@@ -83,9 +86,9 @@ function checkSignIn(text: string, origin: string, account: Address): SiteCautio
 /** What typed data says. wallet-core reads it, so that a screen shows exactly what the signature covers. */
 export function describeTypedData(input: TypedData, chainId: number): TypedDataWish {
   const { data, domain, message } = readTypedData(input, chainId);
-  const isPermit = readPermit(data) !== undefined;
+  const purpose = readSignedPayment(data) ? 'payment' : readPermit(data) ? 'permit' : 'unknown';
   const cautions: SiteCaution[] = [];
-  if (!isPermit) cautions.push({ kind: 'unknown-purpose', isDangerous: false });
+  if (purpose === 'unknown') cautions.push({ kind: 'unknown-purpose', isDangerous: false });
   if (!('chainId' in data.domain)) cautions.push({ kind: 'every-network', isDangerous: false });
   const [shownDomain, shownMessage] = [domain, message].map(showFields);
   if (JSON.stringify([domain, message]) !== JSON.stringify([shownDomain, shownMessage])) {
@@ -96,7 +99,7 @@ export function describeTypedData(input: TypedData, chainId: number): TypedDataW
     title: data.primaryType,
     domain: shownDomain ?? [],
     message: shownMessage ?? [],
-    isPermit,
+    purpose,
     cautions,
   };
 }

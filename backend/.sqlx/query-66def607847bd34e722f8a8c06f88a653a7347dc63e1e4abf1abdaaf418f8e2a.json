@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connected_dapps WHERE updated_at < now() - interval '90 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "66def607847bd34e722f8a8c06f88a653a7347dc63e1e4abf1abdaaf418f8e2a"
+}

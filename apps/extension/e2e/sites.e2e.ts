@@ -19,6 +19,7 @@ import contracts from '../../../packages/blockchain-sdk/test/contracts/test-toke
 import foundry from '../../../packages/wallet-core/test/vectors/foundry.json' with { type: 'json' };
 import { expectAccessible, expectNoProblems } from './accessibility.ts';
 import { Browser, type Page, waitFor } from './browser.ts';
+import { decisionsIn, says } from './decisions.ts';
 import { type Result, type SitePage, startSite, visitSite } from './site.ts';
 
 const EXTENSION = fileURLToPath(new URL('../dist', import.meta.url));
@@ -39,40 +40,14 @@ let node: Anvil;
 let urls: Awaited<ReturnType<typeof startSite>>;
 let site: SitePage;
 let other: SitePage;
+let kiwi: ReturnType<typeof decisionsIn>;
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-/** Asks the service worker something, as Kiwi's own pages do. */
-async function tell<T>(name: string, fields: object = {}): Promise<T> {
-  const message = JSON.stringify({ name, fields });
-  const reply = await wallet.evaluate<{ ok: boolean; answer: T }>(
-    `chrome.runtime.sendMessage(${message})`,
-  );
-  expect(reply, name).toMatchObject({ ok: true });
-  return reply.answer;
-}
-
-/** The window of Kiwi that shows what a website wants. */
-async function request(title: string): Promise<Page> {
-  const window = await browser.window('request.html');
-  await window.see('heading', title);
-  return window;
-}
-/** The button for yes works a moment after it has appeared, so that nobody clicks it by accident. */
-async function accept(window: Page, action: string): Promise<void> {
-  await waitFor(`the button "${action}" to work`, () =>
-    window.evaluate<true | undefined>(
-      `document.querySelector('[type=submit]:not([aria-disabled])') ? true : undefined`,
-    ),
-  );
-  await window.click('button', action);
-}
-const says = (page: Page, text: string) =>
-  waitFor(`"${text}"`, async () => ((await page.text()).includes(text) ? true : undefined));
-const noWindow = () =>
-  waitFor('the window to close', async () =>
-    (await browser.count('request.html')) === 0 ? true : undefined,
-  );
+const tell = <T>(name: string, fields?: object) => kiwi.tell<T>(name, fields);
+const request = (title: string) => kiwi.request(title);
+const accept = (window: Page, action: string) => kiwi.accept(window, action);
+const noWindow = () => kiwi.noWindow();
 /**
  * What a website gets once somebody has decided. Kiwi's window closes only after that, and nobody should take it for the
  * next one.
@@ -88,6 +63,7 @@ beforeAll(async () => {
   urls = await startSite();
   browser = await Browser.launch(EXTENSION, [OFFLINE, SMALL_SCREEN]);
   wallet = await browser.open('wallet.html');
+  kiwi = decisionsIn(browser, wallet);
   await wallet.see('link', 'Create a wallet');
   await tell('importPhrase', { phrase: PHRASE, password: PASSWORD });
   await wallet.see('link', 'Send');

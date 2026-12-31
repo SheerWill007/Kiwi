@@ -29,6 +29,8 @@ const FIELD_OF: Partial<Record<ErrorCode, string>> = {
   'account-exists': 'privateKey',
   'account-name': 'name',
   amount: 'amount',
+  'app-link': 'link',
+  'app-link-old': 'link',
   'network-exists': 'server',
   'network-name': 'name',
   'network-symbol': 'symbol',

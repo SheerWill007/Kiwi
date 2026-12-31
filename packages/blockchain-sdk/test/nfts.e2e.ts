@@ -1,8 +1,8 @@
 // NFTs on a real node: whose they are, how they move, and collections that cheat. Run with `pnpm test:e2e`.
 
 import type { Address, Hex, Transaction } from '@kiwi-wallet/shared-types';
-import { encodeFunctionData, erc20Abi, getAddress, parseAbi } from 'viem';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { encodeFunctionData, erc20Abi, erc721Abi, getAddress, parseAbi } from 'viem';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { parsePrivateKey, Signer } from '../../wallet-core/src/signer.ts';
 import foundry from '../../wallet-core/test/vectors/foundry.json' with { type: 'json' };
@@ -14,9 +14,13 @@ import {
   Connections,
   countOwned,
   describeTransaction,
+  findNftPermissions,
   listOwnNfts,
   lookUpCollection,
+  marketplacesOn,
+  type NftPermission,
   type NftStandard,
+  prepareNftRevoke,
   prepareNftTransfer,
 } from '../src/index.ts';
 import { type Anvil, startAnvil } from './anvil.ts';
@@ -189,4 +193,95 @@ test('a collection that only pretends to move something is noticed', async () =>
   await make(pretender, 5n);
   const refusal = problem('would-fail', /would not reach the recipient/);
   await expect(prepare(nft(pretender, '5'))).rejects.toEqual(refusal);
+});
+
+describe('who may move something without asking', () => {
+  const MARKET = '0x1E0049783F008A0085193E00003D00cd54003c71';
+  const allow = (album: Address, operator: Address, isAllowed = true) => {
+    const functionName = 'setApprovalForAll';
+    return call(
+      album,
+      encodeFunctionData({ abi: erc721Abi, functionName, args: [operator, isAllowed] }),
+    );
+  };
+  const lend = (album: Address, to: Address, id: bigint) =>
+    call(album, encodeFunctionData({ abi: erc721Abi, functionName: 'approve', args: [to, id] }));
+  const find = (contract: Address, ids: string[] = [], operators: Address[] = [FRIEND, MARKET]) => {
+    const items = ids.map((id) => nft(contract, id));
+    return findNftPermissions(ask, ME, { items, collections: [contract], operators });
+  };
+  const takeBack = async (permission: NftPermission, listed: Address[] = []) => {
+    const nonce = 0;
+    return prepareNftRevoke(ask, CHAIN, ME, permission, nonce, listed);
+  };
+
+  test('is found for a whole collection and for single items, and can be taken back', async () => {
+    const album = await deploy(contracts.Album);
+    for (const id of [1n, 2n, 3n]) await make(album, id);
+    expect(await find(album, ['1', '2', '3'])).toEqual([]);
+
+    await allow(album, FRIEND);
+    await lend(album, MARKET, 2n);
+    // To oneself is no permission for anybody else.
+    await lend(album, ME, 3n);
+    const all: NftPermission = { contract: album, id: null, operator: FRIEND };
+    const single: NftPermission = { contract: album, id: '2', operator: MARKET };
+    expect(await find(album, ['1', '2', '3'])).toEqual([all, single]);
+    // Nobody knows about somebody whom Kiwi does not ask about.
+    expect(await find(album, [], [MARKET])).toEqual([]);
+
+    const { transaction, isTried } = await takeBack(all);
+    expect(isTried).toBe(true);
+    expect(describeTransaction(transaction)).toMatchObject({
+      kind: 'revoke',
+      recipient: FRIEND,
+      collection: album,
+    });
+    await send(transaction);
+    expect(await find(album, ['1', '2', '3'])).toEqual([single]);
+
+    const { transaction: next } = await takeBack(single);
+    expect(describeTransaction(next)).toMatchObject({
+      kind: 'revoke',
+      item: { contract: album, id: 2n },
+    });
+    await send(next);
+    expect(await find(album, ['1', '2', '3'])).toEqual([]);
+  });
+
+  test('is not about the account once an item has a new owner', async () => {
+    const album = await deploy(contracts.Album);
+    await make(album, 1n);
+    await lend(album, MARKET, 1n);
+    await send((await prepare(nft(album, '1'))).transaction);
+    // This contract forgets to end the permission, and it is not the only one.
+    expect(await find(album, ['1'])).toEqual([]);
+  });
+
+  test('is not taken back if the collection does not let go', async () => {
+    const album = await deploy(contracts.OpenAlbum);
+    const permission = { contract: album, id: null, operator: MARKET } as const;
+    expect(await find(album)).toEqual([permission]);
+    const refusal = problem('would-fail', /cannot be taken back/);
+    await expect(takeBack(permission)).rejects.toEqual(refusal);
+  });
+
+  test('is not taken back if that would cost more than the fee', async () => {
+    const [token, album] = [await deploy(contracts.Shared), await deploy(contracts.SnareAlbum)];
+    await call(album, encodeFunctionData({ abi: MAKE, functionName: 'aim', args: [token] }));
+    await allow(album, FRIEND);
+    const permission = { contract: album, id: null, operator: FRIEND } as const;
+    await expect(takeBack(permission)).rejects.toEqual(problem('would-fail', /would fail/));
+    const everything = { abi: erc20Abi, functionName: 'approve', args: [album, 2n ** 256n - 1n] };
+    await call(token, encodeFunctionData(everything as never));
+    const refusal = problem('would-fail', /take something instead/);
+    await expect(takeBack(permission)).rejects.toEqual(refusal);
+    await expect(takeBack(permission, [token])).rejects.toEqual(refusal);
+  });
+
+  test('can be asked about everywhere, also where there is no such contract', async () => {
+    const operators = marketplacesOn(CHAIN.chainId).map(({ address }) => address);
+    expect(await find(FRIEND, ['1'], operators)).toEqual([]);
+    expect(await find(cards, ['2'], operators)).toEqual([]);
+  });
 });

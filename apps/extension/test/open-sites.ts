@@ -1,3 +1,6 @@
+import { Services } from '@kiwi-wallet/blockchain-sdk';
+
+import type { AppOptions } from '../../../packages/walletconnect/test/fake-app.ts';
 import { createListener } from '../src/background/listener.ts';
 import { takeTurns } from '../src/background/requests.ts';
 import { createWalletService } from '../src/background/service.ts';
@@ -5,6 +8,8 @@ import { createSiteListener } from '../src/background/site-listener.ts';
 import type { Answer, SiteEvent, SiteMessage, SiteReply } from '../src/page/wire.ts';
 import type { Answer as OwnAnswer, Fields, Reply, RequestName } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
+import type { fakeServices } from './fake-services.ts';
+import { fakeWalletConnect } from './fake-walletconnect.ts';
 import { fakeWindows } from './fake-windows.ts';
 import { memoryStorage } from './memory-storage.ts';
 
@@ -15,11 +20,20 @@ export const PHRASE = `${'test '.repeat(11)}junk`;
 export const ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 export const SECOND = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
 
+interface Options {
+  readonly hasWalletConnect?: boolean;
+  /** The optional server, for tests that need one. */
+  readonly server?: ReturnType<typeof fakeServices>;
+  /** What this device is called on the others. */
+  readonly name?: string;
+}
+
 /** Kiwi's service worker with everything around it in memory, asked by websites and by its own pages. */
-export async function openKiwi() {
+export async function openKiwi({ hasWalletConnect = false, server, name = 'Test' }: Options = {}) {
   const world = memoryStorage();
   const internet = fakeInternet(() => world.clock.now);
   const windows = fakeWindows();
+  const walletConnect = fakeWalletConnect(() => world.clock.now);
 
   let listen: ReturnType<typeof createListener>;
   let listenToSites: ReturnType<typeof createSiteListener>;
@@ -27,6 +41,7 @@ export async function openKiwi() {
   let inTurn: ReturnType<typeof takeTurns>;
   /** Everything that a new service worker does. Whatever was only in the memory of the old one is gone. */
   const restart = () => {
+    walletConnect.drop();
     inTurn = takeTurns();
     service = createWalletService({
       storage: world.storage,
@@ -34,6 +49,9 @@ export async function openKiwi() {
       windows,
       inTurn,
       now: () => world.clock.now,
+      walletConnect: hasWalletConnect ? walletConnect.way : null,
+      nameDevice: () => Promise.resolve(name),
+      ...(server && { openServices: (at) => new Services(at, { fetch: server.fetch }) }),
     });
     listen = createListener(service, OWN, inTurn);
     listenToSites = createSiteListener(service, OWN.id, inTurn);
@@ -49,9 +67,24 @@ export async function openKiwi() {
     return reply.answer as OwnAnswer<N>;
   }
 
-  /** Lets everything happen that nobody waits for. Encryption takes a moment, even here. */
+  /** Everything that something could still happen to. */
+  const look = () =>
+    [
+      world.disk.vault,
+      JSON.stringify([world.memory, windows.notes, walletConnect.notes]),
+      [...windows.notes.told.values()].flat().length,
+      internet.asked.length,
+      server?.asked.length,
+      walletConnect.relay.talk,
+    ].join();
+  /** Lets everything happen that nobody waits for, until nothing has changed for a moment. */
   async function rest(): Promise<void> {
-    for (let turns = 0; turns < 8; turns++) await new Promise((resolve) => setTimeout(resolve, 3));
+    for (let [quiet, before] = [0, '']; quiet < 8; quiet++) {
+      await new Promise((resolve) => setTimeout(resolve, 3));
+      const now = look();
+      if (now !== before) quiet = 0;
+      before = now;
+    }
   }
 
   let tabs = 0;
@@ -113,13 +146,38 @@ export async function openKiwi() {
     return site.answerTo(id);
   }
 
+  const { app } = walletConnect;
+
+  /** Connects an app, as the user would: they copy its link and say yes in the window. */
+  async function link(options: Partial<AppOptions> = {}, account = ME) {
+    const opened = await app(options);
+    await tell('linkApp', { link: opened.link });
+    const request = await tell('getSiteRequest', {});
+    await tell('acceptSiteRequest', { id: request?.id ?? '', choice: account });
+    await rest();
+    return opened;
+  }
+
   /** The browser says that a window was closed. */
   const windowClosed = async (window: number) => {
     await inTurn(() => service.windowClosed(window));
     await rest();
   };
 
-  return { ...world, internet, windows, windowClosed, restart, tell, rest, visit, connect };
+  return {
+    ...world,
+    internet,
+    windows,
+    walletConnect,
+    windowClosed,
+    restart,
+    tell,
+    rest,
+    visit,
+    connect,
+    app,
+    link,
+  };
 }
 
 export type Kiwi = Awaited<ReturnType<typeof openKiwi>>;

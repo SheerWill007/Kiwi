@@ -24,6 +24,10 @@ const CARDS = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const STAMPS = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const BAIT = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+const OPENSEA = '0x1E0049783F008A0085193E00003D00cd54003c71';
+/** What Magic Eden used in 2024, until thieves found a way to use it as well. */
+const BROKEN = '0x9A1D00bEd7CD04BCDA516d721A596eb22Aac6834';
+const NOBODY = '0x0000000000000000000000000000000000000000';
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const APPROVAL_FOR_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31';
 const ETHER = 10n ** 18n;
@@ -479,5 +483,158 @@ describe('sending one', () => {
     ['from no collection', { contract: ALICE }, 'nft'],
   ])('is refused for %s', async (_, change, code) => {
     expect(await codeOf(prepare(change))).toBe(code);
+  });
+});
+
+describe('permissions to move them', () => {
+  const add = (contract: string, id: string) => now(service.addNfts({ contract, id }));
+  const find = () => now(service.getNftPermissions({}));
+  const found = async () =>
+    (await find()).permissions.map(({ contract, id, operator }) => [contract, id, operator]);
+
+  test('are not looked for if there is nothing to ask about', async () => {
+    chain().allow(CARDS, ME, OPENSEA);
+    expect(await find()).toEqual({
+      permissions: [],
+      collections: 0,
+      marketplaces: ['OpenSea', 'Magic Eden (2024)', 'Blur', 'LooksRare', 'X2Y2', 'Rarible'],
+      source: 'off',
+    });
+  });
+
+  test('are found for marketplaces that Kiwi knows, the most dangerous ones first', async () => {
+    await add(CARDS, '');
+    await add(STAMPS, '5');
+    chain().allow(CARDS, ME, ALICE, 8n);
+    chain().allow(CARDS, ME, OPENSEA);
+    chain().allow(STAMPS, ME, BROKEN);
+    // Nobody asks about her for a whole collection, and an item of somebody else is theirs.
+    chain().allow(STAMPS, ME, ALICE);
+    chain().allow(CARDS, ALICE, BAIT, 9n);
+    expect(await find()).toMatchObject({
+      collections: 2,
+      permissions: [
+        {
+          contract: STAMPS,
+          collection: 'Kiwi Stamps',
+          id: '',
+          operator: BROKEN,
+          marketplace: 'Magic Eden (2024)',
+          isBroken: true,
+        },
+        {
+          contract: CARDS,
+          collection: 'Kiwi Cards',
+          id: '',
+          operator: OPENSEA,
+          marketplace: 'OpenSea',
+          isBroken: false,
+        },
+        { contract: CARDS, id: '8', operator: ALICE, marketplace: null, isBroken: false },
+      ],
+    });
+  });
+
+  test('are asked for on every page that the server has, but not for advertising', async () => {
+    await connect();
+    serve([bait()], 'more');
+    serve([bait('2'), nft()], null, 'more');
+    chain().allow(CARDS, ME, OPENSEA);
+    chain().addCollection(BAIT, { standard: 'erc721', name: 'Bait', opensTo: OPENSEA });
+    expect(await find()).toMatchObject({ collections: 1, source: 'server' });
+    expect(await found()).toEqual([[CARDS, '', OPENSEA]]);
+    // Unless the user wants to see it.
+    await service.chooseCollection({ contract: BAIT, isShown: true });
+    expect(await found()).toEqual([
+      [BAIT, '', OPENSEA],
+      [CARDS, '', OPENSEA],
+    ]);
+  });
+
+  test('are looked for without the server as well, and that is said', async () => {
+    await connect();
+    await add(CARDS, '7');
+    chain().allow(CARDS, ME, OPENSEA);
+    server.shown.nfts = {};
+    expect(await find()).toMatchObject({ source: 'failed', collections: 1 });
+    expect(await found()).toEqual([[CARDS, '', OPENSEA]]);
+  });
+
+  test('are never reported as none if the network does not answer', async () => {
+    await add(CARDS, '7');
+    internet.disconnect();
+    expect(await codeOf(find())).toBe('no-server');
+  });
+
+  describe('taking one back', () => {
+    const prepare = (change: object = {}) =>
+      now(service.prepareNftRevoke({ contract: CARDS, id: '', operator: OPENSEA, ...change }));
+
+    test('shows exactly what is signed, and ends it', async () => {
+      await add(CARDS, '7');
+      chain().allow(CARDS, ME, OPENSEA);
+      const review = await prepare();
+      const collection = { contract: CARDS, name: 'Kiwi Cards' };
+      expect(review).toMatchObject({
+        kind: 'revoke',
+        does: 'revoke',
+        from: ME,
+        recipient: OPENSEA,
+        token: null,
+        item: null,
+        collection,
+        cautions: [],
+      });
+      const hash = await now(service.approve({ id: review.id }));
+      const faster = await now(service.prepareReplacement({ hash, kind: 'speed-up' }));
+      expect(faster).toMatchObject({ does: 'revoke', recipient: OPENSEA, collection });
+      chain().mine();
+      await now(service.followActivity({}));
+      expect(await service.getActivity({})).toMatchObject([
+        { kind: 'revoke', status: 'confirmed', recipient: OPENSEA, item: null, collection },
+      ]);
+      expect(await found()).toEqual([]);
+    });
+
+    test('works for a single item, which nobody may move then', async () => {
+      await add(CARDS, '7');
+      chain().allow(CARDS, ME, ALICE, 7n);
+      expect(await found()).toEqual([[CARDS, '7', ALICE]]);
+      const review = await prepare({ id: '7', operator: ALICE });
+      const item = { contract: CARDS, id: '7', amount: '1', name: '', collection: 'Kiwi Cards' };
+      expect(review).toMatchObject({ does: 'revoke', recipient: NOBODY, item, collection: null });
+      await now(service.approve({ id: review.id }));
+      chain().mine();
+      expect(await found()).toEqual([]);
+      expect(await service.getActivity({})).toMatchObject([{ kind: 'revoke', item }]);
+    });
+
+    test('is refused if the collection does not let go, because it would cost a fee for nothing', async () => {
+      const owned = { 7: { [ME]: 1n } };
+      chain().addCollection(CARDS, { standard: 'erc721', name: 'Open', opensTo: OPENSEA }, owned);
+      await add(CARDS, '7');
+      expect(await found()).toEqual([[CARDS, '', OPENSEA]]);
+      expect(await codeOf(prepare())).toBe('would-fail');
+    });
+
+    test('is refused if the collection gives another permission instead', async () => {
+      const pad = (word: string) => `0x${word.slice(2).padStart(64, '0')}`;
+      const topics = [APPROVAL_FOR_ALL, ME, BAIT].map(pad);
+      chain().install(CARDS, { logs: [{ address: STAMPS, topics, data: pad('0x1') }] });
+      expect(await codeOf(prepare())).toBe('would-fail');
+    });
+
+    test('says so if nobody could try it out', async () => {
+      delete chain().answers['eth_simulateV1'];
+      expect((await prepare()).cautions).toEqual([{ kind: 'untried', isDangerous: true }]);
+    });
+
+    test.each([
+      ['no address', { contract: 'cards' }, 'recipient'],
+      ['nobody', { operator: '' }, 'recipient'],
+      ['half an item', { id: '0.5' }, 'nft-id'],
+    ])('is refused for %s', async (_, change, code) => {
+      expect(await codeOf(prepare(change))).toBe(code);
+    });
   });
 });

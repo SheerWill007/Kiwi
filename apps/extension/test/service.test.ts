@@ -133,7 +133,11 @@ describe('locking', () => {
   test('forgets the key and shows nothing', async () => {
     await service.lock({});
     expect(world.memory).toEqual({});
-    expect(await service.getState({})).toEqual({ status: 'locked', waiting: null });
+    expect(await service.getState({})).toEqual({
+      status: 'locked',
+      waiting: null,
+      canLink: false,
+    });
   });
 
   test('needs the password to open again', async () => {

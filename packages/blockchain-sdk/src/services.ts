@@ -119,6 +119,15 @@ export interface NftPage {
   readonly isCurrent: boolean;
 }
 
+/** What one of the user's devices has stored for the others. Only the wallet can read it. */
+export interface DeviceList {
+  readonly device: string;
+  readonly version: number;
+  readonly contents: string;
+  /** When it was stored, in milliseconds since 1970. */
+  readonly updatedAt: number;
+}
+
 export type NotificationChoice = ApiSchemas['Notifications'];
 
 /**
@@ -335,10 +344,10 @@ export class Services {
   /** The encrypted names and settings, or `null` if there are none yet. */
   metadata({ token }: ServicesSession): Promise<{ version: number; contents: string } | null> {
     return ifThere(
-      this.#ask({ method: 'GET', token }, 'metadata', ({ version, contents }) => {
-        if (typeof contents !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(contents)) throw nonsense();
-        return { version: readId(version), contents };
-      }),
+      this.#ask({ method: 'GET', token }, 'metadata', ({ version, contents }) => ({
+        version: readId(version),
+        contents: readSealed(contents),
+      })),
     );
   }
 
@@ -346,6 +355,37 @@ export class Services {
   setMetadata({ token }: ServicesSession, basedOn: number, contents: string): Promise<number> {
     const body: ApiSchemas['NewMetadata'] = { basedOn, contents };
     return this.#ask({ method: 'PUT', token, body }, 'metadata', ({ version }) => readId(version));
+  }
+
+  /** The encrypted connections of every device. `null` if this server is too old for them. */
+  connectedDapps({ token }: ServicesSession): Promise<DeviceList[] | null> {
+    return ifThere(
+      this.#ask({ method: 'GET', token }, 'connected-dapps', (value) =>
+        readList(value['lists'], readObject).map(({ device, version, contents, updatedAt }) => ({
+          device: readDevice(device),
+          version: readId(version),
+          contents: readSealed(contents),
+          updatedAt: readTime(updatedAt),
+        })),
+      ),
+    );
+  }
+
+  /** Stores the list of one device, unless there is a newer one. */
+  setConnectedDapps(
+    { token }: ServicesSession,
+    device: string,
+    basedOn: number,
+    contents: string,
+  ): Promise<number> {
+    const body: ApiSchemas['NewDeviceList'] = { basedOn, contents };
+    return this.#ask({ method: 'PUT', token, body }, `connected-dapps/${device}`, ({ version }) =>
+      readId(version),
+    );
+  }
+
+  deleteConnectedDapps({ token }: ServicesSession, device: string): Promise<null> {
+    return this.#ask({ method: 'DELETE', token }, `connected-dapps/${device}`, nothing);
   }
 
   #ask<T>(
@@ -428,6 +468,19 @@ function readTime(value: unknown): number {
   const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
   if (Number.isNaN(time)) throw nonsense();
   return time;
+}
+
+/** What the wallet has encrypted, in hexadecimal. */
+function readSealed(value: unknown): string {
+  if (typeof value !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(value)) throw nonsense();
+  return value;
+}
+
+function readDevice(value: unknown): string {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)) {
+    throw nonsense();
+  }
+  return value;
 }
 
 function readAddress(value: unknown): Address {

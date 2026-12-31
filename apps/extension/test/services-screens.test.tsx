@@ -14,6 +14,7 @@ import {
   PHRASE,
   shows,
 } from './open-app.tsx';
+import { openKiwi } from './open-sites.ts';
 
 vi.mock('../../../packages/wallet-core/src/vault/kdf.ts', async (load) => ({
   ...(await load<object>()),
@@ -425,6 +426,76 @@ describe('payments that arrive', () => {
   });
 });
 
+describe('what the other devices are connected with', () => {
+  const APP = 'https://app.example';
+  /** Another browser with the same wallet, connected with a website and an app. */
+  async function openOther() {
+    const other = await openKiwi({
+      hasWalletConnect: true,
+      server: browser.server,
+      name: 'Brave on a Mac',
+    });
+    await other.tell('connectServices', { server: browser.server.address });
+    await other.tell('startSync', {});
+    await other.tell('addAccount', {});
+    const second = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+    await other.tell('addImportedAccount', { privateKey: '46'.repeat(32) });
+    const state = await other.tell('getState', {});
+    const imported = state.status === 'unlocked' ? state.accounts.at(-1)?.address : undefined;
+    await other.connect(other.visit(APP), imported);
+    other.clock.now += 1000;
+    await other.link({ name: 'Swap', url: 'https://swap.example' }, second);
+    return other;
+  }
+  const startSync = async () => {
+    await connect();
+    await (await browser.service.startSync({})).run(directly);
+  };
+
+  test('can be ended from here, and says when that happens', async () => {
+    const other = await openOther();
+    await startSync();
+    const { user } = await browser.open('/sites');
+    await sees('On your other devices');
+    const device = part('Brave on a Mac');
+    expect(device.getByRole('heading').textContent).toMatch(/^Brave on a Mac, as of \d\d\//);
+    const [app, site] = device.getAllByRole('listitem').map(({ textContent }) => textContent);
+    expect(app).toMatch(/^SwapSays it is swap\.example\. Sees Account 2, since /);
+    expect(site).toMatch(/^app\.exampleSees an account that is only there, since /);
+    expect(await problems()).toEqual([]);
+
+    await user.click(device.getByRole('button', { name: 'Disconnect app.example' }));
+    await sees(/Ends as soon as that device is unlocked\.$/);
+    expect(device.queryByRole('button', { name: 'Disconnect app.example' })).toBeNull();
+    expect(device.getByRole('button', { name: 'Disconnect Swap' })).toBeDefined();
+    await other.tell('syncNow', {});
+    expect(await other.tell('getSites', {})).toEqual([]);
+  });
+
+  test('is not there for somebody who exchanges nothing, and nobody asks the server', async () => {
+    await openOther();
+    await connect();
+    await browser.open('/sites');
+    await sees(/To connect one, look for/);
+    expect(screen.queryByText('On your other devices')).toBeNull();
+    expect(browser.requests).not.toContain('getOtherDevices');
+  });
+
+  test('is unknown while the server does not answer', async () => {
+    await startSync();
+    browser.server.before.answer = () => Promise.reject(new TypeError('Failed to fetch'));
+    await browser.open('/sites');
+    await sees(/Kiwi can’t say what your other devices are connected with/);
+  });
+
+  test('is one click away from the permissions that stay', async () => {
+    const { user } = await browser.open('/sites');
+    await sees(/Disconnecting does not take back a permission/);
+    await user.click(link('See what you gave'));
+    await shows('Permissions you gave');
+  });
+});
+
 describe('permissions to spend a token', () => {
   const approval = {
     chainId: 1,
@@ -439,10 +510,11 @@ describe('permissions to spend a token', () => {
     await connect();
     browser.server.shown.approvals = [approval];
     const { user } = await browser.open('/settings');
-    await user.click(link('Who may spend your tokens'));
-    await sees(/^Up to 25 USDC in total, since 01\/01\/2027/);
+    await user.click(screen.getByRole('link', { name: /^Permissions you gave/ }));
+    await sees('Up to 25 USDC in total, since 01/01/2027');
+    await sees(/The server knows what you allowed since/);
     expect(await problems()).toEqual([]);
-    await user.click(button('Take it back'));
+    await user.click(button('Take it back: USDC, 0x3C44Cd…4293BC'));
     await shows('Take back this permission');
     expect(screen.getByRole('region', { name: 'May no longer spend your USDC' })).toBeDefined();
     expect(await problems()).toEqual([]);
@@ -460,15 +532,15 @@ describe('permissions to spend a token', () => {
     browser.server.shown.approvals = [{ ...approval, chainId: 137, isUnlimited: true }];
     const { user } = await browser.open('/permissions');
     await sees(/^All of it, now and later/);
-    expect(screen.queryByRole('button', { name: 'Take it back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Take it back/ })).toBeNull();
     await user.click(button('Switch to Polygon'));
-    await screen.findByRole('button', { name: 'Take it back' });
-    expect(heading()).toBe('Who may spend your tokens');
+    await screen.findByRole('button', { name: /^Take it back/ });
+    expect(heading()).toBe('Permissions you gave');
   });
 
   test('need the server', async () => {
     await browser.open('/permissions');
-    await sees('This needs the optional server.');
+    await sees(/A blockchain has no list of them. The optional server can keep one./);
     expect(link('See what that is')).toBeDefined();
   });
 });

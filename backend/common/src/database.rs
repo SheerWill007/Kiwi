@@ -186,11 +186,15 @@ mod tests {
         .fetch_all(&pool)
         .await
         .unwrap();
-        // The first is a picture that this server has drawn itself. The second is encrypted by the wallet, see
-        // docs/decisions/0015.
+        // The second is a picture that this server has drawn itself. The others are encrypted by the wallet, see
+        // docs/decisions/0015 and 0027.
         assert_eq!(
             open_ended,
-            ["nft_metadata.picture", "wallet_metadata.contents"]
+            [
+                "connected_dapps.contents",
+                "nft_metadata.picture",
+                "wallet_metadata.contents"
+            ]
         );
     }
 
@@ -202,6 +206,7 @@ mod tests {
               INSERT INTO accounts SELECT address, id FROM users;
               INSERT INTO user_sessions SELECT id, id, decode(repeat('22', 32), 'hex'), now(), now() + '1 day' FROM users;
               INSERT INTO wallet_metadata SELECT id, 1, '\x00' FROM users;
+              INSERT INTO connected_dapps SELECT id, id, 1, '\x00' FROM users;
               INSERT INTO notification_preferences SELECT id FROM users;
               INSERT INTO audit_events SELECT id, id, 'signed_in' FROM users;
               INSERT INTO transactions SELECT address, 1, decode(repeat('33', 32), 'hex'), 'pending' FROM users;
@@ -221,7 +226,8 @@ mod tests {
 
         let left = sqlx::query_scalar!(
             r#"SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM user_sessions)
-                    + (SELECT count(*) FROM wallet_metadata) + (SELECT count(*) FROM notification_preferences)
+                    + (SELECT count(*) FROM wallet_metadata) + (SELECT count(*) FROM connected_dapps)
+                    + (SELECT count(*) FROM notification_preferences)
                     + (SELECT count(*) FROM transactions) + (SELECT count(*) FROM token_transfers)
                     + (SELECT count(*) FROM token_approvals) + (SELECT count(*) FROM native_balances)
                     + (SELECT count(*) FROM nft_metadata)

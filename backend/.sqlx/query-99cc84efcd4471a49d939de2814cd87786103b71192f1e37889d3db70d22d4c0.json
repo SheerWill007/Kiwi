@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connected_dapps WHERE user_id = $1 AND device IN (\n             SELECT device FROM connected_dapps WHERE user_id = $1 AND device <> $2\n             ORDER BY updated_at DESC, device OFFSET $3\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99cc84efcd4471a49d939de2814cd87786103b71192f1e37889d3db70d22d4c0"
+}

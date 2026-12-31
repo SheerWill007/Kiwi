@@ -44,7 +44,7 @@ export function requireOnlyAccounts([permissions]: readonly unknown[]): void {
   }
 }
 
-/** Methods for which the user has to decide something, once the website is connected. */
+/** Methods for which the user has to decide something. An app that is not in this browser can ask nothing else. */
 const ASKS_USER: ReadonlySet<string> = new Set([
   'eth_sendTransaction',
   'eth_signTypedData_v4',
@@ -62,7 +62,7 @@ export const asksUser = (method: string): boolean => ASKS_USER.has(method);
 export function readWish(
   method: string,
   params: readonly unknown[],
-  { account, chainId }: Site,
+  { account, chainId }: Pick<Site, 'account' | 'chainId'>,
   networks: sdk.NetworkSettings,
 ): Wish | undefined {
   switch (method) {

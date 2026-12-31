@@ -7,6 +7,7 @@ import {
   getAddress,
   getContractAddress,
   isAddress,
+  zeroAddress,
 } from 'viem';
 
 import type { Sent } from './activity.ts';
@@ -130,6 +131,8 @@ export type Meaning =
       readonly token: Address;
       readonly isAllowed: boolean;
     }
+  /** Nobody may move a certain NFT for the user any longer. */
+  | { readonly kind: 'release-item'; readonly contract: Address; readonly id: bigint }
   /** An NFT changes hands. Only its owner, or somebody whom the owner has allowed that, can make it move. */
   | {
       readonly kind: 'transfer-item';
@@ -183,6 +186,9 @@ export function meaningOf({ to, value, data }: Content): Meaning {
       case 'transfer':
         return { kind: 'transfer', recipient: args[0], token: to, amount: args[1] };
       case 'approve':
+        // Tokens have no use for this, because nobody can spend anything as nobody.
+        if (args[0] === zeroAddress) return { kind: 'release-item', contract: to, id: args[1] };
+        return { kind: 'approve', spender: args[0], token: to, amount: args[1] };
       case 'increaseAllowance':
         return { kind: 'approve', spender: args[0], token: to, amount: args[1] };
       case 'setApprovalForAll':
@@ -214,8 +220,10 @@ export type Described = Pick<Sent, 'kind' | 'recipient'> & {
   /** `null` for the currency of the network. */
   readonly token: Address | null;
   readonly amount: bigint;
-  /** The NFT that is sent. */
+  /** The NFT that is sent, or that nobody may move any longer. */
   readonly item?: { readonly contract: Address; readonly id: bigint; readonly amount: bigint };
+  /** The collection that a permission is for. */
+  readonly collection?: Address;
 };
 
 /** What a transaction does, read from the transaction itself, so that the screen shows what gets signed. */
@@ -243,8 +251,15 @@ export function describeTransaction(transaction: Transaction): Described {
       const item = { contract, id, amount };
       return { kind: 'send-item', recipient, token: null, amount: value, item };
     }
-    case 'approve-all':
-      return { kind: 'call', recipient: meaning.token, token: null, amount: value };
+    case 'approve-all': {
+      const { spender: recipient, token: collection, isAllowed } = meaning;
+      const kind = isAllowed ? 'approve' : 'revoke';
+      return { kind, recipient, token: null, amount: value, collection };
+    }
+    case 'release-item': {
+      const item = { contract: meaning.contract, id: meaning.id, amount: 1n };
+      return { kind: 'revoke', recipient: zeroAddress, token: null, amount: value, item };
+    }
     case 'call':
       return { kind: 'call', recipient: meaning.contract, token: null, amount: value };
   }

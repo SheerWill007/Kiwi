@@ -11,7 +11,15 @@ import { type HistoryItem, useHistory } from '../history.ts';
 import { useNetwork } from '../network.tsx';
 import { siteName } from '../sites.tsx';
 import { useOpenWallet, useWallet } from '../wallet.ts';
-import { Fact, ItemFacts, nameItems, Person } from './parts.tsx';
+import {
+  CollectionFact,
+  Fact,
+  isNobody,
+  ItemFacts,
+  nameItems,
+  nameObject,
+  Person,
+} from './parts.tsx';
 import { PaymentRow } from './Payments.tsx';
 
 const STATUS: Record<SentStatus, { text: string; className: string }> = {
@@ -22,7 +30,8 @@ const STATUS: Record<SentStatus, { text: string; className: string }> = {
   refused: { text: 'Not sent', className: 'text-amber' },
 };
 
-function titleOf({ kind, amount, symbol, item, site }: ActivityEntry): string {
+function titleOf(entry: ActivityEntry): string {
+  const { kind, amount, symbol, item, site } = entry;
   switch (kind) {
     case 'send':
       return `${shortAmount(amount)} ${symbol}`;
@@ -32,7 +41,7 @@ function titleOf({ kind, amount, symbol, item, site }: ActivityEntry): string {
       return 'Cancellation';
     case 'approve':
     case 'revoke':
-      return `Permission for ${symbol}`;
+      return `Permission for ${nameObject(entry)}`;
     case 'create':
       return 'New contract';
     case 'call':
@@ -41,10 +50,9 @@ function titleOf({ kind, amount, symbol, item, site }: ActivityEntry): string {
 }
 
 /** What comes before the name or the address in a list. */
-const WHOM: Record<ActivityEntry['kind'], string> = {
+const WHOM: Record<Exclude<ActivityEntry['kind'], 'cancel'>, string> = {
   send: 'To ',
   'send-item': 'To ',
-  cancel: 'Of something that was waiting',
   revoke: 'Taken back from ',
   approve: 'Given to ',
   call: 'Contract ',
@@ -60,6 +68,15 @@ const WHO: Record<Exclude<ActivityEntry['kind'], 'cancel'>, string> = {
   call: 'The contract that did this',
   create: 'Where the contract is',
 };
+
+const ENDED = 'Nobody may take it any longer';
+
+/** Who a transaction was about, in a few words. */
+function describeWhom({ kind, recipient }: ActivityEntry, name: string | undefined): string {
+  if (kind === 'cancel') return 'Of something that was waiting';
+  if (isNobody(recipient)) return ENDED;
+  return `${WHOM[kind]}${name ?? shortAddress(recipient)}`;
+}
 
 const HAPPENED: Record<SentStatus, string> = {
   pending: 'Sending',
@@ -83,7 +100,7 @@ export function ActivityRow({
   readonly position: number;
 }) {
   const nameOf = useNameOf();
-  const { kind, recipient, status, sentAt } = entry;
+  const { recipient, status, sentAt } = entry;
   const { text, className } = STATUS[status];
   return (
     <li className="border-t border-line last:border-b">
@@ -95,8 +112,7 @@ export function ActivityRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium group-hover:text-kiwi">{titleOf(entry)}</span>
           <span className="block truncate text-sm text-moss">
-            {WHOM[kind]}
-            {kind !== 'cancel' && (nameOf(recipient) ?? shortAddress(recipient))}
+            {describeWhom(entry, nameOf(recipient))}
           </span>
         </span>
         <span className="text-right text-sm">
@@ -192,7 +208,9 @@ function Details({
 }) {
   const nameOf = useNameOf();
   const network = useNetwork();
-  const { hash, kind, from, recipient, status, block, fee, reason, sentAt, site, item } = entry;
+  const { hash, kind, from, recipient, status, block, fee, reason, sentAt, site, isClaimed } =
+    entry;
+  const { item, collection } = entry;
   const isTransfer = kind === 'send' || kind === 'send-item';
   const what = kind === 'send' ? `${entry.amount} ${entry.symbol}` : titleOf(entry);
   return (
@@ -217,14 +235,22 @@ function Details({
         </Notice>
       )}
 
-      {kind !== 'cancel' && (
-        <Person title={WHO[kind]} address={recipient} name={nameOf(recipient)} />
+      {isNobody(recipient) && <p>{ENDED}.</p>}
+      {kind !== 'cancel' && !isNobody(recipient) && (
+        <Person
+          title={collection && kind === 'approve' ? 'May take everything in it' : WHO[kind]}
+          address={recipient}
+          name={nameOf(recipient)}
+        />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
         {item && <ItemFacts item={item} />}
+        {collection && <CollectionFact {...collection} />}
         <Fact title="From">{nameOf(from) ?? shortAddress(from)}</Fact>
         <Fact title="Network">{network.name}</Fact>
-        {site !== null && <Fact title="Website">{siteName(site)}</Fact>}
+        {site !== null && (
+          <Fact title={isClaimed ? 'App, by its own words' : 'Website'}>{siteName(site)}</Fact>
+        )}
         {(kind === 'call' || kind === 'create') && entry.amount !== '0' && (
           <Fact title="Sent along">
             {entry.amount} {entry.symbol}

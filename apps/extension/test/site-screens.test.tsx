@@ -223,7 +223,7 @@ describe('a message', () => {
     const text = `bank.example wants you to sign in with your Ethereum account:\n${FIRST}\n`;
     await browser.askAs(APP, 'personal_sign', [toHex(text), FIRST]);
     await openWindow();
-    await sees(/This signs you in to bank\.example, but another website is asking/);
+    await sees(/This signs you in to bank\.example, but somebody else is asking/);
   });
 });
 
@@ -255,7 +255,7 @@ describe('typed data', () => {
     const shown = screen.getByRole('region', { name: 'What it says' }).textContent;
     expect(shown).toContain('items 1. id 52. id 6note (empty)');
     expect(main()).toContain(USDC);
-    await sees(/not what the website can do with it/);
+    await sees(/not what somebody can do with it/);
     await sees(/does not say which network/);
     await expectAccessible();
     await press(user, 'Sign');
@@ -288,6 +288,71 @@ describe('typed data', () => {
     await waitFor(() => {
       expect(browser.closed).toHaveBeenCalled();
     });
+  });
+});
+
+describe('a payment by signature', () => {
+  beforeEach(() => connect());
+  const pay = (kind: string, change: object = {}) => ({
+    types: {
+      EIP712Domain: [
+        { name: 'chainId', type: 'uint256' },
+        { name: 'verifyingContract', type: 'address' },
+      ],
+      [kind]: ['from', 'to']
+        .map((name) => ({ name, type: 'address' }))
+        .concat(
+          ['value', 'validAfter', 'validBefore'].map((name) => ({ name, type: 'uint256' })),
+          [{ name: 'nonce', type: 'bytes32' }],
+        ),
+    },
+    primaryType: kind,
+    domain: { chainId: 1, verifyingContract: USDC },
+    message: {
+      from: FIRST,
+      to: ALICE,
+      value: '12500000',
+      validAfter: 0,
+      validBefore: Math.floor(Date.UTC(2099, 0, 31, 12) / 1000),
+      nonce: `0x${'34'.repeat(32)}`,
+      ...change,
+    },
+  });
+  const show = async (data: object) => {
+    const answer = await browser.askAs(APP, 'eth_signTypedData_v4', [FIRST, data]);
+    const { user } = await openWindow();
+    await shows('Pay with a signature?');
+    return { user, answer };
+  };
+
+  test('looks like the payment that it is', async () => {
+    const { user, answer } = await show(pay('TransferWithAuthorization'));
+    await sees('12.5 USDC');
+    expect(screen.getByRole('region', { name: 'What would change' }).textContent).toContain(
+      'You give12.5 USDC',
+    );
+    expect(screen.getByRole('region', { name: 'To' }).textContent).toContain(ALICE);
+    await sees(/^Whoever gets this signature can carry out the payment until 31\/01\/2099/);
+    await sees(/It still works like a transaction/);
+    expect(main()).not.toContain('Real apps do not ask for this');
+    await expectAccessible();
+    await press(user, 'Pay');
+    await waitFor(() => {
+      expect(answer()).toMatchObject({ result: expect.stringMatching(/^0x/) as unknown });
+    });
+  });
+
+  test('says when it can be carried out, and by whom', async () => {
+    const from = Math.floor(Date.UTC(2098, 5, 1, 12) / 1000);
+    await show(pay('ReceiveWithAuthorization', { validAfter: from, validBefore: MOST.toString() }));
+    await sees(
+      /^The recipient can carry out the payment from 01\/06\/2098, \d\d:\d\d, whenever they like\.$/,
+    );
+  });
+
+  test('says if it is too late for it', async () => {
+    await show(pay('TransferWithAuthorization', { validBefore: 1 }));
+    await sees(/^Nobody can carry out this payment any more/);
   });
 });
 

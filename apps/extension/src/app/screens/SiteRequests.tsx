@@ -30,11 +30,11 @@ import { Screen } from '../layout.tsx';
 import { hostOf } from '../network.tsx';
 import { shortId } from '../nfts.ts';
 import { about } from '../numbers.ts';
-import { Site, siteName, useSettled } from '../sites.tsx';
+import { Asker, nameAsker, useSettled } from '../sites.tsx';
 import { request as ask, useOpenWallet } from '../wallet.ts';
-import { Fact, Looking, Person } from './parts.tsx';
+import { Fact, isNobody, Looking, Person } from './parts.tsx';
 
-/** The window where the user decides what websites get. It shows one request after the other, and then closes. */
+/** The window where the user decides what websites and apps get. It shows one request after the other, and then closes. */
 export function SiteRequests() {
   const { answer, hasFailed } = useAnswer('getSiteRequest', {}, { followsWallet: true });
   useEffect(() => {
@@ -43,7 +43,7 @@ export function SiteRequests() {
   if (answer) return <Request key={answer.id} request={answer} />;
   if (!hasFailed) return <SeedRing isBusy className="m-auto size-24" />;
   return (
-    <Screen title="Kiwi did not answer" intro="Close this window, and try it again on the website.">
+    <Screen title="Kiwi did not answer" intro="Close this window, and try it again where you were.">
       {null}
     </Screen>
   );
@@ -54,13 +54,15 @@ function Request({ request }: { readonly request: SiteRequestView }) {
   switch (wish.kind) {
     case 'connect':
       return <Connect request={request} cautions={wish.cautions} />;
+    case 'link':
+      return <LinkApp request={request} wish={wish} />;
     case 'message':
       return <Message request={request} wish={wish} />;
     case 'typed-data':
-      return wish.isPermit ? (
-        <Permit request={request} wish={wish} />
-      ) : (
+      return wish.purpose === 'unknown' ? (
         <TypedData request={request} wish={wish} />
+      ) : (
+        <Valuable request={request} wish={wish} purpose={wish.purpose} />
       );
     case 'transaction':
       return <SiteTransaction request={request} />;
@@ -88,20 +90,22 @@ interface DecisionProps {
 /** The same for every request: who asks, what for, what to watch out for, and a yes and a no that are always there. */
 function Decision(props: DecisionProps) {
   const { request, title, cautions = [], action, busy, choice, onExpired, children } = props;
-  const { id, origin, more, isInsistent, network } = request;
+  const { id, asker, more, isInsistent, network } = request;
   const nameOf = useNameOf();
   const isSettled = useSettled(choice === undefined ? undefined : `${id} ${choice}`);
-  const isDangerous = cautions.some((caution) => caution.isDangerous);
+  // Who asks can be more worrying than what they ask for.
+  const all = [...request.cautions, ...cautions];
+  const isDangerous = all.some((caution) => caution.isDangerous);
   const reject = (isIgnored: boolean) => () => {
     ask('rejectSiteRequest', { id, isIgnored }).catch(() => undefined);
   };
   return (
-    <Screen title={title} windowTitle="A website is asking">
-      <Site
-        origin={origin}
-        {...(more > 0 && { note: `${String(more)} more waiting after this` })}
-      />
-      <Cautions cautions={cautions} network={network.name} nameOf={nameOf} />
+    <Screen
+      title={title}
+      windowTitle={asker.kind === 'site' ? 'A website is asking' : 'An app is asking'}
+    >
+      <Asker asker={asker} {...(more > 0 && { note: `${String(more)} more waiting after this` })} />
+      <Cautions cautions={all} network={network.name} nameOf={nameOf} />
       {children}
       <Form
         className="sticky -bottom-5 z-10 -mx-5 mt-auto -mb-5 flex flex-col gap-3 border-t border-line bg-ink px-5 pt-4 pb-5"
@@ -157,13 +161,21 @@ function useNameOf() {
 }
 
 /** The account and the network that this is about. */
-function Facts({ request, children }: { readonly request: SiteRequestView; children?: ReactNode }) {
+function Facts({
+  request,
+  network = request.network.name,
+  children,
+}: {
+  readonly request: SiteRequestView;
+  readonly network?: string;
+  readonly children?: ReactNode;
+}) {
   const nameOf = useNameOf();
-  const { account, network } = request;
+  const { account } = request;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
       <Fact title="Account">{nameOf(account) ?? shortAddress(account)}</Fact>
-      <Fact title="Network">{network.name}</Fact>
+      <Fact title="Network">{network}</Fact>
       {children}
     </dl>
   );
@@ -176,7 +188,6 @@ function Connect({
   readonly request: SiteRequestView;
   readonly cautions: readonly SiteCaution[];
 }) {
-  const { accounts } = useOpenWallet();
   const [account, setAccount] = useState(request.account);
   return (
     <Decision
@@ -188,40 +199,105 @@ function Connect({
       choice={account}
     >
       <p className="leading-relaxed text-moss">
-        It can then see one account: its address, what it owns and what it has done. It cannot move
-        anything. For that, it has to ask you every time. It starts on {request.network.name}.
+        {WHAT_IT_MEANS} It starts on {request.network.name}.
       </p>
-      <fieldset>
-        <legend className="mb-1 font-medium">Which account may it see?</legend>
-        {accounts.map(({ address, name }) => (
-          <label
-            key={address}
-            className="-mx-3 flex cursor-pointer items-center gap-3.5 rounded-sm px-3 py-2.5 transition-colors duration-[120ms] hover:bg-panel has-checked:bg-panel has-focus-visible:outline-2 has-focus-visible:outline-kiwi"
-          >
-            <input
-              type="radio"
-              name="account"
-              value={address}
-              checked={address === account}
-              onChange={() => {
-                setAccount(address);
-              }}
-              className="sr-only"
-            />
-            <AccountRing address={address} className="size-9" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{name}</span>
-              <span className="block font-mono text-sm text-moss">{shortAddress(address)}</span>
-            </span>
-            {address === account && <CheckIcon className="size-5 text-kiwi" aria-hidden="true" />}
-          </label>
-        ))}
-      </fieldset>
+      <AccountChoice account={account} onChange={setAccount} />
     </Decision>
   );
 }
 
+const WHAT_IT_MEANS =
+  'It can then see one account: its address, what it owns and what it has done. It cannot move anything. For that, it has to ask you every time.';
+
+function AccountChoice({
+  account,
+  onChange,
+}: {
+  readonly account: string;
+  readonly onChange: (address: string) => void;
+}) {
+  const { accounts } = useOpenWallet();
+  return (
+    <fieldset>
+      <legend className="mb-1 font-medium">Which account may it see?</legend>
+      {accounts.map(({ address, name }) => (
+        <label
+          key={address}
+          className="-mx-3 flex cursor-pointer items-center gap-3.5 rounded-sm px-3 py-2.5 transition-colors duration-[120ms] hover:bg-panel has-checked:bg-panel has-focus-visible:outline-2 has-focus-visible:outline-kiwi"
+        >
+          <input
+            type="radio"
+            name="account"
+            value={address}
+            checked={address === account}
+            onChange={() => {
+              onChange(address);
+            }}
+            className="sr-only"
+          />
+          <AccountRing address={address} className="size-9" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{name}</span>
+            <span className="block font-mono text-sm text-moss">{shortAddress(address)}</span>
+          </span>
+          {address === account && <CheckIcon className="size-5 text-kiwi" aria-hidden="true" />}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 type Wish<K extends SiteWish['kind']> = Extract<SiteWish, { kind: K }>;
+
+/** An app that is not in this browser. All that Kiwi knows about it is what it says itself. */
+function LinkApp({
+  request,
+  wish: { networks, missing, cautions },
+}: {
+  readonly request: SiteRequestView;
+  readonly wish: Wish<'link'>;
+}) {
+  const [account, setAccount] = useState(request.account);
+  const isPossible = missing.length === 0;
+  return (
+    <Decision
+      request={request}
+      title="Connect this app?"
+      cautions={cautions}
+      action="Connect"
+      busy="Connecting…"
+      choice={isPossible ? account : undefined}
+    >
+      <p className="leading-relaxed">
+        Kiwi can’t check who this is, because the app is not in this browser. Go on only if you have
+        just copied its link yourself.
+      </p>
+      {isPossible ? (
+        <>
+          <p className="leading-relaxed text-moss">{WHAT_IT_MEANS}</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
+            <Fact title={networks.length === 1 ? 'Network' : 'Networks'}>
+              {networks.join(', ')}
+            </Fact>
+          </dl>
+          <AccountChoice account={account} onChange={setAccount} />
+        </>
+      ) : (
+        <Notice role="alert">{describeMissing(missing)}</Notice>
+      )}
+    </Decision>
+  );
+}
+
+/** What an app needs and Kiwi does not have. */
+function describeMissing(missing: readonly string[]): string {
+  const chainIds = missing.flatMap((name) => /^eip155:(\d+)$/.exec(name)?.[1] ?? []);
+  if (chainIds.length < missing.length) {
+    return 'This app needs other kinds of networks. Kiwi is only for Ethereum and networks like it.';
+  }
+  const [ids, one] = [chainIds.join(', '), chainIds.length === 1];
+  return `This app needs ${one ? 'a network' : 'networks'} that Kiwi does not have, with the chain ${one ? 'ID' : 'IDs'} ${ids}. If you trust ${one ? 'it' : 'them'}, add ${one ? 'it' : 'them'} to Kiwi first. Then let the app make a new link.`;
+}
 
 const Quoted = ({ children }: { readonly children: string }) => (
   <p
@@ -363,23 +439,39 @@ function Problem({ text, onRetry }: { readonly text: string; readonly onRetry: (
   );
 }
 
-function Permit({
+const VALUABLE = {
+  permit: { title: 'Let somebody spend a token?', action: 'Allow' },
+  payment: { title: 'Pay with a signature?', action: 'Pay' },
+} as const;
+
+/** Typed data that is worth as much as a transaction. */
+function Valuable({
   request,
   wish,
+  purpose,
 }: {
   readonly request: SiteRequestView;
   readonly wish: Wish<'typed-data'>;
+  readonly purpose: keyof typeof VALUABLE;
 }) {
+  const nameOf = useNameOf();
   const { review, problem, startOver } = useReview(request.id);
+  const payment = review?.payment;
   return (
     <Decision
       request={request}
-      title="Let somebody spend a token?"
+      {...VALUABLE[purpose]}
       cautions={[...(review?.cautions ?? []), ...wish.cautions]}
-      action="Allow"
       busy="Signing…"
       choice={review && ''}
     >
+      {payment && (
+        <>
+          <Changes changes={review.changes} items={[]} />
+          <Person title="To" address={payment.recipient} name={nameOf(payment.recipient)} />
+          <p>{describeTimes(payment)}</p>
+        </>
+      )}
       {review && <Grants grants={review.grants} />}
       {!review && !problem && <Trying />}
       {problem !== undefined && <Problem text={problem} onRetry={startOver} />}
@@ -396,6 +488,23 @@ function Permit({
       </details>
     </Decision>
   );
+}
+
+/** Who has the payment in their hands after the signature, and for how long. */
+function describeTimes({
+  after,
+  before,
+  isForRecipient,
+}: NonNullable<SiteReview['payment']>): string {
+  const format = (time: number) =>
+    new Date(time).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  if (before !== null && before <= Date.now()) {
+    return `Nobody can carry out this payment any more. That was possible until ${format(before)}.`;
+  }
+  const who = isForRecipient ? 'The recipient' : 'Whoever gets this signature';
+  const start = after !== null && after > Date.now() ? ` from ${format(after)}` : '';
+  const end = before === null ? ', whenever they like' : ` until ${format(before)}`;
+  return `${who} can carry out the payment${start}${end}.`;
 }
 
 const TITLES: Record<NonNullable<SiteReview['transaction']>['kind'], string> = {
@@ -426,7 +535,7 @@ function SiteTransaction({ request }: { readonly request: SiteRequestView }) {
       {problem !== undefined && <Problem text={problem} onRetry={startOver} />}
       {review && <Changes changes={review.changes} items={review.items} />}
       {review && <Grants grants={review.grants} />}
-      {transaction && review.grants.length === 0 && (
+      {transaction && review.grants.length === 0 && !isNobody(transaction.recipient) && (
         <Person
           title={WHO[transaction.kind]}
           address={transaction.recipient}
@@ -467,7 +576,7 @@ const WHO: Record<NonNullable<SiteReview['transaction']>['kind'], string> = {
   send: 'To',
   'send-item': 'To',
   approve: 'Who may spend it',
-  revoke: 'Who may no longer spend it',
+  revoke: 'Who may no longer take it',
   call: 'The contract that does this',
   create: 'Where the contract will be',
   cancel: 'To',
@@ -579,24 +688,29 @@ function SwitchNetwork({
   readonly request: SiteRequestView;
   readonly to: Wish<'switch-network'>['to'];
 }) {
+  const { asker, network } = request;
+  const isSite = asker.kind === 'site';
+  const name = `${to.name}${to.isTest ? ', where money is worth nothing' : ''}`;
   return (
     <Decision
       request={request}
-      title={`Use ${to.name} on this website?`}
-      action="Switch"
-      busy="Switching…"
+      title={isSite ? `Use ${to.name} on this website?` : `Let this app use ${to.name}, too?`}
+      action={isSite ? 'Switch' : 'Allow'}
+      busy={isSite ? 'Switching…' : 'Allowing…'}
       choice=""
     >
       <p className="leading-relaxed text-moss">
-        {siteName(request.origin)} uses {request.network.name} at the moment. Kiwi itself stays
-        where it is, and so do all other websites.
+        {isSite
+          ? `${nameAsker(asker)} uses ${network.name} at the moment. Kiwi itself stays where it is, and so do all other websites.`
+          : 'It can then ask you for transactions there as well. Kiwi itself stays where it is.'}
       </p>
-      <Facts request={request}>
-        <Fact title="From now on">
-          {to.name}
-          {to.isTest && ', where money is worth nothing'}
-        </Fact>
-      </Facts>
+      {isSite ? (
+        <Facts request={request}>
+          <Fact title="From now on">{name}</Fact>
+        </Facts>
+      ) : (
+        <Facts request={request} network={name} />
+      )}
     </Decision>
   );
 }
@@ -617,8 +731,9 @@ function AddSiteNetwork({
       choice=""
     >
       <Notice>
-        The website has chosen all of this, and Kiwi cannot check it. A dishonest server can show
-        balances that do not exist. Look the chain ID up somewhere else.
+        {request.asker.kind === 'site' ? 'The website' : 'The app'} has chosen all of this, and Kiwi
+        cannot check it. A dishonest server can show balances that do not exist. Look the chain ID
+        up somewhere else.
       </Notice>
       <Facts request={request}>
         <Fact title="From now on">{network.name}</Fact>

@@ -172,9 +172,10 @@ describe('connecting', () => {
     expect(kiwi.windows.notes).toMatchObject({ shown: 1, waiting: 1 });
     expect(await waiting()).toEqual({
       id,
-      origin: APP,
+      asker: { kind: 'site', origin: APP },
       account: SECOND,
       network: { chainId: 1, name: 'Ethereum' },
+      cautions: [],
       wish: { kind: 'connect', cautions: [] },
       more: 0,
       isInsistent: false,
@@ -260,7 +261,9 @@ describe('connecting', () => {
     const first = await site.ask('eth_requestAccounts', [], { isInUse: false });
     expect(first.reply).toEqual({ isWaiting: true });
     expect(kiwi.windows.notes).toMatchObject({ shown: 0, waiting: 1 });
-    expect(await kiwi.tell('getState', {})).toMatchObject({ waiting: APP });
+    expect(await kiwi.tell('getState', {})).toMatchObject({
+      waiting: { kind: 'site', origin: APP },
+    });
     // Nor does it get into a window that is open for another reason.
     expect(await waiting()).toBeNull();
 
@@ -277,7 +280,7 @@ describe('connecting', () => {
     });
     expect(quiet.reply).toEqual({ isWaiting: true });
     await site.ask('eth_requestAccounts');
-    expect(await waiting()).toMatchObject({ origin: APP, more: 0 });
+    expect(await waiting()).toMatchObject({ asker: { origin: APP }, more: 0 });
     await accept(ME);
     expect(await waiting()).toBeNull();
     expect(kiwi.windows.notes.waiting).toBe(1);
@@ -287,7 +290,7 @@ describe('connecting', () => {
     expect(kiwi.windows.notes.waiting).toBe(1);
     // It is there as soon as the user asks for it.
     await kiwi.tell('showSiteRequest', {});
-    expect(await waiting()).toMatchObject({ origin: 'https://quiet.example' });
+    expect(await waiting()).toMatchObject({ asker: { origin: 'https://quiet.example' } });
   });
 
   test('comes up when the user returns to a page that was waiting quietly', async () => {
@@ -334,7 +337,7 @@ describe('connecting', () => {
         .ask('eth_requestAccounts');
       expect(reply).toEqual({ isWaiting: true });
     }
-    expect(await waiting()).toMatchObject({ origin: APP, more: 19 });
+    expect(await waiting()).toMatchObject({ asker: { origin: APP }, more: 19 });
     const last = kiwi.visit('https://last.example');
     expect(await last.get('eth_requestAccounts')).toEqual(refusal(CODES.limit));
   });
@@ -415,7 +418,7 @@ describe('connecting', () => {
   test('warns about names that can imitate others', async () => {
     await kiwi.visit('https://xn--pple-43d.example').ask('eth_requestAccounts');
     expect(await waiting()).toMatchObject({
-      origin: 'https://xn--pple-43d.example',
+      asker: { origin: 'https://xn--pple-43d.example' },
       wish: { cautions: [{ kind: 'foreign-letters', isDangerous: false }] },
     });
   });
@@ -511,7 +514,12 @@ describe('while the wallet is locked', () => {
   test('it gets its account back without a question, once the wallet is open', async () => {
     const { id, reply } = await site.ask('eth_requestAccounts');
     expect(reply).toEqual({ isWaiting: true });
-    expect(await kiwi.tell('getState', {})).toEqual({ status: 'locked', waiting: APP });
+    const waitingSite = { kind: 'site', origin: APP };
+    expect(await kiwi.tell('getState', {})).toEqual({
+      status: 'locked',
+      waiting: waitingSite,
+      canLink: false,
+    });
     expect(await codeOf(waiting())).toBe('locked');
     await kiwi.tell('unlock', { password: PASSWORD });
     await kiwi.rest();
@@ -526,7 +534,7 @@ describe('while the wallet is locked', () => {
     await kiwi.tell('unlock', { password: PASSWORD });
     await kiwi.rest();
     expect(other.answerTo(id)).toBeUndefined();
-    expect(await waiting()).toMatchObject({ origin: 'https://other.example' });
+    expect(await waiting()).toMatchObject({ asker: { origin: 'https://other.example' } });
   });
 
   test('it hears nothing at all if there is no wallet any more', async () => {
@@ -535,7 +543,11 @@ describe('while the wallet is locked', () => {
     expect(await site.get('eth_accounts')).toEqual({ result: [] });
     const { reply } = await site.ask('eth_requestAccounts');
     expect(reply).toEqual({ isWaiting: true });
-    expect(await kiwi.tell('getState', {})).toEqual({ status: 'empty', waiting: APP });
+    expect(await kiwi.tell('getState', {})).toEqual({
+      status: 'empty',
+      waiting: { kind: 'site', origin: APP },
+      canLink: false,
+    });
   });
 });
 
@@ -626,7 +638,7 @@ describe('typed data', () => {
     const extended = { ...data, message: { ...data.message, hidden: 'more' } };
     const { id } = await site.ask('eth_signTypedData_v4', [ME, JSON.stringify(extended)]);
     const { wish } = (await waiting()) ?? {};
-    expect(wish).toMatchObject({ kind: 'typed-data', title: 'Permit', isPermit: true });
+    expect(wish).toMatchObject({ kind: 'typed-data', title: 'Permit', purpose: 'permit' });
     expect(JSON.stringify(wish)).not.toContain('hidden');
     await accept();
     const { result: signature } = site.answerTo(id) as { result: Hex };
@@ -668,6 +680,94 @@ describe('typed data', () => {
       { kind: 'unlimited', isDangerous: true, symbol: 'USDC' },
       { kind: 'person', isDangerous: true },
     ]);
+  });
+
+  describe('that pays somebody', () => {
+    const payment = (change: object = {}, primaryType = 'TransferWithAuthorization') => ({
+      types: {
+        EIP712Domain: permit().types.EIP712Domain,
+        [primaryType]: [
+          { name: 'from', type: 'address' },
+          { name: 'to', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'validAfter', type: 'uint256' },
+          { name: 'validBefore', type: 'uint256' },
+          { name: 'nonce', type: 'bytes32' },
+        ],
+      },
+      primaryType,
+      domain: permit().domain,
+      message: {
+        from: ME,
+        to: ALICE,
+        value: '1500000',
+        validAfter: 0,
+        validBefore: 1_800_000_000,
+        nonce: `0x${'12'.repeat(32)}`,
+        ...change,
+      },
+    });
+    const examine = async (data: object) => {
+      await site.ask('eth_signTypedData_v4', [ME, data]);
+      const { id = '', wish } = (await waiting()) ?? {};
+      expect(wish).toMatchObject({ kind: 'typed-data', purpose: 'payment', cautions: [] });
+      return kiwi.tell('examineSiteRequest', { id });
+    };
+
+    test('says who gets how much, and until when', async () => {
+      expect(await examine(payment())).toMatchObject({
+        id: '',
+        transaction: null,
+        payment: {
+          recipient: ALICE,
+          after: null,
+          before: 1_800_000_000_000,
+          isForRecipient: false,
+        },
+        changes: [{ isIncoming: false, amount: '1.5', symbol: 'USDC', address: USDC }],
+        grants: [],
+        cautions: [{ kind: 'first-time' }, { kind: 'unused' }],
+      });
+    });
+
+    test('says if only the recipient can carry it out', async () => {
+      const { payment: found } = await examine(payment({}, 'ReceiveWithAuthorization'));
+      expect(found).toMatchObject({ isForRecipient: true });
+    });
+
+    test('has no end if nobody will see that day', async () => {
+      const always = payment({ validBefore: MOST.toString(), validAfter: 1_700_000_000 });
+      const { payment: found } = await examine(always);
+      expect(found).toMatchObject({ after: 1_700_000_000_000, before: null });
+    });
+
+    test('is dangerous if the token itself would get it, or if it is not about this account', async () => {
+      const { cautions } = await examine(payment({ to: USDC, from: SECOND }));
+      expect(cautions).toEqual([
+        { kind: 'other-account', isDangerous: true },
+        { kind: 'token-contract', isDangerous: true },
+        { kind: 'contract', isDangerous: false },
+      ]);
+    });
+
+    test('is as dangerous if it is a token that Kiwi has never seen', async () => {
+      const token = { address: ROUTER, symbol: 'NEW', name: 'New', decimals: 0 } as const;
+      kiwi.internet.chain(1).addToken(token);
+      const data = payment({ to: ROUTER });
+      const { changes, cautions } = await examine({
+        ...data,
+        domain: { ...data.domain, verifyingContract: ROUTER },
+      });
+      expect(changes).toMatchObject([{ amount: '1500000', symbol: 'NEW' }]);
+      expect(cautions.map(({ kind }) => kind)).toEqual(
+        expect.arrayContaining(['token-contract', 'unverified']),
+      );
+    });
+
+    test('for nothing changes nothing', async () => {
+      const { changes } = await examine(payment({ value: 0 }));
+      expect(changes).toEqual([]);
+    });
   });
 
   test.each<[string, object, number]>([
@@ -961,6 +1061,25 @@ describe('a transaction', () => {
       expect(await examine()).toMatchObject({
         grants: [{ address: CARDS, collection: 'Cards of (web address)', limit: null }],
         cautions: [{ kind: 'whole-collection' }],
+      });
+    });
+
+    test('remembers who may take a collection, and asks the network about them later', async () => {
+      const args = [ROUTER, true] as const;
+      const data = encodeFunctionData({ abi: NFT, functionName: 'setApprovalForAll', args });
+      const id = await start({ from: ME, to: CARDS, data });
+      await accept((await examine()).id);
+      expect(site.answerTo(id)).toHaveProperty('result');
+      const collection = { contract: CARDS, name: 'Cards of (web address)' };
+      expect(await activity()).toMatchObject([
+        { kind: 'approve', recipient: ROUTER, collection, item: null },
+      ]);
+      const find = () => kiwi.tell('getNftPermissions', {});
+      expect((await find()).permissions).toEqual([]);
+      kiwi.internet.chain(1).mine();
+      expect(await find()).toMatchObject({
+        collections: 1,
+        permissions: [{ contract: CARDS, id: '', operator: ROUTER, marketplace: null }],
       });
     });
   });

@@ -1,6 +1,7 @@
 import * as sdk from '@kiwi-wallet/blockchain-sdk';
 import * as core from '@kiwi-wallet/wallet-core';
 
+import { type LinkedSettings, NO_APPS, readLinked } from './linked-settings.ts';
 import { readSites, type Sites } from './site-settings.ts';
 import { readSync, type SyncSettings } from './sync-settings.ts';
 
@@ -15,6 +16,8 @@ interface Parts {
   readonly sync: SyncSettings | null;
   /** The websites that may see an account. */
   readonly sites: Sites;
+  /** The apps that may, through WalletConnect. */
+  readonly linked: LinkedSettings;
 }
 
 const USUAL: Parts = {
@@ -25,6 +28,7 @@ const USUAL: Parts = {
   services: sdk.DEFAULT_SERVICES,
   sync: null,
   sites: {},
+  linked: NO_APPS,
 };
 const READ: { [P in keyof Parts]: (stored: unknown) => Parts[P] } = {
   networks: sdk.readSettings,
@@ -34,6 +38,7 @@ const READ: { [P in keyof Parts]: (stored: unknown) => Parts[P] } = {
   services: sdk.readServicesSettings,
   sync: readSync,
   sites: readSites,
+  linked: readLinked,
 };
 
 /**

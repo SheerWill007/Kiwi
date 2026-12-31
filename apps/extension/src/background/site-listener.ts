@@ -67,8 +67,8 @@ async function attempt(action: () => Promise<SiteReply>): Promise<SiteReply> {
   }
 }
 
-/** What a website gets to know about an error. */
-function toProblem(error: unknown): Problem {
+/** What a website or an app gets to know about an error. */
+export function toProblem(error: unknown): Problem {
   if (error instanceof SiteError) return { code: error.code, message: error.message };
   // What a contract or a server said about the website's own question. The website could have asked it directly.
   if (error instanceof Reverted) {

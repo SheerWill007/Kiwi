@@ -30,8 +30,12 @@ interface Message {
 }
 
 /** Repeats `look` until it returns something. */
-async function waitFor<T>(what: string, look: () => Promise<T | undefined>): Promise<T> {
-  const end = Date.now() + TIMEOUT;
+async function waitFor<T>(
+  what: string,
+  look: () => Promise<T | undefined>,
+  patience = TIMEOUT,
+): Promise<T> {
+  const end = Date.now() + patience;
   for (;;) {
     const looking = look();
     // Nobody listens any more if this one took too long.
@@ -177,11 +181,12 @@ export class Browser {
   }
 
   /** Waits for a window that the extension opens by itself. */
-  async window(path: string): Promise<Page> {
-    const targetId = await waitFor(`the window ${path}`, async () => {
+  async window(path: string, patience?: number): Promise<Page> {
+    const look = async () => {
       const [found] = await this.#targets('page', `${this.extensionId}/${path}`);
       return found;
-    });
+    };
+    const targetId = await waitFor(`the window ${path}`, look, patience);
     return Page.attach(this, targetId);
   }
 

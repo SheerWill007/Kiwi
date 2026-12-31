@@ -13,6 +13,7 @@ import type { Answer, SiteReply } from '../src/page/wire.ts';
 import type { Reply, RequestName } from '../src/protocol.ts';
 import { fakeInternet } from './fake-internet.ts';
 import { fakeServices } from './fake-services.ts';
+import { fakeWalletConnect } from './fake-walletconnect.ts';
 import { fakeWindows } from './fake-windows.ts';
 import { memoryStorage } from './memory-storage.ts';
 
@@ -29,13 +30,14 @@ export const KEY = '46'.repeat(32);
 const OWN = { id: 'kiwi', origin: 'chrome-extension://kiwi' };
 
 /** A browser in memory, with the real service worker behind it. Tests only replace what Chrome provides. */
-export function openBrowser() {
+export function openBrowser({ hasWalletConnect = false } = {}) {
   const world = memoryStorage();
   const now = () => world.clock.now;
   const internet = fakeInternet(now);
   /** The optional server. Nothing is connected to it until a test does that. */
   const server = fakeServices(now);
   const windows = fakeWindows();
+  const walletConnect = fakeWalletConnect(now);
   const inTurn = takeTurns();
   const service = createWalletService({
     storage: world.storage,
@@ -44,6 +46,7 @@ export function openBrowser() {
     inTurn,
     now,
     openServices: (address) => new Services(address, { fetch: server.fetch }),
+    walletConnect: hasWalletConnect ? walletConnect.way : null,
   });
   const listen = createListener(service, OWN, inTurn);
   const listenToSites = createSiteListener(service, OWN.id, inTurn);
@@ -155,6 +158,7 @@ export function openBrowser() {
     internet,
     server,
     windows,
+    walletConnect,
     closed,
     tab,
     messages,

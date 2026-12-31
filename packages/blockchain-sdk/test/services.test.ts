@@ -376,6 +376,42 @@ describe('asking the server', () => {
     const { services: api } = await services(200, { version: 1, contents });
     expect(await codeOf(api.metadata(SESSION))).toBe('services-offline');
   });
+
+  describe('the list of a device', () => {
+    const DEVICE = '00000000-0000-4000-8000-000000000001';
+    const list = { device: DEVICE, version: 3, contents: '00ff', updatedAt: TIME };
+
+    test('is read with its time, and written for that device only', async () => {
+      const { services: api } = await services(200, { lists: [list] });
+      const updatedAt = Date.parse(TIME);
+      expect(await api.connectedDapps(SESSION)).toEqual([{ ...list, updatedAt }]);
+
+      const { services: writer, seen } = await services(200, { version: 4 });
+      expect(await writer.setConnectedDapps(SESSION, DEVICE, 3, 'aa')).toBe(4);
+      expect(await codeOf(writer.deleteConnectedDapps(SESSION, DEVICE))).toBe('no error');
+      const token = `Bearer ${SESSION.token}`;
+      const path = `/api/v1/connected-dapps/${DEVICE}`;
+      expect(seen).toMatchObject([
+        { method: 'PUT', path, token, body: { basedOn: 3, contents: 'aa' } },
+        { method: 'DELETE', path, token },
+      ]);
+    });
+
+    test('is missing on a server that does not know such lists', async () => {
+      const { services: api } = await services(404, {});
+      expect(await api.connectedDapps(SESSION)).toBeNull();
+    });
+
+    test.each<[string, object]>([
+      ['the name of no device', { device: '../metadata' }],
+      ['no version', { version: 0 }],
+      ['plain text', { contents: 'Savings' }],
+      ['no time', { updatedAt: 'yesterday' }],
+    ])('is refused with %s', async (_, change) => {
+      const { services: api } = await services(200, { lists: [{ ...list, ...change }] });
+      expect(await codeOf(api.connectedDapps(SESSION))).toBe('services-offline');
+    });
+  });
 });
 
 describe('stored settings', () => {

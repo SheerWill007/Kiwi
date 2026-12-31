@@ -1,0 +1,23 @@
+{
+  "name": "@kiwi-wallet/walletconnect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The wallet's side of the WalletConnect protocol. No accounts and no signatures",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit --project test"
+  },
+  "dependencies": {
+    "@kiwi-wallet/shared-types": "workspace:*",
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
