@@ -13,8 +13,8 @@ one starts. A feature stays out of the interface until it works.
 | 6     | Rust backend, database, indexer                | Wallet works the same with the backend off, no secret-bearing column or endpoint      | Done        |
 | 7     | Browser extension and provider                 | Test dApps connect, permissions hold per origin, service worker restarts lose nothing | Done        |
 | 8     | NFTs                                           | Hostile metadata cannot run code or load remote content                               | Done        |
-| 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | In review   |
-| 10    | Smart contracts and account abstraction        | Unit, fuzz and invariant tests pass, Sepolia deployment only                          | Not started |
+| 9     | WalletConnect and dApp permissions             | Sessions follow the same permission rules as the extension                            | Done        |
+| 10    | Smart contracts and account abstraction        | Unit, fuzz and invariant tests pass, Sepolia deployment only                          | In review   |
 | 11    | Swaps, bridges, buying                         | Hidden without a provider, exact-amount approvals by default                          | Not started |
 | 12    | Security review, end-to-end tests, deployment  | Every threat has a test or a written, accepted risk                                   | Not started |
 
@@ -43,6 +43,11 @@ is free and which only a person can get. Without one it stays hidden. The backgr
 real servers and a real website on 31 December 2026, but the finished extension has not: the public ID for tries does not
 work for extensions. Decisions [0025](decisions/0025-a-walletconnect-client-of-our-own.md) to
 [0028](decisions/0028-who-may-take-nfts.md) say what else that means.
+
+**Not part of Phase 10:** the extension does not use the contracts, and nothing in Kiwi watches an account for savings yet.
+Nobody has audited them, and they are not on any network. A person has to put them on Sepolia, because that needs an
+address with test money. Decisions [0029](decisions/0029-an-account-for-savings.md) to
+[0031](decisions/0031-approvals-on-the-blockchain.md) say what else that means.
 
 ## Rules for every phase
 

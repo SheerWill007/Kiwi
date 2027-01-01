@@ -33,3 +33,6 @@ mark the old one as replaced.
 | [0026](0026-apps-outside-the-browser.md)                 | Apps outside this browser                    | Accepted |
 | [0027](0027-connections-on-other-devices.md)             | Connections on the user's other devices      | Accepted |
 | [0028](0028-who-may-take-nfts.md)                        | Who may take somebody's NFTs                 | Accepted |
+| [0029](0029-an-account-for-savings.md)                   | An account for savings, with limits          | Accepted |
+| [0030](0030-who-has-the-last-word.md)                    | Who has the last word in a recovery          | Accepted |
+| [0031](0031-approvals-on-the-blockchain.md)              | Approvals on the blockchain, list of tokens  | Accepted |

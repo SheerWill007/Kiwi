@@ -22,6 +22,9 @@ age setting, so the script reads publish dates from the crates.io index.
 To update Rust crates: run `cargo update`, then `node scripts/check-crate-ages.ts` **before** building.
 It prints the command that pins each crate that is too new.
 
+Slither, which looks for mistakes in the contracts, is a Python program. `contracts/requirements.txt` lists its packages with
+their hashes, and none of them was younger than 3 days when we made the list.
+
 A dependency is added in the phase that first uses it.
 
 ## Versions held back

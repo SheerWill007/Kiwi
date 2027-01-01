@@ -1,0 +1,5 @@
+{
+  "filter_paths": "node_modules|test|script",
+  "detectors_to_exclude": "timestamp,calls-loop,costly-loop,assembly,naming-convention",
+  "fail_on": "pedantic"
+}

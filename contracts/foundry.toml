@@ -12,11 +12,45 @@ remappings = [
 # pnpm keeps the real files in the workspace root and links to them.
 allow_paths = ["../node_modules"]
 auto_detect_remappings = false
+# The tests read the official EntryPoint from there.
+fs_permissions = [{ access = "read", path = "./test/official" }]
 
 # The last 0.8 release. OpenZeppelin 5.7 does not support 0.9.
 solc_version = "0.8.39"
-# Supported by every network Kiwi lists. Review in Phase 10.
+# Every network that Kiwi lists understands this. The tests run with the rules that Sepolia has now ("Glamsterdam"). They
+# make new storage much more expensive. CI also runs them with the rules of the other networks.
 evm_version = "cancun"
+hardfork = "amsterdam"
+# Shows every step of a test that fails. The tests for the rules of bundlers also need these records.
+verbosity = 3
 optimizer = true
 optimizer_runs = 200
 deny = "warnings"
+# The compiler warns about names in OpenZeppelin that Solidity 0.9 will reserve. Our own warnings still count.
+ignored_warnings_from = ["node_modules"]
+
+[fuzz]
+runs = 256
+
+[invariant]
+runs = 40
+depth = 120
+# The helpers catch what an account may refuse. Anything else that fails is a mistake.
+fail_on_revert = true
+
+# For CI, which has more time.
+[profile.ci.fuzz]
+runs = 5000
+
+[profile.ci.invariant]
+runs = 200
+depth = 250
+
+[lint]
+exclude_lints = [
+    # Several payments or calls happen together or not at all. That is what a batch is for.
+    "calls-loop",
+    "require-revert-in-loop",
+    # The one who builds a block can move the clock by seconds. Our waiting times are days.
+    "block-timestamp",
+]
