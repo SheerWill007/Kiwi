@@ -45,13 +45,14 @@ The project is built in twelve phases. A feature stays out of the interface unti
 - An optional server adds prices, payments that arrive, permissions to spend tokens, a search for your NFTs, and
   encrypted names and connections for your other devices. It is off until you enter the address of one, and there is no
   public one yet.
+- Optional smart contracts: an account for savings that a stolen key cannot empty at once, with guardians, and a multisig.
+  The wallet does not use them yet, and they are for Sepolia only.
 - The security model and threat model are written.
 
 **Planned**
 
 | Phase | Adds                                             |
 | ----- | ------------------------------------------------ |
-| 10    | Optional smart accounts, multisig and recovery   |
 | 11    | Swaps, bridges and buying                        |
 | 12    | Security review, end-to-end tests and deployment |
 
@@ -99,7 +100,7 @@ No software wallet can protect you from malware on your device. The
 | `packages/shared-types`      | Types generated from the Rust API               | Working                    |
 | `backend/rust-api`           | Optional services                               | Working                    |
 | `backend/blockchain-indexer` | Optional indexer                                | Working                    |
-| `contracts`                  | Optional smart contracts                        | Toolchain only             |
+| `contracts`                  | Optional smart contracts                        | Tested, not audited        |
 | `database/migrations`        | Database schema                                 | Working                    |
 | `infrastructure`             | nginx and Docker Compose                        | Web app, database, Redis   |
 | `scripts`                    | Lint rules and project checks                   | Working                    |
@@ -177,7 +178,8 @@ node scripts/rust-on-windows.ts
 
 ### Contracts (optional)
 
-You need [Foundry](https://getfoundry.sh) 1.11. There are no contracts yet, so this only tests the toolchain.
+You need [Foundry](https://getfoundry.sh) 1.11. [contracts/README.md](contracts/README.md) says what the contracts do, and
+how to put them on Sepolia.
 
 ```sh
 cd contracts
@@ -194,7 +196,7 @@ Run these before opening a pull request. CI runs them too.
 | Extension         | Root        | `pnpm test:e2e`, which needs Chrome and [Foundry](https://getfoundry.sh)       |
 | Backend           | `backend`   | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
 | Both together     | Root        | `pnpm test:services`, which also needs PostgreSQL and Redis                    |
-| Contracts         | `contracts` | `forge fmt --check` and `forge test`                                           |
+| Contracts         | `contracts` | `forge fmt --check`, `forge lint` and `forge test`                             |
 
 [backend/README.md](backend/README.md#work-on-it) says what the tests of the backend need. CI also scans for secrets
 and audits dependencies. `pnpm format` fixes formatting. `pnpm test:servers` asks the

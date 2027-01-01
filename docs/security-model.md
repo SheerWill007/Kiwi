@@ -170,6 +170,16 @@ use. That shortens the exposure, but it does not end it.
 - Addresses and account names stay out of the browser history. Chrome keeps the address and title of every
   page there, and may sync them.
 
+**Optional contracts**
+
+- An ordinary account never needs them, and the wallet does not use them yet. Nobody has audited them, so the script puts
+  them on Sepolia only.
+- Whoever has the key of an account for savings can pay within its limits at once. Everything else is announced and waits
+  for three days, during which the owner can cancel it. See [decision 0029](decisions/0029-an-account-for-savings.md).
+- Guardians can give such an account a new owner after seven days. The owner can cancel that, unless every guardian agrees.
+  See [decision 0030](decisions/0030-who-has-the-last-word.md).
+- No contract can be upgraded, and nobody at Kiwi has any right over somebody's account.
+
 ## Content security policy
 
 Each phase opens only what it needs.
@@ -194,6 +204,6 @@ They see passwords and phrases, and cannot connect to anything.
 - A user who types their recovery phrase into a fake site.
 - A user who approves a harmful request after seeing the warnings. Nobody can take back what a network has processed.
 - A malicious release of Kiwi, or of one of its dependencies, that is not noticed in time.
-- Bugs in the contracts and dApps the user interacts with.
+- Bugs in the contracts and dApps the user interacts with. This includes Kiwi's own optional contracts.
 - A contract that behaves differently when it is only being tried out, or a server that lies about the result. The window
   shows the most likely effect, not a promise.

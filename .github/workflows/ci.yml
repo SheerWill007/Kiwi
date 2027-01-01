@@ -133,7 +133,29 @@ jobs:
         with:
           version: v1.11.0
       - run: forge fmt --check
+      - run: forge lint
+      # The rules that Sepolia has now, with many more random runs than on a laptop.
       - run: forge test
+        env:
+          FOUNDRY_PROFILE: ci
+      - name: Test with the rules of the other networks
+        run: forge test
+        env:
+          FOUNDRY_HARDFORK: osaka
+      # Sepolia allows larger contracts by now, the others do not.
+      - name: Fail if a contract is too large
+        run: forge build --sizes --skip test --skip script
+        env:
+          FOUNDRY_HARDFORK: osaka
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.8
+          enable-cache: false
+      - name: Look for known mistakes with Slither
+        run: |
+          uv venv --python 3.12
+          uv pip sync --require-hashes requirements.txt
+          uv run --no-project slither .
 
   security:
     name: Secrets, dependencies and workflows

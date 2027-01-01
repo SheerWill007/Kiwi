@@ -1,7 +1,7 @@
 # Threat model
 
 Who might attack a Kiwi user, how, what stops them, and what risk is left. Each defence names the
-phase that builds it. Defences in bold, **P1** to **P9**, exist now; everything else is a plan.
+phase that builds it. Defences in bold, **P1** to **P10**, exist now; everything else is a plan.
 
 This page is reviewed at the end of every phase. A defence only counts once a test shows it working.
 
@@ -133,6 +133,8 @@ A valid signature is used twice, or on another network.
   the server and the purpose, so it is worthless elsewhere (**P6**).
 - A message of an app that the relay brings twice counts once (**P9**). The proof with which Kiwi introduces itself to the
   relay is good for that relay and one day (**P9**).
+- An operation of an account for savings is signed for one account, one network and one number, and covers its fees as
+  well (**P10**).
 - **Left over:** contracts that check signatures badly.
 
 ## T7. Signature confusion
@@ -193,6 +195,7 @@ A dependency, build tool, CI action or release is compromised.
 - The networking code is our own: one file for nodes and the optional server, and two for WalletConnect. A test lists
   everything that the service worker can reach (**P4**, **P6**, **P9**).
 - WalletConnect works without any package of the company behind it, and lint refuses to import one (**P9**).
+- The tests of the contracts use the official EntryPoint, byte for byte. Its address is a hash of its code (**P10**).
 - The two scripts that run inside websites import nothing. A test lists what they can reach, and that nothing else runs
   there (**P7**).
 - **Left over:** a malicious release nobody notices within 3 days. The service worker also runs
@@ -282,3 +285,24 @@ Somebody runs a server to trick or watch its users, or breaks into one.
 - **Left over:** the server sees the IP address, which accounts connect, and when. From the times it can guess which
   ones belong together. It can hide a payment, a permission or an NFT from the list, or invent a payment. It can call a
   collection well known that is not, and show a wrong picture.
+
+## T15. A stolen key of an account for savings
+
+This is about the optional contracts. Somebody has the owner's key, or guardians want to take an account over.
+
+- **Taking everything at once:** only payments within the limits work at once. The rest is announced and waits for three
+  days, and the owner can cancel it (**P10**).
+- **Getting around the limits:** permissions, calls to apps, NFTs, tokens without a limit and changes to the account all
+  have to wait. The account signs nothing for apps, and it has no upgrades and no modules (**P10**).
+- **Taking money through fees:** they have a limit of their own, however high the price of the gas is (**P10**).
+- **Hiding one announcement among a thousand:** the owner can cancel all of them with one call (**P10**).
+- **Cancelling the recovery again and again:** once every guardian agrees, nobody can cancel it, and nothing leaves the
+  account (**P10**).
+- **Guardians who want to steal, or who were tricked:** the owner has seven days to cancel. As long as one of them has not
+  joined, they cannot stop a payment, nor keep the owner from replacing them (**P10**).
+- **Creating the account of somebody else with other guardians:** its address depends on the whole setup (**P10**).
+- **Taking over an ordinary address that points to the code (EIP-7702):** only the factory can set an account up (**P10**).
+- **A stolen key of a curator:** a token that they add to the list counts only after a day (**P10**).
+- **Left over:** the thief gets the limits every day until the guardians have acted, and somebody has to notice the
+  announcement within three days. Nothing in Kiwi watches for that yet. All guardians together can take over an account.
+  Nobody has audited the contracts.

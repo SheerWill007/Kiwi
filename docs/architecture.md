@@ -13,7 +13,7 @@ Parts of what follows are design, not finished code. The plan shows how far the 
 | ------------- | -------------------------------- | -------------------------------------------------- |
 | **Wallet**    | Yes                              | Runs entirely on the user's device                 |
 | **Backend**   | No                               | Prices, incoming payments, permissions, NFTs, sync |
-| **Contracts** | No                               | Smart accounts, multisig, recovery, token registry |
+| **Contracts** | No                               | Accounts for savings, multisig, list of tokens     |
 
 Without the backend, the wallet still creates accounts, signs and sends. It then lists only the transactions it sent
 itself, shows only the NFTs that were added by hand, and no values. Nobody runs a public backend yet, so this is how
@@ -252,6 +252,29 @@ Nobody in this picture talks to whoever made the NFT. Without the server, only w
 and the page gets its words from the contract. Decisions [0022](decisions/0022-where-nfts-come-from.md),
 [0023](decisions/0023-pictures-of-nfts-are-painted-again.md) and
 [0024](decisions/0024-unknown-collections-wait-outside.md) have the details.
+
+### Account for savings
+
+This one is a contract, and nothing in the wallet uses it yet. An ordinary account never needs it.
+
+```mermaid
+flowchart LR
+  key[Key of the owner] -- signed operation --> ep[EntryPoint 0.9]
+  key -- direct call --> account[KiwiAccount]
+  ep --> account
+  account -- payment within the limits --> now[At once]
+  account -- everything else --> announced[Announced] -- three days --> later[Executed]
+  key -- at any time --> stop[Cancelled]
+  announced --> stop
+  guardians[Guardians] -- more than half --> recovery[Recovery] -- seven days --> owner[New owner]
+  key -- unless every guardian agrees --> stop
+  recovery --> stop
+```
+
+A thief with the key gets no more than the limits, if the owner or the guardians react within three days. Decisions
+[0029](decisions/0029-an-account-for-savings.md) and [0030](decisions/0030-who-has-the-last-word.md) have the details,
+[0031](decisions/0031-approvals-on-the-blockchain.md) covers the multisig and the list of tokens, and
+[contracts/README.md](../contracts/README.md) says how to work on them.
 
 ## API types
 

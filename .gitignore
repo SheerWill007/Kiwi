@@ -9,6 +9,7 @@ backend/target/
 contracts/cache/
 contracts/out/
 contracts/broadcast/
+contracts/.venv/
 *.tsbuildinfo
 .eslintcache
 
